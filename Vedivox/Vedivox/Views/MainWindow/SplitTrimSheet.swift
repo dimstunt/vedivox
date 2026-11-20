@@ -30,13 +30,14 @@ struct SplitTrimSheet: View {
 
     private let duration: Double
 
-    init(meeting: Meeting, viewModel: MeetingDetailViewModel, mode: Mode = .split) {
+    /// `playhead` is passed in, read once when the sheet opens: read here, in
+    /// the sheet's content, it re-ran this init at every 10 Hz playback tick.
+    init(meeting: Meeting, viewModel: MeetingDetailViewModel, playhead: TimeInterval, mode: Mode = .split) {
         self.meeting = meeting
         _mode = State(initialValue: mode)
         self.viewModel = viewModel
         let d = meeting.durationSeconds ?? viewModel.segments.last?.endTime ?? 0
         duration = d
-        let playhead = viewModel.playback.currentTime
         _splitTime = State(initialValue: SplitCutPoint.initial(
             playhead: playhead, segmentStarts: viewModel.segments.map(\.startTime).sorted(), duration: d
         ))

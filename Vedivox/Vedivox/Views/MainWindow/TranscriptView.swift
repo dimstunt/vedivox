@@ -28,6 +28,8 @@ struct TranscriptView: View {
     @State private var editMode: Bool
     /// Split/Trim modal.
     @State private var showSplitTrimSheet = false
+    /// The playhead when Split/Trim opened — see `SplitTrimSheet.init`.
+    @State private var splitTrimPlayhead: TimeInterval = 0
     @State private var reprocessFailure: String?
     /// Inspector panel open/closed; persisted across launches.
     @AppStorage("inspectorOpen") private var inspectorOpen: Bool = true
@@ -106,7 +108,7 @@ struct TranscriptView: View {
         }
         .sheet(isPresented: $showSplitTrimSheet) {
             if let meeting = viewModel.meeting {
-                SplitTrimSheet(meeting: meeting, viewModel: viewModel)
+                SplitTrimSheet(meeting: meeting, viewModel: viewModel, playhead: splitTrimPlayhead)
             }
         }
         // «Настройки встречи…» из контекст-меню сайдбара.
@@ -117,20 +119,6 @@ struct TranscriptView: View {
             if let meeting = viewModel.meeting {
                 MeetingEditSheet(meeting: meeting, viewModel: viewModel)
             }
-        }
-    }
-
-    /// Speaker hue spans for waveform tinting (same hue key as transcript rows).
-    private var playerHueSpans: [PlayerBarView.HueSpan] {
-        viewModel.segments.compactMap { segment in
-            guard segment.speakerLabel != nil || segment.speakerId != nil else { return nil }
-            // UNKNOWN is not a persona — leave its bins on the neutral
-            // no-speaker color instead of the red-ish hue fallback.
-            guard segment.speakerLabel != "UNKNOWN" else { return nil }
-            let key = segment.speakerId ?? segment.speakerLabel ?? ""
-            return PlayerBarView.HueSpan(
-                start: segment.startTime, end: segment.endTime, hue: SpeakerHue.for(key)
-            )
         }
     }
 
@@ -182,7 +170,10 @@ struct TranscriptView: View {
                     onDateChange: { newDate in
                         Task { await viewModel.updateStartTime(newDate) }
                     },
-                    onEditAudio: { showSplitTrimSheet = true },
+                    onEditAudio: {
+                        splitTrimPlayhead = viewModel.playback.currentTime
+                        showSplitTrimSheet = true
+                    },
                     viewModel: viewModel,
                     onUndoSplit: {
                         Task { await appState.undoSplit(meeting.id) }
@@ -205,29 +196,7 @@ struct TranscriptView: View {
 
             Divider()
 
-            // Player bar: always reserve space once we know duration (from DB).
-            // Falls back to meeting.durationSeconds while audio engine is still warming up — prevents layout shift.
-            let playerDuration: TimeInterval = viewModel.playback.duration > 0
-                ? viewModel.playback.duration
-                : (viewModel.meeting?.durationSeconds ?? 0)
-            if playerDuration > 0 {
-                PlayerBarView(
-                    isPlaying: viewModel.playback.isPlaying,
-                    currentTime: viewModel.playback.currentTime,
-                    duration: playerDuration,
-                    activeTrack: viewModel.playback.activeTrack,
-                    hasSystemAudio: viewModel.playback.hasSystemAudio,
-                    playbackRate: viewModel.playback.playbackRate,
-                    peaks: viewModel.waveformPeaks,
-                    hueSpans: playerHueSpans,
-                    onPlayPause: { viewModel.playback.togglePlayPause() },
-                    onSeek: { time in viewModel.playback.seek(to: time) },
-                    excludedZones: viewModel.excludedZones.map { (start: $0.start, end: $0.end) },
-                    onTrackChange: { track in viewModel.playback.setTrack(track) },
-                    onRateChange: { rate in viewModel.playback.setRate(rate) }
-                )
-                Divider()
-            }
+            PlayerBarSlot(viewModel: viewModel)
 
             // Filters bar
             HStack(spacing: VedivoxSpace.l) {
@@ -442,6 +411,39 @@ struct TranscriptView: View {
     private func rememberPlaybackPosition() {
         guard let position = viewModel.leavingPosition else { return }
         appState.meetingPlaybackPositions[position.meetingId] = position.time
+    }
+}
+
+/// The player bar on its own: the only view here that reads
+/// `playback.currentTime`, so the 10 Hz playback tick re-renders it alone,
+/// not the whole meeting screen (2026-11-20).
+private struct PlayerBarSlot: View {
+    let viewModel: MeetingDetailViewModel
+
+    var body: some View {
+        // Player bar: always reserve space once we know duration (from DB).
+        // Falls back to meeting.durationSeconds while audio engine is still warming up — prevents layout shift.
+        let playerDuration: TimeInterval = viewModel.playback.duration > 0
+            ? viewModel.playback.duration
+            : (viewModel.meeting?.durationSeconds ?? 0)
+        if playerDuration > 0 {
+            PlayerBarView(
+                isPlaying: viewModel.playback.isPlaying,
+                currentTime: viewModel.playback.currentTime,
+                duration: playerDuration,
+                activeTrack: viewModel.playback.activeTrack,
+                hasSystemAudio: viewModel.playback.hasSystemAudio,
+                playbackRate: viewModel.playback.playbackRate,
+                peaks: viewModel.waveformPeaks,
+                hueSpans: viewModel.playerHueSpans,
+                onPlayPause: { viewModel.playback.togglePlayPause() },
+                onSeek: { time in viewModel.playback.seek(to: time) },
+                excludedZones: viewModel.excludedZones.map { (start: $0.start, end: $0.end) },
+                onTrackChange: { track in viewModel.playback.setTrack(track) },
+                onRateChange: { rate in viewModel.playback.setRate(rate) }
+            )
+            Divider()
+        }
     }
 }
 

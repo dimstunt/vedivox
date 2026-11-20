@@ -10,7 +10,15 @@ final class MeetingDetailViewModel {
     }
 
     var meeting: Meeting?
-    var segments: [TranscriptSegment] = []
+    /// What the player bar draws from `segments` is derived here, once per
+    /// change, not in its body: the bar re-renders at every 10 Hz playback tick.
+    var segments: [TranscriptSegment] = [] {
+        didSet {
+            excludedZones = Self.coalescedExcluded(segments)
+            playerHueSpans = Self.hueSpans(segments)
+            refreshActiveSegment()
+        }
+    }
     var isLoading = false
     /// Voices of this meeting waiting in the Listen section (the header chip).
     var voicesToCheck = 0
@@ -40,7 +48,25 @@ final class MeetingDetailViewModel {
 
     /// Coalesced excluded stretches, drawn as red zones on the player
     /// waveform — the waveform is the meeting timeline (D7, увеличение C).
-    var excludedZones: [(id: Int64, start: Double, end: Double)] {
+    private(set) var excludedZones: [(id: Int64, start: Double, end: Double)] = []
+
+    /// Speaker hue spans for waveform tinting (same hue key as transcript rows).
+    private(set) var playerHueSpans: [PlayerBarView.HueSpan] = []
+
+    private static func hueSpans(_ segments: [TranscriptSegment]) -> [PlayerBarView.HueSpan] {
+        segments.compactMap { segment in
+            guard segment.speakerLabel != nil || segment.speakerId != nil else { return nil }
+            // UNKNOWN is not a persona — leave its bins on the neutral
+            // no-speaker color instead of the red-ish hue fallback.
+            guard segment.speakerLabel != "UNKNOWN" else { return nil }
+            let key = segment.speakerId ?? segment.speakerLabel ?? ""
+            return PlayerBarView.HueSpan(
+                start: segment.startTime, end: segment.endTime, hue: SpeakerHue.for(key)
+            )
+        }
+    }
+
+    private static func coalescedExcluded(_ segments: [TranscriptSegment]) -> [(id: Int64, start: Double, end: Double)] {
         let excluded = segments.filter(\.isExcluded).sorted { $0.startTime < $1.startTime }
         var zones: [(id: Int64, start: Double, end: Double)] = []
         for segment in excluded {
@@ -128,10 +154,19 @@ final class MeetingDetailViewModel {
     /// Set true during programmatic scrolls to prevent `onScrollGeometryChange` from disabling auto-scroll.
     var isProgrammaticScroll = false
 
-    var activeSegmentId: Int64? {
-        guard playback.isPlaying || playback.currentTime > 0 else { return nil }
+    /// Stored, not computed: computed, it read `playback.currentTime`, so the
+    /// transcript list re-rendered at every 10 Hz playback tick — on a long
+    /// meeting that saturated the main thread (2026-11-20).
+    private(set) var activeSegmentId: Int64?
+
+    init() {
+        playback.onPositionChange = { [weak self] in self?.refreshActiveSegment() }
+    }
+
+    private func refreshActiveSegment() {
         let time = playback.currentTime
-        return segments.last { $0.startTime <= time }?.id
+        let id = playback.isPlaying || time > 0 ? segments.last { $0.startTime <= time }?.id : nil
+        if id != activeSegmentId { activeSegmentId = id }
     }
 
     // MARK: - Split/Trim Preview
@@ -238,6 +273,10 @@ final class MeetingDetailViewModel {
 
     /// What the player currently holds — see `audioSignature`.
     @ObservationIgnored private var loadedAudioSignature: String?
+    /// Waveform peaks of meetings shown this session, keyed by meeting id and
+    /// audio signature. Static: the view model goes away with the view (Listen,
+    /// Speakers). A few KB per meeting.
+    private static var peaksMemo: [String: WaveformPeaks] = [:]
 
     /// Path, size and modification time of each track: a trim, a split, a
     /// merge or a reprocess leaves new files under the same names.
@@ -371,19 +410,29 @@ final class MeetingDetailViewModel {
             Log.info("[Perf][MeetingSwitch] \(meetingId) audio-deferred=\(audioMs)ms mic=\(hasMic) system=\(hasSys)")
         }
 
-        // Waveform peaks: cached JSON loads instantly, first-ever open computes
-        // off-main and fills in when ready.
-        if !sameAudio { waveformPeaks = nil }
+        // Waveform peaks: a meeting already shown this session comes from
+        // memory in the same frame — going through the JSON cache drew a flat
+        // bar first on every switch, for long under background processing
+        // (2026-11-20). Otherwise the JSON cache, or a first-ever compute,
+        // off-main.
         if !sameAudio, micURL != nil || systemURL != nil {
-            let mic = micURL
-            let system = systemURL
-            Task { [weak self] in
-                let peaks = await Task.detached(priority: .utility) {
-                    WaveformPeaksService.load(micURL: mic, systemURL: system)
-                }.value
-                guard let self, self.meeting?.id == meetingId else { return }
-                self.waveformPeaks = peaks
+            let peaksKey = "\(meetingId)|\(signature)"
+            waveformPeaks = Self.peaksMemo[peaksKey]
+            if waveformPeaks == nil {
+                let mic = micURL
+                let system = systemURL
+                Task { [weak self] in
+                    let peaks = await Task.detached(priority: .userInitiated) {
+                        WaveformPeaksService.load(micURL: mic, systemURL: system)
+                    }.value
+                    guard let self else { return }
+                    Self.peaksMemo[peaksKey] = peaks
+                    guard self.meeting?.id == meetingId else { return }
+                    self.waveformPeaks = peaks
+                }
             }
+        } else if !sameAudio {
+            waveformPeaks = nil
         }
 
         let totalMs = Int((CFAbsoluteTimeGetCurrent() - loadStart) * 1000)
