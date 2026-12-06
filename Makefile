@@ -371,8 +371,9 @@ clean:
 # A folder without info.plist (vedivox-spm, screencast output) is never
 # touched, nor one whose plist has no path. STALE_RM=echo for a dry run.
 STALE_RM ?= rm -rf
+STALE_GLOBS := $(HOME)/Library/Caches/vox-* $(HOME)/Library/Caches/vedivox-* # rename:keep
 clean-stale:
-	@for d in $(HOME)/Library/Caches/vox-* $(HOME)/Library/Caches/vedivox-*; do \
+	@for d in $(STALE_GLOBS); do \
 		ws=$$(plutil -extract WorkspacePath raw -o - "$$d/info.plist" 2>/dev/null) && [ -n "$$ws" ] || continue; \
 		[ -e "$$(dirname "$$ws")" ] && continue; \
 		$(STALE_RM) "$$d"; echo "removed $$d"; \
