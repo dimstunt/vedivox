@@ -44,8 +44,11 @@ struct DictationsView: View {
     }
 
     private var shortcutDescription: String {
-        DictationFnKey.usesFn(forToggle: true) ? "fn"
-            : KeyboardShortcuts.getShortcut(for: .toggleDictation)?.description ?? "the dictation shortcut"
+        let keys = [
+            KeyboardShortcuts.getShortcut(for: .toggleDictation)?.description,
+            DictationFnKey.usesFn(forToggle: true) ? "fn" : nil,
+        ].compactMap { $0 }
+        return keys.isEmpty ? "the dictation shortcut" : keys.joined(separator: " or ")
     }
 }
 

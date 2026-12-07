@@ -159,14 +159,13 @@ final class DictationController {
         Log.info("Dictation: hotkey registered (\(bound?.description ?? "none"), hold \(hold?.description ?? "none"))")
     }
 
-    /// Follows the fn switches in Settings: a key given to fn leaves Carbon, so
-    /// its old combination types normally again, and the fn tap runs only
-    /// while fn is bound to something.
+    /// Follows the fn switches in Settings: fn is a second key beside the
+    /// recorded shortcut, both work, and the fn tap runs only while fn is
+    /// bound to something.
     func applyKeyBindings() {
         let toggleFn = DictationFnKey.usesFn(forToggle: true)
         let holdFn = DictationFnKey.usesFn(forToggle: false)
-        toggleFn ? KeyboardShortcuts.disable(.toggleDictation) : KeyboardShortcuts.enable(.toggleDictation)
-        holdFn ? KeyboardShortcuts.disable(.holdDictation) : KeyboardShortcuts.enable(.holdDictation)
+        KeyboardShortcuts.enable(.toggleDictation, .holdDictation) // after `unregisterHotkey`
         fnRole = switch (toggleFn, holdFn) {
         case (true, true): .dual
         case (true, false): .toggle
@@ -183,10 +182,10 @@ final class DictationController {
     }
 
     /// The role a recorded shortcut plays now, nil when its events belong to
-    /// the other name (both share the key) or the name is given to fn.
+    /// the other name (both share the key). fn has a role of its own, `fnRole`.
     private func shortcutRole(_ name: KeyboardShortcuts.Name) -> DictationGesture.Role? {
-        let toggleKey = DictationFnKey.usesFn(forToggle: true) ? nil : KeyboardShortcuts.getShortcut(for: .toggleDictation)
-        let holdKey = DictationFnKey.usesFn(forToggle: false) ? nil : KeyboardShortcuts.getShortcut(for: .holdDictation)
+        let toggleKey = KeyboardShortcuts.getShortcut(for: .toggleDictation)
+        let holdKey = KeyboardShortcuts.getShortcut(for: .holdDictation)
         let shared = toggleKey != nil && toggleKey == holdKey
         if name == .toggleDictation { return toggleKey == nil || shared ? nil : .toggle }
         return holdKey == nil ? nil : shared ? .dual : .hold

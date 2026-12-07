@@ -895,8 +895,8 @@ private struct DictationSection: View {
     }
 }
 
-/// A dictation shortcut, or fn (🌐) instead: KeyboardShortcuts cannot record a
-/// bare modifier, so fn is a switch beside the recorder.
+/// A dictation shortcut and fn (🌐) as a second key, both work: KeyboardShortcuts
+/// cannot record a bare modifier, so fn is a switch beside the recorder.
 private struct DictationKeyField: View {
     @Environment(AppState.self) private var appState
     let name: KeyboardShortcuts.Name
@@ -911,11 +911,8 @@ private struct DictationKeyField: View {
 
     var body: some View {
         HStack(spacing: VedivoxSpace.s) {
-            // The recorder ignores `.disabled`; with fn chosen its shortcut is off.
             ShortcutRecorder(name: name)
-                .allowsHitTesting(!usesFn)
-                .opacity(usesFn ? 0.4 : 1)
-            Toggle("Use the fn (🌐) key", isOn: $usesFn)
+            Toggle("Also use the fn (🌐) key", isOn: $usesFn)
                 .toggleStyle(.checkbox)
             Text("fn (🌐)")
                 .vedivoxFont(.caption)
