@@ -821,7 +821,10 @@ private struct TranscriptSection: View {
 private struct DictationSection: View {
     @AppStorage(DictationChunkSize.defaultsKey) private var chunkMs = DictationChunkSize.default.rawValue
     @AppStorage(DictationBackgroundAudio.defaultsKey) private var backgroundAudio = DictationBackgroundAudio.default
+    @AppStorage(DictationFnKey.toggleDefaultsKey) private var toggleUsesFn = false
+    @AppStorage(DictationFnKey.holdDefaultsKey) private var holdUsesFn = false
     @State private var accessibilityGranted = AXIsProcessTrusted()
+    @State private var systemUsesFn = DictationFnKey.systemUsesFnNow
 
     private var selected: DictationChunkSize {
         DictationChunkSize(rawValue: chunkMs) ?? .default
@@ -835,7 +838,20 @@ private struct DictationSection: View {
                     caption: "Press to start, press again to insert the recognized text. Escape cancels"
                 ) {
                     // The same name as in Shortcuts: a change in either place is the one shortcut.
-                    ShortcutRecorder(name: .toggleDictation)
+                    DictationKeyField(name: .toggleDictation)
+                }
+
+                SettingsRow(label: "Hold to dictate", caption: DictationKeyField.holdCaption) {
+                    DictationKeyField(name: .holdDictation)
+                }
+
+                if (toggleUsesFn || holdUsesFn) && systemUsesFn {
+                    SettingsRow(
+                        label: "fn (🌐) key",
+                        caption: "macOS also acts on fn: set Keyboard → “Press 🌐 key to” to “Do Nothing”, or each press opens emoji, switches the input source or starts Apple’s dictation too."
+                    ) {
+                        OpenSystemSettingsButton(url: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
+                    }
                 }
 
                 SettingsRow(label: "While dictating", caption: backgroundAudio.explanation) {
@@ -874,6 +890,41 @@ private struct DictationSection: View {
         // The grant happens in System Settings; re-check when the user comes back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             accessibilityGranted = AXIsProcessTrusted()
+            systemUsesFn = DictationFnKey.systemUsesFnNow
+        }
+    }
+}
+
+/// A dictation shortcut, or fn (🌐) instead: KeyboardShortcuts cannot record a
+/// bare modifier, so fn is a switch beside the recorder.
+private struct DictationKeyField: View {
+    @Environment(AppState.self) private var appState
+    let name: KeyboardShortcuts.Name
+    @AppStorage private var usesFn: Bool
+
+    static let holdCaption = "Hold to speak, release to insert. Set to the same key as Dictation, a quick press keeps recording until the next one, a longer hold inserts on release"
+
+    init(name: KeyboardShortcuts.Name) {
+        self.name = name
+        _usesFn = AppStorage(wrappedValue: false, name == .toggleDictation ? DictationFnKey.toggleDefaultsKey : DictationFnKey.holdDefaultsKey)
+    }
+
+    var body: some View {
+        HStack(spacing: VedivoxSpace.s) {
+            // The recorder ignores `.disabled`; with fn chosen its shortcut is off.
+            ShortcutRecorder(name: name)
+                .allowsHitTesting(!usesFn)
+                .opacity(usesFn ? 0.4 : 1)
+            Toggle("Use the fn (🌐) key", isOn: $usesFn)
+                .toggleStyle(.checkbox)
+            Text("fn (🌐)")
+                .vedivoxFont(.caption)
+                .foregroundStyle(Color.Vedivox.fgSecondary)
+                .onTapGesture { usesFn.toggle() }
+        }
+        .onChange(of: usesFn) {
+            appState.dictationController.applyKeyBindings()
+            appState.shortcutsRevision += 1
         }
     }
 }
@@ -937,6 +988,7 @@ private struct ShortcutsSection: View {
         .playerSlower: "When the cursor is not in a text field",
         .playerFaster: "When the cursor is not in a text field",
         .toggleExclusion: "While a meeting is recording",
+        .holdDictation: DictationKeyField.holdCaption,
         .findInView: "Meetings, speakers, series — in the open section",
     ]
 
@@ -946,7 +998,11 @@ private struct ShortcutsSection: View {
                 SettingsGroup(title: group.rawValue) {
                     ForEach(AppShortcuts.catalog.filter { $0.group == group }, id: \.name) { entry in
                         SettingsRow(label: entry.title, caption: Self.captions[entry.name]) {
-                            ShortcutRecorder(name: entry.name)
+                            if entry.name == .toggleDictation || entry.name == .holdDictation {
+                                DictationKeyField(name: entry.name)
+                            } else {
+                                ShortcutRecorder(name: entry.name)
+                            }
                         }
                     }
                     if group == .player { playerRows }
@@ -988,6 +1044,9 @@ private struct ShortcutsSection: View {
                 Spacer()
                 Button("Restore Defaults") {
                     KeyboardShortcuts.reset(AppShortcuts.catalog.map(\.name))
+                    UserDefaults.standard.removeObject(forKey: DictationFnKey.toggleDefaultsKey)
+                    UserDefaults.standard.removeObject(forKey: DictationFnKey.holdDefaultsKey)
+                    appState.dictationController.applyKeyBindings()
                     appState.shortcutsRevision += 1
                     UserDefaults.standard.removeObject(forKey: "seekStepSeconds")
                 }
@@ -1205,7 +1264,7 @@ private struct PrivacySection: View {
                     "Accessibility",
                     PermissionFacts.Row(
                         accessibilityGranted ? .allowed : .refused,
-                        purpose: "Types dictation into other apps; reads the mute state in Zoom and Teams."
+                        purpose: "Types dictation into other apps; hears the fn key when it is a dictation key; reads the mute state in Zoom and Teams."
                     ),
                     pane: "Privacy_Accessibility"
                 )

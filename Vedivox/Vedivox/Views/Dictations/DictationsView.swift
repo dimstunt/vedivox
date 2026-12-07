@@ -44,7 +44,8 @@ struct DictationsView: View {
     }
 
     private var shortcutDescription: String {
-        KeyboardShortcuts.getShortcut(for: .toggleDictation)?.description ?? "the dictation shortcut"
+        DictationFnKey.usesFn(forToggle: true) ? "fn"
+            : KeyboardShortcuts.getShortcut(for: .toggleDictation)?.description ?? "the dictation shortcut"
     }
 }
 

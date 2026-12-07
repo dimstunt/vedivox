@@ -48,6 +48,7 @@ enum AppShortcuts {
     static let catalog: [Entry] = [
         Entry(name: .toggleRecording, title: "Start / Stop Recording", group: .global),
         Entry(name: .toggleDictation, title: "Dictation", group: .global),
+        Entry(name: .holdDictation, title: "Hold to Dictate", group: .global),
         Entry(name: .toggleExclusion, title: "Exclude from Transcript", group: .global),
         Entry(name: .commandPalette, title: "Quick Search", group: .window),
         Entry(name: .findInView, title: "Find", group: .window),
@@ -98,13 +99,17 @@ enum AppShortcuts {
 
     /// The title of the other Vedivox command that already owns `shortcut`, nil
     /// when it is free. The package checks the system and the menu, not our
-    /// own names against each other.
+    /// own names against each other. Dictation and Hold to Dictate may share
+    /// one: that key then taps to toggle and holds to talk.
     static func conflictingTitle(
         for shortcut: KeyboardShortcuts.Shortcut,
         excluding name: KeyboardShortcuts.Name,
         current: [KeyboardShortcuts.Name: KeyboardShortcuts.Shortcut]
     ) -> String? {
-        catalog.first { $0.name != name && current[$0.name] == shortcut }?.title
+        let dictation: Set<KeyboardShortcuts.Name> = [.toggleDictation, .holdDictation]
+        return catalog.first {
+            $0.name != name && current[$0.name] == shortcut && !(dictation.contains(name) && dictation.contains($0.name))
+        }?.title
     }
 
     @MainActor static var currentShortcuts: [KeyboardShortcuts.Name: KeyboardShortcuts.Shortcut] {

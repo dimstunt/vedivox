@@ -12,6 +12,13 @@ The things Vedivox does that a button label won't tell you. Two minutes to read.
   the app you are typing into; the dictation indicator says so once per launch. After you
   allow Vedivox in Accessibility, Esc and the Zoom/Teams mute reading work at once, but pasting
   the text works only after Vedivox is quit and reopened — macOS applies that part on launch.
+- **Hold to dictate** (Settings → Dictation, no key by default) — hold the key, speak, release:
+  the text is inserted. Give it the same key as Dictation and that key does both: a quick
+  press keeps recording until the next press, holding it longer inserts on release. Either
+  key can be **fn (🌐)** instead (the checkbox next to the shortcut); pressing another key
+  with fn held (fn+F1, fn+←) drops the dictation fn started. fn needs the Accessibility
+  permission, and Keyboard → "Press 🌐 key to" set to "Do Nothing" — otherwise macOS opens
+  emoji or switches the input source on the same press; Settings warns about it.
 - **⌃⇧⌘1** — "Not in transcript" while a meeting is recording: what is said while it is on
   stays out of the transcript. Press again to turn it off. If you forget, it turns itself off
   after the limit set in Settings → Transcript (30 min by default, or Never); a new limit
