@@ -628,7 +628,7 @@ private struct SplitHarness: View {
     var body: some View {
         Group {
             if loaded, let meeting = appState.meetings.first(where: { $0.id == "AAAAAAAA-0000-0000-0000-00000000000A" }) {
-                SplitTrimSheet(meeting: meeting, viewModel: viewModel, mode: mode)
+                SplitTrimSheet(meeting: meeting, viewModel: viewModel, playhead: viewModel.playback.currentTime, mode: mode)
             }
         }
         .task {

@@ -29,9 +29,12 @@ enum AudioTrack: String, CaseIterable, Identifiable {
 @MainActor
 @Observable
 final class AudioPlaybackService {
-    var currentTime: TimeInterval = 0
+    var currentTime: TimeInterval = 0 { didSet { onPositionChange?() } }
     var duration: TimeInterval = 0
-    var isPlaying = false
+    var isPlaying = false { didSet { onPositionChange?() } }
+    /// Lets the owner derive coarse state (the active segment) without
+    /// observing `currentTime`, which ticks at 10 Hz during playback.
+    @ObservationIgnored var onPositionChange: (@MainActor () -> Void)?
     var activeTrack: AudioTrack = .mix
     var hasSystemAudio = false
     var playbackRate: Float = 1.0
