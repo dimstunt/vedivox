@@ -342,10 +342,10 @@ final class DatabaseMigrationTests: XCTestCase {
         try await meetingRepo.saveSegments([makeSegment(meetingId: meeting.id, speakerId: speaker.id)])
 
         // PRAGMA foreign_key_check returns rows for violations — empty means all good
-        let violations: [Row] = try await db.reader.read { db in
-            try Row.fetchAll(db, sql: "PRAGMA foreign_key_check")
+        let violations = try await db.reader.read { db in
+            try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").count
         }
-        XCTAssertTrue(violations.isEmpty, "Foreign key integrity check should pass")
+        XCTAssertEqual(violations, 0, "Foreign key integrity check should pass")
     }
     /// A live database records the migrations it ran by name. Renaming,
     /// reordering or dropping one makes GRDB refuse that database or run the
