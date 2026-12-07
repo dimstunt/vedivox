@@ -16,9 +16,12 @@ LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/Launc
 # sharing one folder hit "database is locked" or tested another tree's build.
 # A hash of the path, not its name — worktree names can be Cyrillic.
 CHECKOUT_ID := $(shell printf '%s' '$(CURDIR)' | shasum | cut -c1-8)
-TEST_DERIVED := $(HOME)/Library/Caches/vedivox-precommit-build-$(CHECKOUT_ID)
-SMOKE_DERIVED := $(HOME)/Library/Caches/vedivox-smoke-build-$(CHECKOUT_ID)
-SNAPSHOT_DERIVED := $(HOME)/Library/Caches/vedivox-snapshot-build-$(CHECKOUT_ID)
+# Every build cache sits in this one folder: a sandbox that may write to one
+# exact path (no `vedivox-*` pattern) can then run the tests and the clean-up.
+CACHE_DIR ?= $(HOME)/Library/Caches/vedivox
+TEST_DERIVED := $(CACHE_DIR)/precommit-build-$(CHECKOUT_ID)
+SMOKE_DERIVED := $(CACHE_DIR)/smoke-build-$(CHECKOUT_ID)
+SNAPSHOT_DERIVED := $(CACHE_DIR)/snapshot-build-$(CHECKOUT_ID)
 # Package checkouts are shared by every checkout instead: each derivedData used
 # to clone FluidAudio, GRDB, swift-syntax and the rest again (~1.2 GB apiece).
 # Resolving writes there, so it takes a lock; builds then only read it.
@@ -29,7 +32,7 @@ SNAPSHOT_DERIVED := $(HOME)/Library/Caches/vedivox-snapshot-build-$(CHECKOUT_ID)
 # time see each other's checkouts; give such a branch its own SPM_DIR.
 # The clang module cache stays per checkout: its modules point at each
 # checkout's generated module maps.
-SPM_DIR ?= $(HOME)/Library/Caches/vedivox-spm
+SPM_DIR ?= $(CACHE_DIR)/spm
 SPM_FLAGS = -clonedSourcePackagesDirPath $(SPM_DIR) -disableAutomaticPackageResolution -skipPackageUpdates
 RESOLVE = mkdir -p $(SPM_DIR) && lockf $(SPM_DIR).lock xcodebuild -resolvePackageDependencies \
 	-project Vedivox.xcodeproj -scheme Vedivox -derivedDataPath $(1) -clonedSourcePackagesDirPath $(SPM_DIR) -quiet
@@ -302,8 +305,8 @@ test-snapshots: generate
 # as test-snapshots, safe while Vedivox is in use. screencast renders the film
 # and the landing loops from those frames with headless Chrome and ffmpeg into
 # $(SCREENCAST_OUT) (scripts/screencast/render.py; ONLY=<name> renders one).
-SCREENCAST_FRAMES ?= $(HOME)/Library/Caches/vedivox-screencast-frames
-SCREENCAST_OUT ?= $(HOME)/Library/Caches/vedivox-screencast
+SCREENCAST_FRAMES ?= $(CACHE_DIR)/screencast-frames
+SCREENCAST_OUT ?= $(CACHE_DIR)/screencast
 screencast-frames: generate
 	@mkdir -p $(SNAPSHOT_DERIVED) $(SCREENCAST_FRAMES)
 	@touch $(SNAPSHOT_DERIVED)/.metadata_never_index
@@ -368,13 +371,14 @@ clean:
 # .githooks/pre-commit. A folder is dead when the project its info.plist names
 # (WorkspacePath) has lost its folder: that covers every worktree and clone, any
 # hand-made -derivedDataPath, and the names from before the internal rename.
-# A folder without info.plist (vedivox-spm, screencast output) is never
-# touched, nor one whose plist has no path. STALE_RM=echo for a dry run.
+# A folder without info.plist (spm, screencast output) is never touched, nor
+# one whose plist has no path. STALE_RM=echo for a dry run. The last two globs
+# are the names from before $(CACHE_DIR): folders beside it, not inside.
 STALE_RM ?= rm -rf
-STALE_GLOBS := $(HOME)/Library/Caches/vox-* $(HOME)/Library/Caches/vedivox-* # rename:keep
+STALE_GLOBS := $(CACHE_DIR)/*-build-* $(HOME)/Library/Caches/vox-* $(HOME)/Library/Caches/vedivox-* # rename:keep
 clean-stale:
 	@for d in $(STALE_GLOBS); do \
 		ws=$$(plutil -extract WorkspacePath raw -o - "$$d/info.plist" 2>/dev/null) && [ -n "$$ws" ] || continue; \
 		[ -e "$$(dirname "$$ws")" ] && continue; \
-		$(STALE_RM) "$$d"; echo "removed $$d"; \
+		$(STALE_RM) "$$d" 2>/dev/null && echo "removed $$d"; \
 	done
