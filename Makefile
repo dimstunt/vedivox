@@ -19,6 +19,22 @@ CHECKOUT_ID := $(shell printf '%s' '$(CURDIR)' | shasum | cut -c1-8)
 TEST_DERIVED := $(HOME)/Library/Caches/vedivox-precommit-build-$(CHECKOUT_ID)
 SMOKE_DERIVED := $(HOME)/Library/Caches/vedivox-smoke-build-$(CHECKOUT_ID)
 SNAPSHOT_DERIVED := $(HOME)/Library/Caches/vedivox-snapshot-build-$(CHECKOUT_ID)
+# Package checkouts are shared by every checkout instead: each derivedData used
+# to clone FluidAudio, GRDB, swift-syntax and the rest again (~1.2 GB apiece).
+# Resolving writes there, so it takes a lock; builds then only read it.
+# $(call RESOLVE,<derivedData>): without one xcodebuild opens a folder in
+# ~/Library/Developer/Xcode/DerivedData (and that takes a -scheme; any one
+# resolves the whole project).
+# shortcut: two checkouts with different Package.resolved building at the same
+# time see each other's checkouts; give such a branch its own SPM_DIR.
+# The clang module cache stays per checkout: its modules point at each
+# checkout's generated module maps.
+SPM_DIR ?= $(HOME)/Library/Caches/vedivox-spm
+SPM_FLAGS = -clonedSourcePackagesDirPath $(SPM_DIR) -disableAutomaticPackageResolution -skipPackageUpdates
+RESOLVE = mkdir -p $(SPM_DIR) && lockf $(SPM_DIR).lock xcodebuild -resolvePackageDependencies \
+	-project Vedivox.xcodeproj -scheme Vedivox -derivedDataPath $(1) -clonedSourcePackagesDirPath $(SPM_DIR) -quiet
+# Nobody opens a test build in Xcode: the index store is write-only work there.
+NO_INDEX := COMPILER_INDEX_STORE_ENABLE=NO
 
 # Signing. project.yml carries the author's Apple Development team; anyone else
 # overrides it per call: `make install TEAM=ABCDE12345` (your own team) or
@@ -57,11 +73,12 @@ $(BUILD_DIR)/Build/Products/Release/$(APP_NAME).app: $(shell find $(APP_DIR)/$(A
 	cd $(APP_DIR) && $(XCODEGEN) generate
 	@mkdir -p $(BUILD_DIR)
 	@touch $(BUILD_DIR)/.metadata_never_index
+	cd $(APP_DIR) && $(call RESOLVE,build)
 	cd $(APP_DIR) && xcodebuild \
 		-project Vedivox.xcodeproj \
 		-scheme Vedivox \
 		-configuration Release \
-		-derivedDataPath build \
+		-derivedDataPath build $(SPM_FLAGS) \
 		CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) $(SIGN_FLAGS) \
 		build
 
@@ -235,9 +252,10 @@ generate:
 test: generate
 	@mkdir -p $(TEST_DERIVED)
 	@touch $(TEST_DERIVED)/.metadata_never_index
+	cd $(APP_DIR) && $(call RESOLVE,$(TEST_DERIVED))
 	cd $(APP_DIR) && TEST_RUNNER_VEDIVOX_DATA_DIR=$$(mktemp -d -t vedivox-test) xcodebuild test \
 		-project Vedivox.xcodeproj -scheme VedivoxCoreTests \
-		-destination 'platform=macOS' -derivedDataPath $(TEST_DERIVED) $(SIGN_FLAGS) -quiet
+		-destination 'platform=macOS' -derivedDataPath $(TEST_DERIVED) $(SPM_FLAGS) $(NO_INDEX) $(SIGN_FLAGS) -quiet
 
 # CLI and MCP package tests (VedivoxMCP/Tests). In-memory databases and a stubbed
 # app: the suite refuses to talk to the live command socket, so it is safe next
@@ -250,9 +268,10 @@ test-mcp:
 # in Vedivox/VedivoxTests/__Snapshots__ — a failure writes the actual image next to the
 # reference for comparison.
 test-ui: generate
+	cd $(APP_DIR) && $(call RESOLVE,build)
 	cd $(APP_DIR) && xcodebuild test \
 		-project Vedivox.xcodeproj -scheme Vedivox \
-		-destination 'platform=macOS' -derivedDataPath build \
+		-destination 'platform=macOS' -derivedDataPath build $(SPM_FLAGS) \
 		-only-testing:VedivoxTests $(SIGN_FLAGS) -quiet
 
 # Offscreen snapshots of the main screens in every palette × theme
@@ -270,11 +289,12 @@ test-snapshots: generate
 	@mkdir -p $(SNAPSHOT_DERIVED)
 	@touch $(SNAPSHOT_DERIVED)/.metadata_never_index
 	@rm -rf $(SNAPSHOT_DERIVED)/failures
+	cd $(APP_DIR) && $(call RESOLVE,$(SNAPSHOT_DERIVED))
 	cd $(APP_DIR) && TEST_RUNNER_VEDIVOX_DATA_DIR=$$(mktemp -d -t vedivox-snapshots) \
 		TEST_RUNNER_SNAPSHOT_ARTIFACTS=$(SNAPSHOT_DERIVED)/failures \
 		TEST_RUNNER_VEDIVOX_SNAPSHOT_RECORD=$(RECORD) TEST_RUNNER_VEDIVOX_SNAPSHOT_DIR=$(SNAPSHOT_DIR) xcodebuild test \
 		-project Vedivox.xcodeproj -scheme VedivoxSnapshotTests \
-		-destination 'platform=macOS' -derivedDataPath $(SNAPSHOT_DERIVED) $(SIGN_FLAGS) -quiet
+		-destination 'platform=macOS' -derivedDataPath $(SNAPSHOT_DERIVED) $(SPM_FLAGS) $(NO_INDEX) $(SIGN_FLAGS) -quiet
 
 # Screencast, run explicitly. screencast-frames draws the screens of
 # test-snapshots as sequences (live text arriving, the playhead moving, the
@@ -287,11 +307,12 @@ SCREENCAST_OUT ?= $(HOME)/Library/Caches/vedivox-screencast
 screencast-frames: generate
 	@mkdir -p $(SNAPSHOT_DERIVED) $(SCREENCAST_FRAMES)
 	@touch $(SNAPSHOT_DERIVED)/.metadata_never_index
+	cd $(APP_DIR) && $(call RESOLVE,$(SNAPSHOT_DERIVED))
 	cd $(APP_DIR) && TEST_RUNNER_VEDIVOX_DATA_DIR=$$(mktemp -d -t vedivox-snapshots) \
 		TEST_RUNNER_VEDIVOX_SCREENCAST_DIR=$(SCREENCAST_FRAMES) xcodebuild test \
 		-project Vedivox.xcodeproj -scheme VedivoxSnapshotTests \
 		-only-testing:VedivoxSnapshotTests/ScreenSnapshotTests/testScreencastFrames \
-		-destination 'platform=macOS' -derivedDataPath $(SNAPSHOT_DERIVED) $(SIGN_FLAGS) -quiet
+		-destination 'platform=macOS' -derivedDataPath $(SNAPSHOT_DERIVED) $(SPM_FLAGS) $(NO_INDEX) $(SIGN_FLAGS) -quiet
 
 screencast:
 	uv run scripts/screencast/render.py --frames $(SCREENCAST_FRAMES) --out $(SCREENCAST_OUT) $(if $(ONLY),--only $(ONLY))
@@ -310,10 +331,11 @@ test-smoke: generate
 	@if pgrep -x $(APP_NAME) >/dev/null; then echo "✗ $(APP_NAME) is running — quit it first (check \`vedivox status\` is idle)"; exit 1; fi
 	@mkdir -p $(SMOKE_DERIVED)
 	@touch $(SMOKE_DERIVED)/.metadata_never_index
+	cd $(APP_DIR) && $(call RESOLVE,$(SMOKE_DERIVED))
 	defaults export com.dimstunt.Vedivox $(SMOKE_DEFAULTS)
 	cd $(APP_DIR) && xcodebuild test \
 		-project Vedivox.xcodeproj -scheme VedivoxUITests \
-		-destination 'platform=macOS' -derivedDataPath $(SMOKE_DERIVED) $(SIGN_FLAGS) -quiet; \
+		-destination 'platform=macOS' -derivedDataPath $(SMOKE_DERIVED) $(SPM_FLAGS) $(NO_INDEX) $(SIGN_FLAGS) -quiet; \
 		status=$$?; \
 		test -s $(SMOKE_DEFAULTS) && defaults delete com.dimstunt.Vedivox && defaults import com.dimstunt.Vedivox $(SMOKE_DEFAULTS); \
 		$(LSREGISTER) -u "$(SMOKE_DERIVED)/Build/Products/Debug/$(APP_NAME).app" >/dev/null 2>&1; \
@@ -325,10 +347,11 @@ test-smoke: generate
 # the private fixtures for the acceptance gate.
 bench:
 	cd $(APP_DIR) && $(XCODEGEN) generate
+	cd $(APP_DIR) && $(call RESOLVE,build)
 	cd $(APP_DIR) && TEST_RUNNER_SWIFT_DETERMINISTIC_HASHING=1 xcodebuild test \
 		-project Vedivox.xcodeproj -scheme VedivoxBench \
 		-only-testing:VedivoxBench/ScenarioBenchTests \
-		-destination 'platform=macOS' -derivedDataPath build $(SIGN_FLAGS) -quiet
+		-destination 'platform=macOS' -derivedDataPath build $(SPM_FLAGS) $(SIGN_FLAGS) -quiet
 
 open: install-app
 	open $(INSTALL_DIR)/$(APP_NAME).app
@@ -341,18 +364,17 @@ clean:
 	rm -rf $(BUILD_DIR) $(TEST_DERIVED) $(SNAPSHOT_DERIVED) $(MCP_DIR)/.build transcribe-bench/.build $(ANE_CACHE)
 	@echo "✓ Clean — next make install / make test rebuild from scratch (minutes); first launch recompiles Parakeet for the ANE (~30 s)"
 
-# Test build folders of worktrees that no longer exist (~2 GB each, nothing
-# else removes them), plus the shared pre-hash folders. Keeps every folder whose
-# hash matches a live `git worktree list` path. STALE_RM=echo for a dry run.
-# Builds made before the internal rename sit under the old names; a branch that
-# has not merged it yet still writes there.
+# derivedData folders of checkouts that no longer exist (~2 GB each), run by
+# .githooks/pre-commit. A folder is dead when the project its info.plist names
+# (WorkspacePath) has lost its folder: that covers every worktree and clone, any
+# hand-made -derivedDataPath, and the names from before the internal rename.
+# A folder without info.plist (vedivox-spm, screencast output) is never
+# touched, nor one whose plist has no path. STALE_RM=echo for a dry run.
 STALE_RM ?= rm -rf
-OLD_CACHES := vox-precommit-build vox-snapshot-build vox-smoke-build # rename:keep
+STALE_GLOBS := $(HOME)/Library/Caches/vox-* $(HOME)/Library/Caches/vedivox-* # rename:keep
 clean-stale:
-	@live=$$(git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r p; do printf '%s' "$$p" | shasum | cut -c1-8; done); \
-	for d in $(foreach n,$(OLD_CACHES),$(HOME)/Library/Caches/$(n) $(HOME)/Library/Caches/$(n)-*) \
-	         $(HOME)/Library/Caches/vedivox-precommit-build-* $(HOME)/Library/Caches/vedivox-snapshot-build-* $(HOME)/Library/Caches/vedivox-smoke-build-*; do \
-		[ -d "$$d" ] || continue; \
-		case "$$d" in *-build) ;; *) echo "$$live" | grep -qx "$${d##*-}" && continue ;; esac; \
+	@for d in $(STALE_GLOBS); do \
+		ws=$$(plutil -extract WorkspacePath raw -o - "$$d/info.plist" 2>/dev/null) && [ -n "$$ws" ] || continue; \
+		[ -e "$$(dirname "$$ws")" ] && continue; \
 		$(STALE_RM) "$$d"; echo "removed $$d"; \
 	done

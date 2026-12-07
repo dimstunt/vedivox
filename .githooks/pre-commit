@@ -8,6 +8,10 @@
 
 ROOT="$(git rev-parse --show-toplevel)"
 
+# Build folders of deleted worktrees pile up (~2 GB each); dropping them never
+# blocks a commit.
+make -C "$ROOT" clean-stale >/dev/null 2>&1 || true
+
 # Renames and deletions count too: `git mv` of a core file with an edit in it
 # used to pass without a test run.
 STAGED=$(git diff --cached --name-only --diff-filter=ACMRD)
