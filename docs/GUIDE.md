@@ -15,8 +15,8 @@ The things Vedivox does that a button label won't tell you. Two minutes to read.
 - **Hold to dictate** (Settings → Dictation, no key by default) — hold the key, speak, release:
   the text is inserted. Give it the same key as Dictation and that key does both: a quick
   press keeps recording until the next press, holding it longer inserts on release. Either
-  key can be **fn (🌐)** instead (the checkbox next to the shortcut); pressing another key
-  with fn held (fn+F1, fn+←) drops the dictation fn started. fn needs the Accessibility
+  key can also be **fn (🌐)** (the checkbox next to the shortcut): fn and the shortcut then
+  both work, clear the shortcut to leave fn alone. Pressing another key with fn held (fn+F1, fn+←) drops the dictation fn started. fn needs the Accessibility
   permission, and Keyboard → "Press 🌐 key to" set to "Do Nothing" — otherwise macOS opens
   emoji or switches the input source on the same press; Settings warns about it.
 - **⌃⇧⌘1** — "Not in transcript" while a meeting is recording: what is said while it is on

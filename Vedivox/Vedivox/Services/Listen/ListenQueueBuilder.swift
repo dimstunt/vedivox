@@ -151,6 +151,17 @@ struct ListenQueueBuilder {
 
     private typealias Ranked = [(id: String, name: String, sim: Float)]
 
+    /// One row of the aggregate in `voices`. A GRDB `Row` is not Sendable and cannot leave the read.
+    private struct VoiceRow: Decodable, FetchableRecord {
+        let meetingId: String
+        let speakerId: String
+        let nameEn: String
+        let title: String
+        let meetingStart: Date
+        let diarizer: String?
+        let seconds: Double
+    }
+
     /// An anonymous record of a finished meeting with enough speech, before its lines are read.
     private struct Voice {
         let member: ListenQueueItem.Member
@@ -179,7 +190,7 @@ struct ListenQueueBuilder {
         // anonymous speakers first, then their lines; left to itself the
         // planner walks every line of the table and its 1 KB embedding.
         let rows = try await db.reader.read { db in
-            try Row.fetchAll(db, sql: """
+            try VoiceRow.fetchAll(db, sql: """
                 SELECT ts.meetingId, ts.speakerId, s.nameEn, m.title, m.startTime AS meetingStart,
                        m.diarizer, SUM(MAX(ts.endTime - ts.startTime, 0)) AS seconds,
                        COUNT(*) AS lines, MAX(ts.id) AS lastId
@@ -193,7 +204,7 @@ struct ListenQueueBuilder {
                 HAVING seconds >= ?
                 """,
                 arguments: [MeetingStatus.done.rawValue, meetingId, meetingId, config.minSeconds])
-        }.filter { Speaker.isAutoLabel($0["nameEn"]) }
+        }.filter { Speaker.isAutoLabel($0.nameEn) }
         trace.checkpoint("aggregate \(rows.count)")
 
         var pools: [EmbeddingSpace: [(id: String, name: String, canonical: [Float])]] = [:]
@@ -216,9 +227,8 @@ struct ListenQueueBuilder {
         var picks: [Pick] = []
         var unlike: [Voice] = []
         for row in rows {
-            let member = ListenQueueItem.Member(meetingId: row["meetingId"], speakerId: row["speakerId"])
-            let diarizer: String? = row["diarizer"]
-            let space: EmbeddingSpace = diarizer == "offline" ? .v2 : .v1
+            let member = ListenQueueItem.Member(meetingId: row.meetingId, speakerId: row.speakerId)
+            let space: EmbeddingSpace = row.diarizer == "offline" ? .v2 : .v1
             guard let vector = try await meetingVoice(member), vector.count == 256 else { continue }
 
             var isSkipped = false
@@ -227,8 +237,8 @@ struct ListenQueueBuilder {
                 isSkipped = Self.skippedShare(of: own, verdicts: marks) >= config.skippedCoverage
             }
             let voice = Voice(
-                member: member, seconds: row["seconds"], title: row["title"], meetingStart: row["meetingStart"],
-                label: row["nameEn"], space: space, vector: vector, isSkipped: isSkipped
+                member: member, seconds: row.seconds, title: row.title, meetingStart: row.meetingStart,
+                label: row.nameEn, space: space, vector: vector, isSkipped: isSkipped
             )
             let ranked = rank(vector, space)
             if let best = ranked.first, best.sim >= config.minSimilarity {
@@ -332,12 +342,12 @@ struct ListenQueueBuilder {
                                       WHERE e.speakerId = :speaker AND e.meetingId = m.id AND e.isExcluded = 0)
                         ORDER BY m.startTime DESC LIMIT 1)
                     ORDER BY (ts.endTime - ts.startTime) DESC LIMIT 1)
-                """, arguments: ["speaker": speakerId, "besides": meetingId])
-        }.map { row in
-            ListenQueueItem.Fragment(
-                meetingId: row["meetingId"], start: row["startTime"], end: row["endTime"],
-                track: SegmentSource(rawValue: row["source"]) ?? .mic, text: row["text"]
-            )
+                """, arguments: ["speaker": speakerId, "besides": meetingId]).map { row in
+                ListenQueueItem.Fragment(
+                    meetingId: row["meetingId"], start: row["startTime"], end: row["endTime"],
+                    track: SegmentSource(rawValue: row["source"]) ?? .mic, text: row["text"]
+                )
+            }
         }
     }
 
