@@ -18,6 +18,9 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Added
 
+- **Hold to dictate**: a second dictation key (Settings → Dictation, none by default) — hold,
+  speak, release to insert. The same key as Dictation does both: a tap toggles, a hold talks.
+  Either key can be **fn (🌐)**. Dictation without a hold key works as before.
 - **Listen finds unnamed regulars**: a voice that sounds like no one you know but speaks in three
   or more meetings shows up once, as "Unnamed voice in N meetings", with a fragment from each
   meeting. Naming it (or skipping it) applies to every meeting at once; a skipped voice comes back

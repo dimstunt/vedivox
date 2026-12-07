@@ -219,7 +219,7 @@ final class ScreenSnapshotTests: XCTestCase {
     func testSettingsTranscript() async throws { try await snapshotSettings(.transcript, height: 720) }
     func testSettingsDictation() async throws { try await snapshotSettings(.dictation, height: 480) }
     func testSettingsMyVoice() async throws { try await snapshotSettings(.myVoice, height: 480) }
-    func testSettingsShortcuts() async throws { try await snapshotSettings(.shortcuts, height: 1750) }
+    func testSettingsShortcuts() async throws { try await snapshotSettings(.shortcuts, height: 1830) }
     func testSettingsPrivacy() async throws { try await snapshotSettings(.privacy, height: 620) }
     func testSettingsAbout() async throws { try await snapshotSettings(.about, height: 640) }
     /// A full-screen window: the column stands in the middle of the pane.

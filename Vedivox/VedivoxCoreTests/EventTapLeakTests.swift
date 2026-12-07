@@ -31,6 +31,20 @@ final class EventTapLeakTests: XCTestCase {
         XCTAssertEqual(Self.tapCount(), before, "a removed tap must not stay registered in WindowServer")
     }
 
+    /// The fn watch goes the same way when fn is unbound. Its keyboard tap
+    /// needs Accessibility, which a test runner usually lacks — then it skips.
+    @MainActor func testStoppedFnWatchLeavesNoRegistration() throws {
+        let before = Self.tapCount()
+        let watch = FnKeyWatch { _ in }
+        guard watch.start() else { throw XCTSkip("no Accessibility for the test runner — no keyboard tap to create") }
+        XCTAssertEqual(Self.tapCount(), before + 1)
+
+        watch.stop()
+
+        XCTAssertFalse(watch.isRunning)
+        XCTAssertEqual(Self.tapCount(), before, "a stopped fn watch must not stay registered in WindowServer")
+    }
+
     /// Entries in the system tap table owned by this process, enabled or not.
     private static func tapCount() -> Int {
         var count: UInt32 = 0

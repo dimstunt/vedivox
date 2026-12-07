@@ -12,6 +12,9 @@ extension KeyboardShortcuts.Name {
         "toggleDictation",
         default: .init(.two, modifiers: [.command, .shift])
     )
+    /// No default. The same shortcut as `toggleDictation` makes one key do
+    /// both — see `DictationGesture.Role.dual`.
+    static let holdDictation = Self("holdDictation")
 }
 
 /// System-wide dictation: press the hotkey, speak, press again — the text lands
@@ -109,6 +112,11 @@ final class DictationController {
     private var escapeTapSource: CFRunLoopSource?
     fileprivate static let escapeKeyCode: UInt16 = 53
 
+    private var gesture = DictationGesture()
+    /// What fn does, nil while it is bound to nothing.
+    private var fnRole: DictationGesture.Role?
+    private lazy var fnWatch = FnKeyWatch { [weak self] in self?.handleFn($0) }
+
     private let dictationRepo = DictationRepository()
     private let liveTranscriber = DictationLiveTranscriber()
     private var liveTask: Task<Void, Never>?
@@ -134,11 +142,81 @@ final class DictationController {
     func registerHotkey() {
         Self.migrateLegacyShortcutIfNeeded()
         KeyboardShortcuts.onKeyUp(for: .toggleDictation) { [weak self] in
-            guard let self else { return }
+            guard let self, self.shortcutRole(.toggleDictation) == .toggle else { return }
             Task { await self.toggle() }
         }
+        KeyboardShortcuts.onKeyDown(for: .holdDictation) { [weak self] in
+            guard let self, let role = self.shortcutRole(.holdDictation) else { return }
+            self.perform(self.gesture.press(role, at: Self.now, dictating: self.isDictating))
+        }
+        KeyboardShortcuts.onKeyUp(for: .holdDictation) { [weak self] in
+            guard let self, self.shortcutRole(.holdDictation) != nil else { return }
+            self.perform(self.gesture.release(at: Self.now))
+        }
+        applyKeyBindings()
         let bound = KeyboardShortcuts.getShortcut(for: .toggleDictation)
-        Log.info("Dictation: hotkey registered (\(bound?.description ?? "none"))")
+        let hold = KeyboardShortcuts.getShortcut(for: .holdDictation)
+        Log.info("Dictation: hotkey registered (\(bound?.description ?? "none"), hold \(hold?.description ?? "none"))")
+    }
+
+    /// Follows the fn switches in Settings: a key given to fn leaves Carbon, so
+    /// its old combination types normally again, and the fn tap runs only
+    /// while fn is bound to something.
+    func applyKeyBindings() {
+        let toggleFn = DictationFnKey.usesFn(forToggle: true)
+        let holdFn = DictationFnKey.usesFn(forToggle: false)
+        toggleFn ? KeyboardShortcuts.disable(.toggleDictation) : KeyboardShortcuts.enable(.toggleDictation)
+        holdFn ? KeyboardShortcuts.disable(.holdDictation) : KeyboardShortcuts.enable(.holdDictation)
+        fnRole = switch (toggleFn, holdFn) {
+        case (true, true): .dual
+        case (true, false): .toggle
+        case (false, true): .hold
+        case (false, false): nil
+        }
+        guard fnRole != nil else {
+            fnWatch.stop()
+            return
+        }
+        if !fnWatch.isRunning, !fnWatch.start() {
+            Log.error("Dictation: could not watch the fn key — no Accessibility permission")
+        }
+    }
+
+    /// The role a recorded shortcut plays now, nil when its events belong to
+    /// the other name (both share the key) or the name is given to fn.
+    private func shortcutRole(_ name: KeyboardShortcuts.Name) -> DictationGesture.Role? {
+        let toggleKey = DictationFnKey.usesFn(forToggle: true) ? nil : KeyboardShortcuts.getShortcut(for: .toggleDictation)
+        let holdKey = DictationFnKey.usesFn(forToggle: false) ? nil : KeyboardShortcuts.getShortcut(for: .holdDictation)
+        let shared = toggleKey != nil && toggleKey == holdKey
+        if name == .toggleDictation { return toggleKey == nil || shared ? nil : .toggle }
+        return holdKey == nil ? nil : shared ? .dual : .hold
+    }
+
+    private func handleFn(_ event: FnKeyWatch.Event) {
+        guard let fnRole else { return }
+        switch event {
+        case .down: perform(gesture.press(fnRole, at: Self.now, dictating: isDictating))
+        case .up: perform(gesture.release(at: Self.now))
+        case .otherKey: perform(gesture.otherKey())
+        }
+    }
+
+    private var isDictating: Bool { state != .idle || isOpeningInput }
+    private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    private func perform(_ action: DictationGesture.Action) {
+        guard action != .none else { return }
+        Log.info("Dictation: key \(action) in state \(state)")
+        Task {
+            switch action {
+            case .none: break
+            case .toggle, .start: await toggle()
+            case .finish:
+                // Released before the input opened: nothing was recorded to insert.
+                if state == .recording { await finishRecording() } else if state == .starting { await cancelRecording() }
+            case .cancel: await cancelRecording()
+            }
+        }
     }
 
     /// The first cut shipped ⌥Space, and KeyboardShortcuts **persists** the
@@ -161,7 +239,8 @@ final class DictationController {
     }
 
     func unregisterHotkey() {
-        KeyboardShortcuts.disable(.toggleDictation)
+        KeyboardShortcuts.disable(.toggleDictation, .holdDictation)
+        fnWatch.stop()
     }
 
     // MARK: - Flow
