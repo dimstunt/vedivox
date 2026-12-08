@@ -115,6 +115,9 @@ Defaults** brings everything back.
   Arc, Safari, Edge, Brave) while the browser plays sound and a meeting room — not the service's
   homepage — is open. One **Yandex Telemost** toggle covers the app and the browser; it is off
   until you switch it on. Telemost mute is not read yet: `vedivox mute-debug` during a Telemost call prints what a reader would need.
+  **Telegram** and **WhatsApp** calls are noticed too, each behind its own toggle, off until
+  you switch it on. A call there is the app using the mic and playing sound at once, so
+  recording a voice message or watching a video starts nothing.
   **When a meeting starts** — a notification (default) or start recording on its own; a
   recording you stopped by hand blocks the auto start for 10 minutes, so a call that drops
   out and comes back does not restart it. **When a meeting ends** — a reminder to stop

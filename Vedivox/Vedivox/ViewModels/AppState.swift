@@ -1843,6 +1843,13 @@ final class AppState {
             enabledApps.insert("ru.yandex.desktop.telemost")
             enabledApps.insert(WebMeetingService.telemost.id)
         }
+        // Messengers are off until switched on (#11); one toggle covers both Telegram apps.
+        if UserDefaults.standard.bool(forKey: "detectTelegram") {
+            enabledApps.formUnion(ProcessMonitor.messengerApps.filter { $0.value == "Telegram" }.keys)
+        }
+        if UserDefaults.standard.bool(forKey: "detectWhatsApp") {
+            enabledApps.formUnion(ProcessMonitor.messengerApps.filter { $0.value == "WhatsApp" }.keys)
+        }
 
         let calendars = Self.readWatchedCalendarIDs()
         let endThreshold = MeetingAutomation.load().detectorThreshold

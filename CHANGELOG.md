@@ -18,6 +18,9 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Added
 
+- **Telegram and WhatsApp calls are detected**: two new toggles in Settings → Meetings, off until
+  you switch them on (Telegram covers the App Store app and Telegram Desktop). A call is the app
+  using the mic and playing sound at once: a voice message or a video starts nothing.
 - **Hold to dictate**: a second dictation key (Settings → Dictation, none by default) — hold,
   speak, release to insert. The same key as Dictation does both: a tap toggles, a hold talks.
   Either key can also be **fn (🌐)**, beside its shortcut: both work. Dictation without a hold
