@@ -1,7 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/vedivox-header-dark.svg"><img alt="Vedivox" src="docs/images/vedivox-header-light.svg" height="64"></picture>
 
 [![test](https://github.com/dimstunt/vedivox/actions/workflows/test.yml/badge.svg)](https://github.com/dimstunt/vedivox/actions/workflows/test.yml)
-[![GitHub stars](https://img.shields.io/github/stars/dimstunt/vedivox?style=flat)](https://github.com/dimstunt/vedivox/stargazers)
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
 A macOS meeting recorder that transcribes and tells speakers apart on your Mac.
