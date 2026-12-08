@@ -7,6 +7,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Changed
 
+- **A call is noticed the moment it takes the mic**, not on the next look up to 5 s later: Vedivox
+  now hears from macOS that a microphone was taken. The 5 s look stays for what gives no such
+  signal — a call that starts while Vedivox dictates or records, a mic another app already
+  holds, and calls in a browser tab.
 - **The auto stop comes 10 s after the call, not ~80 s**: with **When a meeting ends → Stop
   recording**, one setting, **Stop recording after** (5 s – 2 min), replaces the end threshold
   plus one reminder interval. A call that comes back within 2 minutes of an auto stop records

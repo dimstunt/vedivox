@@ -119,6 +119,8 @@ Defaults** brings everything back.
   its own toggle, off until you switch it on. A call there is the mic in use and sound
   playing at once, so recording a voice message or watching a video starts nothing.
   FaceTime and Phone share one toggle: macOS runs both through the same system service.
+  A call in an app is noticed the moment it takes the mic; one that starts while Vedivox
+  dictates or records, and one in a browser tab, within 5 s.
   **When a meeting starts** — a notification (default) or start recording on its own; a
   recording you stopped by hand blocks the auto start for 10 minutes, so a call that drops
   out and comes back does not restart it. **When a meeting ends** — a reminder to stop
