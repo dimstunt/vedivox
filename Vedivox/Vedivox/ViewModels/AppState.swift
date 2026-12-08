@@ -1850,6 +1850,9 @@ final class AppState {
         if UserDefaults.standard.bool(forKey: "detectWhatsApp") {
             enabledApps.formUnion(ProcessMonitor.messengerApps.filter { $0.value == "WhatsApp" }.keys)
         }
+        if UserDefaults.standard.bool(forKey: "detectFaceTime") {
+            enabledApps.insert("com.apple.avconferenced") // both, see `ProcessMonitor.messengerApps`
+        }
 
         let calendars = Self.readWatchedCalendarIDs()
         let endThreshold = MeetingAutomation.load().detectorThreshold

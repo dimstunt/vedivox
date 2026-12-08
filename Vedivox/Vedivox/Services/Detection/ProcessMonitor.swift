@@ -13,13 +13,16 @@ final class ProcessMonitor {
         "ru.yandex.desktop.telemost": "Yandex Telemost",
     ]
 
-    /// Messengers whose calls are detected too. A call is one thing they do among voice
-    /// messages and videos, so it takes the mic and playback at once (`MeetingDetector.isInCall`).
+    /// Messengers, FaceTime and Phone, whose calls are detected too. A call is one thing they do among
+    /// voice messages and videos, so it takes the mic and playback at once (`MeetingDetector.isInCall`).
     nonisolated static let messengerApps: [String: String] = [
         "ru.keepcoder.Telegram": "Telegram",
         // Telegram Desktop (Qt) and WhatsApp: ids from their Homebrew casks (#11).
         "com.tdesktop.Telegram": "Telegram",
         "net.whatsapp.WhatsApp": "WhatsApp",
+        // The audio of a FaceTime call and of a Phone call runs in this system daemon, not
+        // in either app (seen on live calls, macOS 26.7), so the two cannot be told apart.
+        "com.apple.avconferenced": "FaceTime or Phone",
     ]
 
     /// Every app a call is detected in.
