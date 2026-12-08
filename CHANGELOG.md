@@ -3,7 +3,7 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
-## Unreleased
+## 0.6.0 — 2026-12-08
 
 ### Changed
 
