@@ -28,6 +28,10 @@ actor MeetingDetector {
     private let calendarService: CalendarService
 
     private var pollTask: Task<Void, Never>?
+    private var micWatch: Task<Void, Never>?
+    /// A poll is running, and one more was asked for meanwhile.
+    private var isPolling = false
+    private var pollAgain = false
     private var currentDetection: DetectedMeetingInfo?
     private var silenceSince: Date?
     private var silenceThreshold = MeetingAutomation.defaultEndThreshold
@@ -98,9 +102,40 @@ actor MeetingDetector {
                 guard let interval = await self?.pollInterval(now: Date()) else { return }
                 try? await Task.sleep(for: .seconds(interval))
                 guard let self else { return }
-                await self.poll(processMonitor: processMonitor)
+                await self.pollOnce(processMonitor)
             }
         }
+        // The moment a mic is taken, look without waiting for the tick. The process
+        // flags settle a moment after the device starts, a messenger's playback later
+        // still: three looks over two seconds, fewer once the call is seen.
+        micWatch = Task { [weak self] in
+            for await _ in MicUseChanges.stream() {
+                Log.debug("Meeting detection: a mic changed hands, looking now")
+                for delay in [300, 700, 1000] {
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    guard let self, !Task.isCancelled else { return }
+                    await self.pollOnce(processMonitor)
+                    if await self.isDetecting { break }
+                }
+            }
+        }
+    }
+
+    private var isDetecting: Bool { currentDetection != nil }
+
+    /// One poll at a time: the tick and the mic signal can ask together, and two
+    /// polls interleaved at an await would both announce the same meeting.
+    private func pollOnce(_ processMonitor: ProcessMonitor) async {
+        guard !isPolling else {
+            pollAgain = true
+            return
+        }
+        isPolling = true
+        defer { isPolling = false }
+        repeat {
+            pollAgain = false
+            await poll(processMonitor: processMonitor)
+        } while pollAgain && !Task.isCancelled
     }
 
     /// 1 s during a native-app call and for a minute after its end, so a short
@@ -115,6 +150,8 @@ actor MeetingDetector {
     func stop() {
         pollTask?.cancel()
         pollTask = nil
+        micWatch?.cancel()
+        micWatch = nil
         currentDetection = nil
         silenceSince = nil
     }
