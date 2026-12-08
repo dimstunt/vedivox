@@ -30,6 +30,37 @@ final class MeetingDetectorTests: XCTestCase {
         XCTAssertEqual(ProcessMonitor.targetApps["ru.yandex.desktop.telemost"], "Yandex Telemost")
     }
 
+    // MARK: - Messengers (#11)
+
+    func testAMessengerCallNeedsTheMicAndPlayback() {
+        let telegram = "ru.keepcoder.Telegram"
+        XCTAssertFalse(MeetingDetector.isInCall(telegram, input: [telegram], output: []), "a voice message being recorded")
+        XCTAssertFalse(MeetingDetector.isInCall(telegram, input: [], output: [telegram]), "a video or a voice message played")
+        XCTAssertTrue(MeetingDetector.isInCall(telegram, input: [telegram], output: [telegram]))
+        XCTAssertTrue(MeetingDetector.isInCall("net.whatsapp.WhatsApp", input: ["net.whatsapp.WhatsApp"], output: ["net.whatsapp.WhatsApp"]))
+    }
+
+    func testAMeetingAppCallNeedsOnlyTheMic() {
+        XCTAssertTrue(MeetingDetector.isInCall("us.zoom.xos", input: ["us.zoom.xos"], output: []))
+        XCTAssertFalse(MeetingDetector.isInCall("us.zoom.xos", input: [], output: ["us.zoom.xos"]))
+    }
+
+    func testMessengersAreDetectedAndTheirHelpersFoldToTheApp() {
+        XCTAssertTrue(MeetingDetector.allTargetAppIds.isSuperset(of: ["ru.keepcoder.Telegram", "com.tdesktop.Telegram", "net.whatsapp.WhatsApp"]))
+        XCTAssertEqual(MeetingDetector.normalizeHelperBundleId("net.whatsapp.WhatsApp.ServiceExtension"), "net.whatsapp.WhatsApp")
+        XCTAssertEqual(MeetingDetector.normalizeHelperBundleId("ru.keepcoder.Telegram.TelegramShare"), "ru.keepcoder.Telegram")
+        XCTAssertNil(ProcessMonitor.targetApps["ru.keepcoder.Telegram"], "dictation still pauses a messenger's music")
+    }
+
+    /// Neither FaceTime nor Phone opens the mic: the call's audio is the system daemon's.
+    func testAFaceTimeOrPhoneCallIsTheSystemDaemonWithMicAndPlayback() {
+        let daemon = "com.apple.avconferenced"
+        XCTAssertEqual(ProcessMonitor.callApps[daemon], "FaceTime or Phone")
+        XCTAssertTrue(MeetingDetector.isInCall(daemon, input: [daemon], output: [daemon]))
+        XCTAssertFalse(MeetingDetector.isInCall(daemon, input: [daemon], output: []))
+        XCTAssertFalse(MeetingDetector.isInCall("com.apple.FaceTime", input: [daemon], output: [daemon]))
+    }
+
     // MARK: - Tab URLs
 
     private func service(_ urls: [String], enabled: Set<String>? = nil) -> String? {

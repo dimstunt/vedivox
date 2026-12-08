@@ -581,6 +581,9 @@ private struct MeetingsSection: View {
     @AppStorage("detectSlackHuddle") private var detectSlackHuddle = true
     @AppStorage("detectTeams") private var detectTeams = true
     @AppStorage("detectTelemost") private var detectTelemost = false
+    @AppStorage("detectTelegram") private var detectTelegram = false
+    @AppStorage("detectWhatsApp") private var detectWhatsApp = false
+    @AppStorage("detectFaceTime") private var detectFaceTime = false
     @AppStorage(MeetingAutomation.autoStartKey) private var autoStart = false
     @AppStorage(MeetingAutomation.autoStopKey) private var autoStop = false
     @AppStorage(MeetingAutomation.endThresholdKey)
@@ -599,7 +602,7 @@ private struct MeetingsSection: View {
                     label: "Detect meetings automatically",
                     caption: detectionEnabled
                         ? nil
-                        : "Notices calls in Zoom, Google Meet, Slack, Microsoft Teams and Yandex Telemost, then reminds you to record or records on its own. Its options and the calendars appear when it is on."
+                        : "Notices calls in Zoom, Google Meet, Slack, Microsoft Teams, Yandex Telemost, Telegram, WhatsApp, FaceTime and Phone, then reminds you to record or records on its own. Its options and the calendars appear when it is on."
                 ) {
                     Toggle("", isOn: $detectionEnabled)
                         .toggleStyle(.switch)
@@ -632,6 +635,15 @@ private struct MeetingsSection: View {
                     }
                     SettingsRow(label: "Yandex Telemost", caption: "The app and calls in a browser tab") {
                         Toggle("", isOn: $detectTelemost).toggleStyle(.switch)
+                    }
+                    SettingsRow(label: "Telegram", caption: "Calls only: voice messages and videos start nothing") {
+                        Toggle("", isOn: $detectTelegram).toggleStyle(.switch)
+                    }
+                    SettingsRow(label: "WhatsApp", caption: "Calls only: voice messages and videos start nothing") {
+                        Toggle("", isOn: $detectWhatsApp).toggleStyle(.switch)
+                    }
+                    SettingsRow(label: "FaceTime and Phone", caption: "Calls on this Mac, iPhone calls taken here included") {
+                        Toggle("", isOn: $detectFaceTime).toggleStyle(.switch)
                     }
                     SettingsRow(label: "When a meeting starts") {
                         VedivoxPicker(selection: $autoStart, options: [(false, "Notify me"), (true, "Start recording")])
@@ -677,7 +689,7 @@ private struct MeetingsSection: View {
                 }
             }
             // Without this the per-app toggles only applied after a relaunch.
-            .onChange(of: [detectZoom, detectGoogleMeet, detectSlackHuddle, detectTeams, detectTelemost]) {
+            .onChange(of: [detectZoom, detectGoogleMeet, detectSlackHuddle, detectTeams, detectTelemost, detectTelegram, detectWhatsApp, detectFaceTime]) {
                 Task { await appState.applyDetectionConfig() }
             }
             // The detector's end threshold depends on all three (`detectorThreshold`).

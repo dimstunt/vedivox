@@ -38,7 +38,14 @@ actor MeetingDetector {
     private var onMeetingEnded: (@MainActor @Sendable () -> Void)?
 
     /// All known meeting app bundle IDs.
-    static let allTargetAppIds = Set(ProcessMonitor.targetApps.keys)
+    static let allTargetAppIds = Set(ProcessMonitor.callApps.keys)
+
+    /// Whether the app is in a call now, given the apps that run the mic and the
+    /// apps that play. A meeting app needs the mic: playback alone is a video.
+    /// A messenger needs both: the mic alone is a voice message being recorded.
+    static func isInCall(_ bundleId: String, input: Set<String>, output: Set<String>) -> Bool {
+        input.contains(bundleId) && (ProcessMonitor.messengerApps[bundleId] == nil || output.contains(bundleId))
+    }
 
     static let googleMeetId = WebMeetingService.googleMeet.id
 
@@ -53,7 +60,7 @@ actor MeetingDetector {
         return activeBundleIds.intersection(runningBrowsers)
     }
 
-    private static let targetAppNames = ProcessMonitor.targetApps
+    private static let targetAppNames = ProcessMonitor.callApps
 
     private static let browserApps = ProcessMonitor.browserApps
 
@@ -124,12 +131,16 @@ actor MeetingDetector {
         // false positives from video/audio playback inside Slack/Zoom.
         var activeBundleIds = Set<String>()
         var activeInputBundleIds = Set<String>()
+        var activeOutputBundleIds = Set<String>()
         for info in activeAudio {
             guard let bid = info.bundleIdentifier else { continue }
             let normalized = Self.normalizeHelperBundleId(bid)
             activeBundleIds.insert(normalized)
             if info.isRunningInput {
                 activeInputBundleIds.insert(normalized)
+            }
+            if info.isRunningOutput {
+                activeOutputBundleIds.insert(normalized)
             }
         }
 
@@ -141,7 +152,8 @@ actor MeetingDetector {
         // Require input (microphone) activity — output-only means video playback, not a call.
         var detectedApp: (bundleId: String, name: String)?
         for bid in runningTargets {
-            guard enabledApps.contains(bid), activeInputBundleIds.contains(bid) else { continue }
+            guard enabledApps.contains(bid),
+                  Self.isInCall(bid, input: activeInputBundleIds, output: activeOutputBundleIds) else { continue }
             detectedApp = (bid, Self.targetAppNames[bid] ?? bid)
             break
         }

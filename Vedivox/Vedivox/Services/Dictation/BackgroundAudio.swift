@@ -98,7 +98,8 @@ final class BackgroundAudio {
         let step = self.step
         pausing = Task {
             await previous?.value
-            guard let reply = await step("pause", Array(MeetingDetector.allTargetAppIds)) else {
+            // Meeting apps only: a messenger's music or voice message is paused like any other.
+            guard let reply = await step("pause", Array(ProcessMonitor.targetApps.keys)) else {
                 Log.info("Background audio: Now Playing state unavailable, not pausing")
                 return nil
             }
