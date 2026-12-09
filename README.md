@@ -45,8 +45,8 @@ languages are not supported.
 brew install --cask dimstunt/tap/vedivox
 ```
 
-The cask installs `Vedivox.app` and links the `vedivox` CLI and the `vedivox-mcp` server into Homebrew's
-`bin`. The Claude Code skills are not part of the cask: they install as a plugin, two commands
+The cask installs `Vedivox.app` and links the `vedivox` CLI and the `vedivox-mcp` server, which live
+inside the app, into Homebrew's `bin`. The Claude Code skills are not part of the cask: they install as a plugin, two commands
 under [Command line and MCP](#command-line-and-mcp). Your meetings are never removed by
 `brew uninstall --zap`.
 
@@ -66,8 +66,8 @@ make install TEAM=-            # ad-hoc signature, no Apple account needed
 make install TEAM=ABCDE12345   # or sign with your own Apple Developer team
 ```
 
-`make install` builds a Release `Vedivox.app` into `/Applications` and puts `vedivox`
-and `vedivox-mcp` into `~/.local/bin`. Without `TEAM` the build signs with the
+`make install` builds a Release `Vedivox.app` into `/Applications`, with `vedivox` and
+`vedivox-mcp` inside it, and links both into `~/.local/bin`. Without `TEAM` the build signs with the
 author's team from `Vedivox/project.yml` when its certificate is in the keychain and
 ad hoc otherwise (the Makefile says so in its first line of output). Dependency
 versions are pinned by the committed `Package.resolved` files.
@@ -92,6 +92,15 @@ tests skip themselves.
 `make dist-notarized DEVELOPER_ID="Developer ID Application: …"` signs and
 notarizes that zip (see the comment in the `Makefile`); without `DEVELOPER_ID` it takes
 the Developer ID certificate from the keychain.
+
+`make appcast` then adds that zip to `site/appcast.xml`, the feed the app's updater reads:
+it repacks the app alone into `Vedivox-<version>-update.zip`, signs that with the EdDSA key
+in the login keychain and embeds the version's `CHANGELOG.md` section as the release notes.
+Upload both zips as assets of release `v<version>` first; the feed goes live when `site/` reaches `main`. The key is made once
+with Sparkle's `generate_keys` (its tools are in `~/Library/Caches/vedivox/spm/artifacts/sparkle/Sparkle/bin`
+after `make app`); its public half is `SPARKLE_PUBLIC_KEY` in `Vedivox/project.yml`. Keep
+an export of the private half (`generate_keys -x`) somewhere safe: without it no installed
+copy can be updated.
 
 ## Command line and MCP
 
@@ -168,9 +177,10 @@ The exceptions, so the claim stays honest:
   are downloaded from Hugging Face over HTTPS. After that Vedivox works offline.
 - `vedivox import <url>` and `vedivox transcribe <url>` run the `yt-dlp` you installed
   yourself, which contacts the video site.
-- Once a day Vedivox asks the GitHub API for its latest release, to tell you when a
-  newer version is out. It is one anonymous GET; nothing about you or your
-  meetings is sent, and nothing is downloaded or installed. Turn it off in
+- Once a day Vedivox reads its update feed (`https://vedivox.com/appcast.xml`), to
+  tell you when a newer version is out. It is one anonymous GET; nothing about you or
+  your meetings is sent. An update downloads from GitHub only when you click Install,
+  and its signature is checked before it replaces the app. Turn the check off in
   Settings → About.
 - `vedivox feedback` writes a zip with logs to your Desktop. Nothing is sent, but
   the logs contain meeting titles, speaker names and file paths — read it before

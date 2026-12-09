@@ -3,6 +3,8 @@ APP_NAME    := Vedivox
 # binaries are $(CLI_NAME) and $(CLI_NAME)-mcp.
 CLI_NAME    := vedivox
 MCP_NAME    := $(CLI_NAME)-mcp
+# Where the commands sit inside the app bundle; links in $(MCP_BIN) and Homebrew's bin point here.
+HELPERS     := Contents/Helpers/$(CLI_NAME) Contents/Helpers/$(MCP_NAME)
 APP_DIR     := Vedivox
 MCP_DIR     := VedivoxMCP
 BUILD_DIR   := $(APP_DIR)/build
@@ -61,7 +63,7 @@ endif
 # Fails with a hint instead of "command not found" deep inside a recipe.
 XCODEGEN = command -v xcodegen >/dev/null || { echo "✗ xcodegen is missing — brew install xcodegen"; exit 1; }; xcodegen
 
-.PHONY: all app mcp install install-app install-mcp clean clean-stale open bench test test-mcp test-ui test-snapshots test-smoke screencast-frames screencast generate unregister-builds dist dist-stage dist-notarized cask
+.PHONY: all app mcp install install-app install-mcp clean clean-stale open bench test test-mcp test-ui test-snapshots test-smoke screencast-frames screencast generate unregister-builds dist dist-stage dist-notarized appcast cask
 
 # The default goal only builds. It used to install, and `make -p | grep VAR`
 # (which runs the default goal while printing the database) replaced the
@@ -72,7 +74,7 @@ all: app mcp
 
 app: $(BUILD_DIR)/Build/Products/Release/$(APP_NAME).app
 
-$(BUILD_DIR)/Build/Products/Release/$(APP_NAME).app: $(shell find $(APP_DIR)/$(APP_DIR) -name '*.swift' -o -name '*.plist' -o -name '*.entitlements' -o -name '*.png') $(APP_DIR)/project.yml docs/GUIDE.md CHANGELOG.md
+$(BUILD_DIR)/Build/Products/Release/$(APP_NAME).app: $(shell find $(APP_DIR)/$(APP_DIR) -name '*.swift' -o -name '*.plist' -o -name '*.entitlements' -o -name '*.png') $(APP_DIR)/project.yml docs/GUIDE.md CHANGELOG.md $(MCP_DIR)/.build/release/$(MCP_NAME)
 	cd $(APP_DIR) && $(XCODEGEN) generate
 	@mkdir -p $(BUILD_DIR)
 	@touch $(BUILD_DIR)/.metadata_never_index
@@ -84,6 +86,15 @@ $(BUILD_DIR)/Build/Products/Release/$(APP_NAME).app: $(shell find $(APP_DIR)/$(A
 		-derivedDataPath build $(SPM_FLAGS) \
 		CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) $(SIGN_FLAGS) \
 		build
+	@# The commands ship inside the app, so an app update (Sparkle) updates them too;
+	@# ~/.local/bin and Homebrew's bin hold links. Contents/Helpers, not MacOS: there
+	@# `vedivox` would be `Vedivox` on a case-insensitive disk. Signed with the app's
+	@# own identity (none: ad hoc), then the app again around them.
+	rm -rf $@/Contents/Helpers && mkdir -p $@/Contents/Helpers
+	cp $(MCP_DIR)/.build/release/$(CLI_NAME) $(MCP_DIR)/.build/release/$(MCP_NAME) $@/Contents/Helpers/
+	id=$$(codesign -dvv $@ 2>&1 | sed -n 's/^Authority=//p' | head -1); \
+	codesign --force --options runtime --timestamp=none -s "$${id:--}" $(HELPERS:%=$@/%) && \
+	codesign --force --options runtime --timestamp=none -s "$${id:--}" --preserve-metadata=identifier,entitlements,requirements $@
 
 mcp: $(MCP_DIR)/.build/release/$(MCP_NAME)
 
@@ -113,10 +124,6 @@ dist-stage: app mcp
 	cp -R skills/vedivox $(BUILD_DIR)/dist/$(DIST_NAME)/skills/vedivox
 	cp -R skills/vedivox-live $(BUILD_DIR)/dist/$(DIST_NAME)/skills/vedivox-live
 	cp -R skills/vedivox-enrich $(BUILD_DIR)/dist/$(DIST_NAME)/skills/vedivox-enrich
-	cp $(MCP_DIR)/.build/release/$(CLI_NAME) $(BUILD_DIR)/dist/$(DIST_NAME)/$(CLI_NAME)
-	codesign -s - --force $(BUILD_DIR)/dist/$(DIST_NAME)/$(CLI_NAME)
-	cp $(MCP_DIR)/.build/release/$(MCP_NAME) $(BUILD_DIR)/dist/$(DIST_NAME)/$(MCP_NAME)
-	codesign -s - --force $(BUILD_DIR)/dist/$(DIST_NAME)/$(MCP_NAME)
 
 DIST_ZIP = ditto -c -k --norsrc --noextattr --noacl --keepParent $(BUILD_DIR)/dist/$(DIST_NAME) $(DIST_NAME).zip
 
@@ -131,16 +138,14 @@ dist: dist-stage
 #   xcrun notarytool store-credentials vedivox-notary --apple-id … --team-id … --password …
 #   make dist-notarized DEVELOPER_ID="Developer ID Application: Name (TEAMID)"
 # The first zip is what Apple scans; the ticket is then stapled into Vedivox.app
-# (a bare binary cannot be stapled — `vedivox` is checked online) and the folder is
-# zipped again.
+# (the commands inside it included) and the folder is zipped again.
 NOTARY_PROFILE ?= vedivox-notary
 DIST_SIGN = codesign --force --options runtime --timestamp -s "$(DEVELOPER_ID)"
 
 dist-notarized: dist-stage
 	@test -n "$(DEVELOPER_ID)" || { echo '✗ DEVELOPER_ID is empty — pass DEVELOPER_ID="Developer ID Application: Name (TEAMID)"'; exit 1; }
+	$(DIST_SIGN) $(HELPERS:%=$(BUILD_DIR)/dist/$(DIST_NAME)/$(APP_NAME).app/%)
 	$(DIST_SIGN) --entitlements $(APP_DIR)/$(APP_DIR)/$(APP_DIR).entitlements $(BUILD_DIR)/dist/$(DIST_NAME)/$(APP_NAME).app
-	$(DIST_SIGN) $(BUILD_DIR)/dist/$(DIST_NAME)/$(CLI_NAME)
-	$(DIST_SIGN) $(BUILD_DIR)/dist/$(DIST_NAME)/$(MCP_NAME)
 	$(DIST_ZIP)
 	xcrun notarytool submit $(DIST_NAME).zip --keychain-profile $(NOTARY_PROFILE) --wait
 	xcrun stapler staple $(BUILD_DIR)/dist/$(DIST_NAME)/$(APP_NAME).app
@@ -149,10 +154,46 @@ dist-notarized: dist-stage
 	@rm -rf $(BUILD_DIR)/dist
 	@echo "✓ $(DIST_NAME).zip (notarized)"
 
+# --- Sparkle ---
+
+# Sparkle's tools come with its package, resolved by `make app`.
+SPARKLE_BIN    ?= $(SPM_DIR)/artifacts/sparkle/Sparkle/bin
+APPCAST        ?= site/appcast.xml
+APPCAST_PREFIX ?= https://github.com/$(GITHUB_REPO)/releases/download/v$(DIST_VERSION)/
+# Empty: the private EdDSA key in the login keychain (generate_keys, once per release Mac).
+SPARKLE_KEY_FILE ?=
+APPCAST_DIR    := $(BUILD_DIR)/appcast
+# What Sparkle downloads: the app alone, because generate_appcast reads only an
+# .app at the top of an archive (the release zip has it inside $(DIST_NAME)/).
+UPDATE_NAME    := $(DIST_NAME)-update
+
+# Repacks the app from the zip built by `make dist-notarized` into $(UPDATE_NAME).zip
+# and adds that to $(APPCAST): signed with the EdDSA key, with this version's
+# CHANGELOG section as the release notes. Upload $(UPDATE_NAME).zip next to
+# $(DIST_NAME).zip as an asset of release v$(DIST_VERSION) before the feed goes live,
+# which is when site/ is pushed to main. Deltas are off: only full zips are uploaded.
+appcast:
+	@test -f $(DIST_NAME).zip || { echo "✗ $(DIST_NAME).zip is missing — run make dist-notarized first"; exit 1; }
+	@test -x $(SPARKLE_BIN)/generate_appcast || { echo "✗ no Sparkle tools in $(SPARKLE_BIN) — run make app first"; exit 1; }
+	@rm -rf $(APPCAST_DIR) && mkdir -p $(APPCAST_DIR)
+	cp $(APPCAST) $(APPCAST_DIR)/appcast.xml
+	ditto -x -k $(DIST_NAME).zip $(BUILD_DIR)/appcast-unpacked
+	ditto -c -k --sequesterRsrc --keepParent $(BUILD_DIR)/appcast-unpacked/$(DIST_NAME)/$(APP_NAME).app $(APPCAST_DIR)/$(UPDATE_NAME).zip
+	@rm -rf $(BUILD_DIR)/appcast-unpacked
+	awk -v v="$(DIST_VERSION)" '/^## /{p = ($$2 == v); next} p' CHANGELOG.md > $(APPCAST_DIR)/$(UPDATE_NAME).md
+	@test -s $(APPCAST_DIR)/$(UPDATE_NAME).md || { echo "✗ CHANGELOG.md has no ## $(DIST_VERSION) section"; exit 1; }
+	$(SPARKLE_BIN)/generate_appcast --download-url-prefix $(APPCAST_PREFIX) --embed-release-notes \
+		--maximum-deltas 0 --maximum-versions 0 --link https://vedivox.com \
+		$(if $(SPARKLE_KEY_FILE),--ed-key-file $(SPARKLE_KEY_FILE)) $(APPCAST_DIR)
+	cp $(APPCAST_DIR)/appcast.xml $(APPCAST)
+	mv $(APPCAST_DIR)/$(UPDATE_NAME).zip .
+	@rm -rf $(APPCAST_DIR)
+	@echo "✓ $(APPCAST) ← $(UPDATE_NAME).zip (upload it to release v$(DIST_VERSION))"
+
 # --- Homebrew ---
 
 # The public names, each in one place: the repository (owner/name) and the cask
-# token. The app's copies are VedivoxLinks.repo and VedivoxLinks.caskToken; change both.
+# token. The app's copy of the repository is VedivoxLinks.repo; change both.
 GITHUB_REPO ?= dimstunt/vedivox
 CASK_TOKEN  ?= vedivox
 CASK_OUT    := build/$(CASK_TOKEN).rb
@@ -201,6 +242,7 @@ install-app: app unregister-builds
 		echo "✗ $(APP_NAME) in $(INSTALL_DIR) is signed with a Developer ID and this build would not be: macOS would drop its permissions. Pass DEVELOPER_ID=… or run where the keychain is reachable (a sandbox hides it)."; exit 1; fi
 	@rm -rf $(INSTALL_DIR)/$(APP_NAME).app
 	cp -R $(BUILD_DIR)/Build/Products/Release/$(APP_NAME).app $(INSTALL_DIR)/
+	$(if $(DEVELOPER_ID),$(DIST_SIGN) $(HELPERS:%=$(INSTALL_DIR)/$(APP_NAME).app/%))
 	$(if $(DEVELOPER_ID),$(DIST_SIGN) --entitlements $(APP_DIR)/$(APP_DIR)/$(APP_DIR).entitlements $(INSTALL_DIR)/$(APP_NAME).app)
 	$(if $(DEVELOPER_ID),codesign --verify --strict $(INSTALL_DIR)/$(APP_NAME).app && codesign -dvv $(INSTALL_DIR)/$(APP_NAME).app 2>&1 | grep '^Authority=Developer ID')
 	@echo "✓ $(APP_NAME).app → $(INSTALL_DIR)/"
@@ -230,14 +272,12 @@ unregister-builds:
 	done
 	@echo "✓ build copies unregistered from LaunchServices"
 
-install-mcp: mcp
+# Links, not copies: the commands live in the installed app (see the app rule).
+install-mcp:
 	@mkdir -p $(MCP_BIN)
-	cp $(MCP_DIR)/.build/release/$(MCP_NAME) $(MCP_BIN)/$(MCP_NAME)
-	$(BIN_SIGN) $(MCP_BIN)/$(MCP_NAME)
-	@echo "✓ $(MCP_NAME) → $(MCP_BIN)/"
-	cp $(MCP_DIR)/.build/release/$(CLI_NAME) $(MCP_BIN)/$(CLI_NAME)
-	$(BIN_SIGN) $(MCP_BIN)/$(CLI_NAME)
-	@echo "✓ $(CLI_NAME) → $(MCP_BIN)/"
+	@for name in $(CLI_NAME) $(MCP_NAME); do \
+		rm -f $(MCP_BIN)/$$name && ln -s $(INSTALL_DIR)/$(APP_NAME).app/Contents/Helpers/$$name $(MCP_BIN)/$$name && \
+		echo "✓ $(MCP_BIN)/$$name → $(INSTALL_DIR)/$(APP_NAME).app/Contents/Helpers/$$name"; done
 	@sh scripts/cli_alias.sh $(MCP_BIN) $(CLI_NAME) vox # rename:keep
 	@sh scripts/cli_alias.sh $(MCP_BIN) $(MCP_NAME) vox-mcp # rename:keep
 	@case ":$$PATH:" in *":$(MCP_BIN):"*) ;; *) echo "⚠  $(MCP_BIN) is not in PATH — add: export PATH=\"$(MCP_BIN):\$$PATH\"" ;; esac
