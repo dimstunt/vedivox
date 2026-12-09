@@ -61,4 +61,5 @@ messages, issues and pull requests.
 - No real names, meeting titles, quoted speech, meeting or speaker identifiers, recordings or voice
   embeddings. Describe speech, do not quote it; test data is made up.
 - No paths from your home folder, host names of private machines, or personal accounts.
-- No `Claude-Session:` lines or session links (enforced by the `commit-msg` hook).
+- No `Claude-Session:` lines or session links. The `commit-msg` hook checks local commits only:
+  read pull request descriptions yourself before opening them.
