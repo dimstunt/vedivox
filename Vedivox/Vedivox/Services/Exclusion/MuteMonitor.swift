@@ -63,11 +63,51 @@ struct StateIntervalTracker {
     }
 }
 
+/// The titles `ZoomMuteReader` matches, in every language Zoom ships: Zoom
+/// picks its interface language in its own settings, not from macOS, so the
+/// translations of all its `.lproj` tables are taken. English is always in.
+struct ZoomMenuTitles: Equatable {
+    private(set) var meeting: Set<String> = ["Meeting"]
+    private(set) var whileMuted: Set<String> = ["Unmute audio"]
+    private(set) var whileUnmuted: Set<String> = ["Mute audio"]
+
+    /// `tables` are Zoom's `Localizable.strings`, keyed by the English source text.
+    init(tables: [[String: String]] = []) {
+        for table in tables {
+            if let title = table["Meeting"] { meeting.insert(title) }
+            if let title = table["Unmute Audio"] { whileMuted.insert(title) }
+            if let title = table["Mute Audio"] { whileUnmuted.insert(title) }
+        }
+        // A title naming both actions in different languages would read one state as the other.
+        let both = whileMuted.intersection(whileUnmuted)
+        whileMuted.subtract(both)
+        whileUnmuted.subtract(both)
+    }
+
+    /// Reads the tables from Zoom's bundle (~0.25 s for 17 languages), once per Zoom launch.
+    static func load(appURL: URL?) -> ZoomMenuTitles {
+        guard let resources = appURL?.appendingPathComponent("Contents/Resources"),
+              let dirs = try? FileManager.default.contentsOfDirectory(at: resources, includingPropertiesForKeys: nil)
+        else { return ZoomMenuTitles() }
+        let tables = dirs.filter { $0.pathExtension == "lproj" }.compactMap {
+            NSDictionary(contentsOf: $0.appendingPathComponent("Localizable.strings")) as? [String: String]
+        }
+        return ZoomMenuTitles(tables: tables)
+    }
+
+    func state(for title: String) -> MuteState? {
+        if whileMuted.contains(title) { return .muted }
+        if whileUnmuted.contains(title) { return .unmuted }
+        return nil
+    }
+}
+
 /// Reads Zoom's mute state from the Meeting menu item `onMuteAudio:` — read
 /// only, it never presses anything (design D1). The item's title names the
 /// action: "Mute audio" while sound goes to the call, "Unmute audio" while
-/// muted. Unlike the participant tiles, the menu answers whatever Space the
-/// Zoom window is on.
+/// muted, translated with the rest of Zoom's interface (`ZoomMenuTitles`).
+/// Unlike the participant tiles, the menu answers whatever Space the Zoom
+/// window is on.
 ///
 final class ZoomMuteReader: MuteReader {
     static let bundleId = "us.zoom.xos"
@@ -77,6 +117,7 @@ final class ZoomMuteReader: MuteReader {
 
     private var item: AXUIElement?
     private var pid: pid_t?
+    private var titles = ZoomMenuTitles()
     private(set) var unknownLabel: String?
 
     func read() -> MuteState {
@@ -89,34 +130,31 @@ final class ZoomMuteReader: MuteReader {
         if pid != app.processIdentifier {
             pid = app.processIdentifier
             item = nil
+            titles = .load(appURL: app.bundleURL)
         }
         // The cached item dies with the call (the Meeting menu goes away);
         // a failed read looks it up again.
         if let item, let title = Self.string(item, kAXTitleAttribute) {
             return state(for: title)
         }
-        item = Self.findMuteItem(pid: app.processIdentifier)
+        item = Self.findMuteItem(pid: app.processIdentifier, menus: titles.meeting)
         guard let item, let title = Self.string(item, kAXTitleAttribute) else { return .unknown }
         return state(for: title)
     }
 
     private func state(for title: String) -> MuteState {
-        switch title {
-        case "Unmute audio": return .muted
-        case "Mute audio": return .unmuted
-        default:
-            unknownLabel = title
-            return .unknown
-        }
+        if let state = titles.state(for: title) { return state }
+        unknownLabel = title
+        return .unknown
     }
 
-    /// Only the English "Meeting" menu is searched: a localized Zoom has other
-    /// titles anyway, and scanning every menu each poll costs ~150 AX calls.
-    private static func findMuteItem(pid: pid_t) -> AXUIElement? {
+    /// Only the Meeting menu is searched, by its title in any of Zoom's
+    /// languages: scanning every menu each poll costs ~150 AX calls.
+    private static func findMuteItem(pid: pid_t, menus: Set<String>) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, timeout)
         guard let bar = element(app, kAXMenuBarAttribute),
-              let meeting = children(bar).first(where: { string($0, kAXTitleAttribute) == "Meeting" })
+              let meeting = children(bar).first(where: { string($0, kAXTitleAttribute).map(menus.contains) ?? false })
         else { return nil }
         for menu in children(meeting) {
             for item in children(menu) where string(item, "AXIdentifier") == "onMuteAudio:" {
