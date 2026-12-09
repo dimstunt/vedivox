@@ -63,9 +63,9 @@ struct StateIntervalTracker {
     }
 }
 
-/// The titles `ZoomMuteReader` matches, in every language Zoom ships: Zoom
-/// picks its interface language in its own settings, not from macOS, so the
-/// translations of all its `.lproj` tables are taken. English is always in.
+/// The titles `ZoomMuteReader` matches, in every language Zoom ships. Zoom
+/// follows the macOS language, per app or system-wide; rather than resolve
+/// which `.lproj` that picks, all are taken. English is always in.
 struct ZoomMenuTitles: Equatable {
     private(set) var meeting: Set<String> = ["Meeting"]
     private(set) var whileMuted: Set<String> = ["Unmute audio"]
