@@ -391,6 +391,41 @@ final class ForeignVoicePolicyTests: XCTestCase {
         XCTAssertEqual(hidden, ["Ирма", "UNKNOWN"])
     }
 
+    /// The previous owner's `ownerLikely` windows go with him: the unnamed voice
+    /// in one is foreign to the new owner, also in a meeting where neither owner
+    /// has a segment. Re-marking the same owner keeps them.
+    func testMarkAsMe_dropsThePreviousOwnersWindows() async throws {
+        let f = try await makeFixture()
+        let marks = MarkRepository(db: f.db)
+        let other = makeMeeting()
+        try await f.meetingRepo.save(other)
+        try await f.meetingRepo.saveSegments([
+            makeSegment(meetingId: other.id, speakerId: nil, speakerLabel: "speaker_1",
+                        source: .mic, startTime: 0, endTime: 10),
+            makeSegment(meetingId: other.id, speakerId: nil, speakerLabel: "UNKNOWN",
+                        source: .system, startTime: 0, endTime: 10),
+        ])
+        for meeting in [f.meeting.id, other.id] {
+            try await marks.replaceOwnerLikely(meetingId: meeting, with: [(0, 30)])
+            try await f.policy.applyDefault(meetingId: meeting, setting: .hideSilently)
+        }
+
+        try await SpeakerRepository(db: f.db).markAsMe(f.owner.id)
+        let kept = try await ownerLikelyWindows(f)
+        XCTAssertEqual(kept, [0], "тот же владелец — окна на месте")
+
+        try await SpeakerRepository(db: f.db).markAsMe(f.guest.id)
+
+        let hidden = try await excludedLabels(f)
+        let windows = try await ownerLikelyWindows(f)
+        let otherHidden = try await f.meetingRepo.segments(for: other.id).filter(\.isExcluded).map(\.speakerLabel)
+        let otherWindows = try await marks.marks(for: other.id).filter { $0.kind == .ownerLikely }
+        XCTAssertEqual(hidden, ["Захар", "UNKNOWN"])
+        XCTAssertEqual(windows, [])
+        XCTAssertEqual(otherHidden, ["speaker_1"])
+        XCTAssertTrue(otherWindows.isEmpty)
+    }
+
     /// «Bring back» is a ruling: a new owner does not hide the speech again.
     func testMarkAsMe_keepsABroughtBackMeetingVisible() async throws {
         let f = try await makeFixture()

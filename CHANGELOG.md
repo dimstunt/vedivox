@@ -3,6 +3,14 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Fixed
+
+- **«This is me» on another speaker no longer leaves a foreign voice visible** because the
+  previous owner's voice resembled it. Speech of the new owner that Vedivox did not recognise
+  as theirs gets that protection back after **Reprocess**.
+
 ## 0.6.0 — 2026-12-08
 
 ### Changed

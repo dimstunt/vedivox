@@ -879,10 +879,21 @@ struct SpeakerRepository {
             try db.execute(sql: "UPDATE speakers SET isMe = 0 WHERE isMe = 1")
             try db.execute(sql: "UPDATE speakers SET isMe = 1, isConfirmed = 1 WHERE id = ?", arguments: [speakerId])
             let owners = previous + [speakerId]
-            return try String.fetchAll(db, sql: """
+            var ids = try String.fetchAll(db, sql: """
                 SELECT DISTINCT meetingId FROM transcript_segments
                 WHERE speakerId IN (\(owners.map { _ in "?" }.joined(separator: ",")))
                 """, arguments: StatementArguments(owners))
+            // ownerLikely windows were measured against the previous owner's voice and need
+            // the audio to re-measure: drop them, so his near misses count as foreign now.
+            // shortcut: the new owner's own near misses get no window until a reprocess.
+            if previous != [speakerId] {
+                let kind = MarkKind.ownerLikely.rawValue
+                ids += try String.fetchAll(
+                    db, sql: "SELECT DISTINCT meetingId FROM meeting_marks WHERE kind = ?", arguments: [kind]
+                )
+                try db.execute(sql: "DELETE FROM meeting_marks WHERE kind = ?", arguments: [kind])
+            }
+            return Array(Set(ids))
         }
         let policy = ForeignVoicePolicy(db: db)
         for meetingId in meetingIds {
