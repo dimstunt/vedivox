@@ -61,7 +61,7 @@ endif
 # Fails with a hint instead of "command not found" deep inside a recipe.
 XCODEGEN = command -v xcodegen >/dev/null || { echo "✗ xcodegen is missing — brew install xcodegen"; exit 1; }; xcodegen
 
-.PHONY: all app mcp install install-app install-mcp clean clean-stale open bench test test-mcp test-ui test-snapshots test-smoke screencast-frames screencast generate unregister-builds dist dist-stage dist-notarized cask
+.PHONY: all app mcp install install-app install-mcp clean clean-stale open bench test test-mcp test-ui test-snapshots test-smoke screencast-frames screencast generate unregister-builds dist dist-stage dist-notarized appcast cask
 
 # The default goal only builds. It used to install, and `make -p | grep VAR`
 # (which runs the default goal while printing the database) replaced the
@@ -149,10 +149,46 @@ dist-notarized: dist-stage
 	@rm -rf $(BUILD_DIR)/dist
 	@echo "✓ $(DIST_NAME).zip (notarized)"
 
+# --- Sparkle ---
+
+# Sparkle's tools come with its package, resolved by `make app`.
+SPARKLE_BIN    ?= $(SPM_DIR)/artifacts/sparkle/Sparkle/bin
+APPCAST        ?= site/appcast.xml
+APPCAST_PREFIX ?= https://github.com/$(GITHUB_REPO)/releases/download/v$(DIST_VERSION)/
+# Empty: the private EdDSA key in the login keychain (generate_keys, once per release Mac).
+SPARKLE_KEY_FILE ?=
+APPCAST_DIR    := $(BUILD_DIR)/appcast
+# What Sparkle downloads: the app alone, because generate_appcast reads only an
+# .app at the top of an archive (the release zip has it inside $(DIST_NAME)/).
+UPDATE_NAME    := $(DIST_NAME)-update
+
+# Repacks the app from the zip built by `make dist-notarized` into $(UPDATE_NAME).zip
+# and adds that to $(APPCAST): signed with the EdDSA key, with this version's
+# CHANGELOG section as the release notes. Upload $(UPDATE_NAME).zip next to
+# $(DIST_NAME).zip as an asset of release v$(DIST_VERSION) before the feed goes live,
+# which is when site/ is pushed to main. Deltas are off: only full zips are uploaded.
+appcast:
+	@test -f $(DIST_NAME).zip || { echo "✗ $(DIST_NAME).zip is missing — run make dist-notarized first"; exit 1; }
+	@test -x $(SPARKLE_BIN)/generate_appcast || { echo "✗ no Sparkle tools in $(SPARKLE_BIN) — run make app first"; exit 1; }
+	@rm -rf $(APPCAST_DIR) && mkdir -p $(APPCAST_DIR)
+	cp $(APPCAST) $(APPCAST_DIR)/appcast.xml
+	ditto -x -k $(DIST_NAME).zip $(BUILD_DIR)/appcast-unpacked
+	ditto -c -k --sequesterRsrc --keepParent $(BUILD_DIR)/appcast-unpacked/$(DIST_NAME)/$(APP_NAME).app $(APPCAST_DIR)/$(UPDATE_NAME).zip
+	@rm -rf $(BUILD_DIR)/appcast-unpacked
+	awk -v v="$(DIST_VERSION)" '/^## /{p = ($$2 == v); next} p' CHANGELOG.md > $(APPCAST_DIR)/$(UPDATE_NAME).md
+	@test -s $(APPCAST_DIR)/$(UPDATE_NAME).md || { echo "✗ CHANGELOG.md has no ## $(DIST_VERSION) section"; exit 1; }
+	$(SPARKLE_BIN)/generate_appcast --download-url-prefix $(APPCAST_PREFIX) --embed-release-notes \
+		--maximum-deltas 0 --maximum-versions 0 --link https://vedivox.com \
+		$(if $(SPARKLE_KEY_FILE),--ed-key-file $(SPARKLE_KEY_FILE)) $(APPCAST_DIR)
+	cp $(APPCAST_DIR)/appcast.xml $(APPCAST)
+	mv $(APPCAST_DIR)/$(UPDATE_NAME).zip .
+	@rm -rf $(APPCAST_DIR)
+	@echo "✓ $(APPCAST) ← $(UPDATE_NAME).zip (upload it to release v$(DIST_VERSION))"
+
 # --- Homebrew ---
 
 # The public names, each in one place: the repository (owner/name) and the cask
-# token. The app's copies are VedivoxLinks.repo and VedivoxLinks.caskToken; change both.
+# token. The app's copy of the repository is VedivoxLinks.repo; change both.
 GITHUB_REPO ?= dimstunt/vedivox
 CASK_TOKEN  ?= vedivox
 CASK_OUT    := build/$(CASK_TOKEN).rb

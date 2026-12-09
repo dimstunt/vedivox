@@ -1,18 +1,11 @@
 import Foundation
 
-/// The public names, in one place. The Makefile's `GITHUB_REPO` and
-/// `CASK_TOKEN` are the only other copies (release zips, the Homebrew cask);
-/// rename both together.
+/// The public names, in one place. The Makefile's `GITHUB_REPO` is the only
+/// other copy (release zips, the Homebrew cask); rename both together.
 enum VedivoxLinks {
     static let repo = "dimstunt/vedivox"
-    static let caskToken = "vedivox"
 
     static let repository = URL(string: "https://github.com/\(repo)")!
-    static let latestReleaseAPI = URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!
-
-    /// The cask lives in the owner's tap (`<owner>/homebrew-tap`); the full
-    /// name also works before the tap is trusted.
-    static let brewUpgradeCommand = "brew upgrade --cask \(repo.split(separator: "/")[0])/tap/\(caskToken)"
 
     /// The app's own link scheme: `vedivox://meeting/<id>?t=<seconds>`.
     static let scheme = "vedivox"

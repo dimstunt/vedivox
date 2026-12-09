@@ -3,6 +3,16 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Changed
+
+- **Vedivox updates itself**: **Vedivox → Check for Updates…** (right under About) shows what is
+  new and installs it in one click; the daily check, if on, offers the same window. An install
+  that needs a restart during a recording, its processing or a dictation waits for them to
+  finish. The check reads the update feed on vedivox.com instead of asking GitHub; turn it off
+  in Settings → About. The `vedivox` and `vedivox-mcp` commands are not part of this update.
+
 ## 0.6.0 — 2026-12-08
 
 ### Changed

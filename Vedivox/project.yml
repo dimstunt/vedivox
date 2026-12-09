@@ -30,6 +30,11 @@ packages:
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts.git
     from: "3.0.0"
+  # Updates: the daily check, the update window, download, install and relaunch.
+  # Feed and public key are in Info.plist; the release side is `make appcast`.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: "2.9.0"
 
 # The author's Apple Development team: the one place it is written. Every
 # target inherits it, and the Makefile reads it from here (AUTHOR_TEAM).
@@ -93,6 +98,7 @@ targets:
       - path: Vedivox/Services
         excludes:
           - Import/FileImporter.swift
+          - Update/**  # links Sparkle, which this target does not need
     dependencies:
       - package: FluidAudio
       - package: GRDB
@@ -123,6 +129,7 @@ targets:
       - path: Vedivox/Services
         excludes:
           - Import/FileImporter.swift
+          - Update/**  # links Sparkle, which this target does not need
       # The one view model the gate tests (ListenViewModelTests): it needs
       # nothing outside Models and Services.
       - Vedivox/ViewModels/ListenViewModel.swift
@@ -171,6 +178,7 @@ targets:
       - package: GRDB
         product: GRDB
       - package: KeyboardShortcuts
+      - package: Sparkle
       - package: SnapshotTesting
         product: SnapshotTesting
     settings:
@@ -206,8 +214,14 @@ targets:
         CODE_SIGN_IDENTITY: "Apple Development"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: Vedivox/Vedivox.entitlements
+        # Sparkle's feed and the public half of the EdDSA key that signs every
+        # release zip (the private half is in the release Mac's keychain).
+        # A local test build overrides both on the xcodebuild line.
+        SPARKLE_FEED_URL: https://vedivox.com/appcast.xml
+        SPARKLE_PUBLIC_KEY: ""
     dependencies:
       - package: FluidAudio
       - package: GRDB
         product: GRDB
       - package: KeyboardShortcuts
+      - package: Sparkle

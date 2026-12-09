@@ -9,6 +9,9 @@ cask "@@TOKEN@@" do
   desc "Meeting recorder with on-device transcription and speaker recognition"
   homepage "https://github.com/@@REPO@@"
 
+  # The app updates itself (Sparkle); `brew upgrade` leaves it alone unless --greedy.
+  auto_updates true
+
   livecheck do
     url :url
     strategy :github_latest
