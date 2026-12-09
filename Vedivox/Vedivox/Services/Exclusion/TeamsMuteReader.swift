@@ -17,9 +17,9 @@ struct AXNodeInfo: Equatable, Sendable {
 /// Which element of a Teams window is the call's mic button, and what its
 /// label says. Pure, so synthetic trees test it.
 ///
-/// shortcut: rules come from the web client's markup (`#microphone-button`,
-/// "Mute mic"/"Unmute mic"), not from a live call yet; `vedivox mute-debug` prints
-/// the real tree to correct them.
+/// Checked in a live call (Teams 26261, 2026-12): the call toolbar's
+/// `#microphone-button` says "Mute mic"/"Unmute mic", the pre-join switch adds
+/// "(⇧ ⌘ M)". `vedivox mute-debug` prints the real tree if Teams changes them.
 enum TeamsMuteRules {
     static let micButtonId = "microphone-button"
     private static let buttonRoles: Set<String> = ["AXButton", "AXCheckBox"]
@@ -33,15 +33,20 @@ enum TeamsMuteRules {
         // Without the id, a button whose label is a mic action: "Mute all" or a
         // participant's "Mute <name>" in the roster must not match.
         let isMicAction = labels.contains { label in
-            (starts(label, "mute") || starts(label, "unmute")) && (label.contains("mic") || label.contains("shift+m"))
+            action(label) != nil && ["mic", "shift+m", "микрофон"].contains(where: label.contains)
         }
         guard node.domId == micButtonId || (buttonRoles.contains(node.role ?? "") && isMicAction) else { return nil }
         // The label names the action, as in Zoom: "Unmute" while muted.
-        for label in labels {
-            if starts(label, "unmute") { return .muted }
-            if starts(label, "mute") { return .unmuted }
-        }
-        return .unknown
+        return labels.lazy.compactMap(action).first ?? .unknown
+    }
+
+    /// The state a label's action implies. Nothing else on the button tells the
+    /// states apart: no value, no pressed state, the same CSS classes.
+    /// shortcut: English and Russian only; add a language when its labels are seen.
+    private static func action(_ label: String) -> MuteState? {
+        if ["unmute", "включить"].contains(where: { starts(label, $0) }) { return .muted }
+        if ["mute", "отключить"].contains(where: { starts(label, $0) }) { return .unmuted }
+        return nil
     }
 
     /// The first mic button in document order, with the attributes of its
@@ -107,7 +112,11 @@ final class TeamsMuteReader: MuteReader {
     let appName = "Teams"
     let markSource = MarkSource.teamsMute
 
+    /// How long a found button is trusted before the windows are searched again.
+    private static let refreshInterval: TimeInterval = 3
+
     private var button: AXUIElement?
+    private var refreshAt = Date.distantPast
     private var pid: pid_t?
     private var nextSearch = Date.distantPast
     private(set) var unknownLabel: String?
@@ -123,9 +132,14 @@ final class TeamsMuteReader: MuteReader {
             nextSearch = .distantPast
             Self.exposeWebContent(pid: app.processIdentifier)
         }
-        if let button, let info = Self.read(button)?.info, let state = TeamsMuteRules.state(of: info) {
+        // Covered by another app, Teams opens a compact view with its own mic button,
+        // fills it in later and freezes the main window's one: a cached button
+        // is found again every few seconds, and the compact view comes first.
+        if let button, Date() < refreshAt, let info = Self.read(button)?.info, let state = TeamsMuteRules.state(of: info) {
             return remember(state, info)
         }
+        // Expired or stopped answering: look again now, not after the pause.
+        if button != nil { nextSearch = .distantPast }
         button = nil
         guard Date() >= nextSearch else { return .unknown }
         nextSearch = Date().addingTimeInterval(Self.searchPause)
@@ -133,6 +147,7 @@ final class TeamsMuteReader: MuteReader {
         else { return .unknown }
         guard let match = found.path.last else { return .unknown }
         button = match.node
+        refreshAt = Date().addingTimeInterval(Self.refreshInterval)
         return remember(found.state, match.info)
     }
 
@@ -145,13 +160,15 @@ final class TeamsMuteReader: MuteReader {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first
     }
 
-    /// Chromium-based shells build their web AX tree only when asked; WebKit
-    /// ones refuse the attribute, which is fine. Returns the AX error for the
-    /// diagnostics.
+    /// Chromium-based shells build their web AX tree only when asked. Teams
+    /// refuses `AXManualAccessibility` and errors on `AXEnhancedUserInterface`
+    /// too, yet the latter opens its tree from the next activation of the
+    /// window. Returns the first attribute's AX error for the diagnostics.
     @discardableResult
     static func exposeWebContent(pid: pid_t) -> AXError {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, ZoomMuteReader.timeout)
+        AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
         return AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 

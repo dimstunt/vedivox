@@ -26,6 +26,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Fixed
 
+- **Mute in Microsoft Teams is read reliably.** Vedivox now reads it right after Teams starts
+  (before, it saw nothing until another accessibility tool woke Teams up), while another window
+  covers Teams (Teams then shows a small call window and stops updating the main one, so mute
+  changes were missed), and in the Russian interface.
 - **«This is me» reprocesses the meetings it affects**, one at a time in the background, never
   during a recording or a dictation; the sidebar shows how many are waiting. Until its turn a
   meeting hides no foreign voices: your own speech there may still be attributed to someone
