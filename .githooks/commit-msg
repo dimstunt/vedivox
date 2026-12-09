@@ -1,0 +1,12 @@
+#!/bin/sh
+# Commit-message gate: this repository is public, so a `Claude-Session:` trailer
+# (a link to a private agent session) never goes into a commit message.
+# Bypass when needed with:  git commit --no-verify
+#
+# Enable (once per clone):  git config core.hooksPath .githooks
+
+if grep -qi '^[[:space:]]*Claude-Session:' "$1"; then
+  echo "[commit-msg] ❌ the message has a 'Claude-Session:' line — commit blocked."
+  echo "             Session links stay out of this public repo; remove the line and commit again."
+  exit 1
+fi
