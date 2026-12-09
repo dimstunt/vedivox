@@ -3,14 +3,14 @@ import AVFoundation
 import SwiftUI
 
 /// First-launch welcome wizard. Walks the user through the two
-/// recording permissions (microphone, system audio) and an opt-in for meeting
-/// detection, then hands off to `AppState.completeOnboarding`. Shown as a modal
+/// recording permissions (microphone, system audio), an optional voice
+/// enrollment and an opt-in for meeting detection, then hands off to `AppState.completeOnboarding`. Shown as a modal
 /// overlay while `appState.showOnboarding` is true.
 struct OnboardingView: View {
     @Environment(AppState.self) private var appState
 
     enum Step: Int, CaseIterable {
-        case welcome, microphone, systemAudio, accessibility, detection
+        case welcome, microphone, myVoice, systemAudio, accessibility, detection
     }
 
     @State private var step: Step = .welcome
@@ -50,6 +50,7 @@ struct OnboardingView: View {
         switch step {
         case .welcome: welcomeStep
         case .microphone: microphoneStep
+        case .myVoice: myVoiceStep
         case .systemAudio: systemAudioStep
         case .accessibility: accessibilityStep
         case .detection: detectionStep
@@ -70,7 +71,7 @@ struct OnboardingView: View {
                 .vedivoxFont(.body)
                 .foregroundStyle(Color.Vedivox.fgSecondary)
                 .multilineTextAlignment(.center)
-            Text("Next up: a couple of permissions to make everything work.")
+            Text("Next up: a few permissions and a short sample of your voice.")
                 .vedivoxFont(.row)
                 .foregroundStyle(Color.Vedivox.fgSecondary)
                 .multilineTextAlignment(.center)
@@ -110,6 +111,17 @@ struct OnboardingView: View {
                     .buttonStyle(.vedivoxGhost)
                 }
             }
+        }
+    }
+
+    /// Without the owner's voice, hiding other voices on the mic does nothing.
+    private var myVoiceStep: some View {
+        stepScaffold(
+            icon: "person.wave.2",
+            title: "My Voice",
+            text: "Record at least 20 seconds of your normal speaking voice. Vedivox will recognize you from your first meeting and can keep other voices on your mic out of the transcript. You can skip this and record it later in Settings → My Voice."
+        ) {
+            VoiceEnrollmentPanel()
         }
     }
 
@@ -163,7 +175,7 @@ struct OnboardingView: View {
         stepScaffold(
             icon: "accessibility",
             title: "Accessibility",
-            text: "Lets dictation type text into other apps, and lets Vedivox see when you are muted in Zoom so what you say off the call stays out of the transcript."
+            text: "Lets dictation type text into other apps, and lets Vedivox see when you are muted in Zoom or Microsoft Teams, so what you say off the call stays out of the transcript."
         ) {
             VStack(spacing: VedivoxSpace.l) {
                 if accessibilityGranted {
@@ -191,7 +203,7 @@ struct OnboardingView: View {
         stepScaffold(
             icon: "bell.badge.fill",
             title: "Call auto-detection",
-            text: "Vedivox can notice calls starting in Zoom, Meet, and Slack and offer to record. This needs notifications and access to browser tabs — enable if you want it."
+            text: "Vedivox can notice calls starting in Zoom, Teams, Meet, and Slack and offer to record. Telegram, WhatsApp, and FaceTime can be turned on in Settings → Meetings. This needs notifications and access to browser tabs — enable if you want it."
         ) {
             VStack(spacing: VedivoxSpace.l) {
                 Toggle("Detect calls automatically", isOn: $enableDetection)
