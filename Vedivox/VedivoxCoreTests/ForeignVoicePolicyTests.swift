@@ -360,6 +360,51 @@ final class ForeignVoicePolicyTests: XCTestCase {
         XCTAssertEqual(count, 4, "сегменты не пересоздавались")
     }
 
+    // MARK: - «This is me» re-applies the default
+
+    /// A new owner turns the old one into a foreign voice and their own speech
+    /// back into the owner's — at once, without a reprocess.
+    func testMarkAsMe_reHidesAgainstTheNewOwner() async throws {
+        let f = try await makeFixture()
+        try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .hideSilently)
+
+        try await SpeakerRepository(db: f.db).markAsMe(f.guest.id)
+
+        let hidden = try await excludedLabels(f)
+        let ruling = try await decision(f)
+        XCTAssertEqual(hidden, ["Захар", "UNKNOWN"])
+        XCTAssertEqual(ruling, .hidden)
+    }
+
+    /// The first «This is me» switches the rule on for meetings that had nobody
+    /// to measure foreign voices against.
+    func testMarkAsMe_firstOwner_appliesTheRule() async throws {
+        let f = try await makeFixture(withOwner: false)
+        try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .hideSilently)
+        let before = try await excludedLabels(f)
+        XCTAssertTrue(before.isEmpty)
+
+        try await f.meetingRepo.updateForeignVoiceDecision(f.meeting.id, .hidden)
+        try await SpeakerRepository(db: f.db).markAsMe(f.owner.id)
+
+        let hidden = try await excludedLabels(f)
+        XCTAssertEqual(hidden, ["Ирма", "UNKNOWN"])
+    }
+
+    /// «Bring back» is a ruling: a new owner does not hide the speech again.
+    func testMarkAsMe_keepsABroughtBackMeetingVisible() async throws {
+        let f = try await makeFixture()
+        try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .hideSilently)
+        try await f.meetingRepo.updateForeignVoiceDecision(f.meeting.id, .kept)
+
+        try await SpeakerRepository(db: f.db).markAsMe(f.guest.id)
+
+        let hidden = try await excludedLabels(f)
+        let ruling = try await decision(f)
+        XCTAssertTrue(hidden.isEmpty)
+        XCTAssertEqual(ruling, .kept)
+    }
+
     /// Reprocessing an undecided meeting re-derives the auto marks instead of
     /// piling a second copy on top.
     func testAutoMarksAreReDerivedNotAccumulated() async throws {

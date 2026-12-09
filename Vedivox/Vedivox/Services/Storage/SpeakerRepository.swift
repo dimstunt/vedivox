@@ -869,10 +869,24 @@ struct SpeakerRepository {
 
     // MARK: - Mark as Me
 
+    /// Who is «me» decides which mic voices are foreign, so every meeting where
+    /// the new or the previous owner speaks gets the foreign-voice default
+    /// re-applied at once. `applyDefault` only re-derives auto marks and keeps
+    /// the meeting's ruling, so the user's own marks and «Bring back» survive.
     func markAsMe(_ speakerId: String) async throws {
-        try await db.writer.write { db in
+        let meetingIds = try await db.writer.write { db in
+            let previous = try String.fetchAll(db, sql: "SELECT id FROM speakers WHERE isMe = 1")
             try db.execute(sql: "UPDATE speakers SET isMe = 0 WHERE isMe = 1")
             try db.execute(sql: "UPDATE speakers SET isMe = 1, isConfirmed = 1 WHERE id = ?", arguments: [speakerId])
+            let owners = previous + [speakerId]
+            return try String.fetchAll(db, sql: """
+                SELECT DISTINCT meetingId FROM transcript_segments
+                WHERE speakerId IN (\(owners.map { _ in "?" }.joined(separator: ",")))
+                """, arguments: StatementArguments(owners))
+        }
+        let policy = ForeignVoicePolicy(db: db)
+        for meetingId in meetingIds {
+            try await policy.applyDefault(meetingId: meetingId)
         }
     }
 
