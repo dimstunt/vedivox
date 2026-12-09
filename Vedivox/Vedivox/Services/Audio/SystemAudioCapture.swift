@@ -33,14 +33,17 @@ actor SystemAudioCapture {
     /// excluded app from one the tap already leaves out.
     private var excludedObjectIDs: Set<AudioObjectID> = []
     /// A short throwaway capture that brings up macOS's system-audio prompt now
-    /// and says whether anything was heard. Creating a tap asks
+    /// and listens for a test sound it plays itself. Creating a tap asks
     /// nothing: the prompt comes with the first start of an aggregate holding
     /// one, and that start waits for the answer (the first recording of
     /// 2026-11-17 spent 2.1 s in AudioDeviceStart while it was up) — so this
     /// runs off the main thread and may take as long as the user does. A
     /// refusal is reported to deliver zeros with noErr everywhere (not seen
-    /// live yet), so only a non-zero sample confirms access; silence is
-    /// `.silent`, whatever its cause. Same tap and aggregate setup as a
+    /// live yet), so only a non-zero sample confirms access. The tap leaves
+    /// this process out, so the test sound comes from `afplay`: heard at zero
+    /// volume, on mute and in AirPods (probe of 2026-12-09), unlike
+    /// AudioServicesPlaySystemSound, which mute silences. At -v 0.001
+    /// (about -69 dBFS) nobody hears it. Same tap and aggregate setup as a
     /// recording, minus the file; never runs during one (callers check).
     static func check(listen: Duration = .milliseconds(1500)) async -> PermissionFacts.SystemAudioCheck {
         await Task.detached(priority: .userInitiated) { () -> PermissionFacts.SystemAudioCheck in
@@ -77,6 +80,10 @@ actor SystemAudioCapture {
             defer { AudioDeviceDestroyIOProcID(deviceID, procID) }
             err = AudioDeviceStart(deviceID, procID)
             guard err == noErr else { return .failed(err) }
+            let beep = Process()
+            beep.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
+            beep.arguments = ["-v", "0.001", "/System/Library/Sounds/Tink.aiff"]
+            do { try beep.run() } catch { Log.error("System audio check: afplay did not start: \(error)") }
             try? await Task.sleep(for: listen)
             AudioDeviceStop(deviceID, procID)
             return heard.withLock { $0 } ? .heard : .silent
