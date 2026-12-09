@@ -133,15 +133,15 @@ enum PermissionFacts {
         if let hint = check.flatMap(systemAudioHint) {
             return Row(grant: .unknown, caption: "Not confirmed yet. " + hint)
         }
-        return Row(grant: .unknown, caption: "Not confirmed yet. The other participants; macOS does not report it. Check asks macOS and listens for a second — play any sound first; a recording that hears them confirms it too.")
+        return Row(grant: .unknown, caption: "Not confirmed yet. The other participants; macOS does not report it. Check asks macOS and listens for a test sound too quiet to hear; a recording that hears them confirms it too.")
     }
 
     /// What a check of the system-audio grant found.
     enum SystemAudioCheck: Equatable, Sendable {
         /// A non-zero sample: the grant is on.
         case heard
-        /// Only zeros: nothing was playing, or the grant is off — macOS
-        /// gives both the same way.
+        /// Only zeros, though the check played its own test sound: most
+        /// likely the grant is off.
         case silent
         /// Core Audio refused to build or start the capture.
         case failed(OSStatus)
@@ -156,7 +156,7 @@ enum PermissionFacts {
         case .heard:
             nil
         case .silent:
-            "Nothing was playing, so Vedivox heard only silence and cannot tell yet. If you clicked Allow, there is nothing more to do: the first recording with sound confirms it. To check now, play any sound and check again. If you clicked Don\u{2019}t Allow, turn Vedivox on in \(systemAudioSettingsPath)."
+            "Vedivox played a test sound and heard only silence, so system audio is most likely off. Turn Vedivox on in \(systemAudioSettingsPath), then check again."
         case .failed(let status):
             "macOS did not start system audio capture (error \(status)). Check that Vedivox is on in \(systemAudioSettingsPath)."
         }

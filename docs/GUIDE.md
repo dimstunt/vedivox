@@ -289,8 +289,8 @@ automatic database backups made before an update.
 - Something that needs a macOS permission does nothing (no system audio, dictation not typed,
   no notifications): **Settings → Privacy & Permissions** lists each permission Vedivox uses, with
   Open Settings. System audio and Automation are not reported by macOS. **Check** next to System
-  audio asks macOS and listens for a second — play any sound first, or it can only say it heard
-  silence; a recording that hears the other side confirms it too. A recording without system
+  audio asks macOS and listens for a test sound too quiet to hear; silence means it is most
+  likely off. A recording that hears the other side confirms it too. A recording without system
   audio shows a banner, and so does one where a call app plays but the system track stays silent
   for a minute: then turn Vedivox on in System Settings → Privacy & Security → Screen & System
   Audio Recording and start the recording again.

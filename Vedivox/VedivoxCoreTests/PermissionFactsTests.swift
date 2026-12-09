@@ -51,12 +51,12 @@ final class PermissionFactsTests: XCTestCase {
         XCTAssertEqual(PermissionFacts.systemAudio(defaults, now: now).grant, .unknown, "too old to prove anything")
     }
 
-    /// A check that heard nothing says why it cannot tell, and keeps the
+    /// A check that heard nothing points to System Settings, and keeps the
     /// Check button; an older proof still wins over it.
     func testSystemAudioRowAfterACheck() {
         let silent = PermissionFacts.systemAudio(lastCapture: nil, check: .silent)
         XCTAssertEqual(silent.grant, .unknown)
-        XCTAssertTrue(silent.caption.hasPrefix("Not confirmed yet. Nothing was playing"), silent.caption)
+        XCTAssertTrue(silent.caption.hasPrefix("Not confirmed yet. Vedivox played a test sound"), silent.caption)
         XCTAssertTrue(silent.caption.contains("Screen & System Audio Recording"), silent.caption)
 
         let failed = PermissionFacts.systemAudio(lastCapture: nil, check: .failed(-50))
