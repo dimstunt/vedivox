@@ -1,0 +1,53 @@
+# term-vocabulary Specification
+
+## Purpose
+The user's term vocabulary, which fixes transliteration in meeting transcripts
+and in dictation: where the user finds it and when its edits take effect.
+
+## Requirements
+
+### Requirement: The vocabulary opens from Settings
+
+Settings → Transcript → Speech recognition SHALL have a Vocabulary row with an
+Open button that opens the vocabulary file in the default editor. If the file
+does not exist, it SHALL be created from a template with an explanatory header
+before opening. The template SHALL NOT contain active replacements: its
+examples are commented out. The row's caption SHALL say that edits apply to
+the next processing, and that already processed meetings need Reprocess.
+
+#### Scenario: No file yet
+
+- **GIVEN** the vocabulary file does not exist
+- **WHEN** the user presses the vocabulary button in Settings
+- **THEN** the file is created from the template and opened in the default editor
+
+#### Scenario: The file has been edited
+
+- **GIVEN** the user has already edited the vocabulary
+- **WHEN** they press the vocabulary button
+- **THEN** their file opens, and its contents are not overwritten with the template
+
+#### Scenario: The template changes nothing
+
+- **GIVEN** the vocabulary file was created from the template and not edited
+- **WHEN** a meeting is processed
+- **THEN** the transcript is the same as without a vocabulary
+
+### Requirement: Vocabulary edits apply without a restart
+
+Saved vocabulary edits SHALL apply to every meeting processing (end of
+recording, import, Reprocess) started after the save, and to every dictation
+started after the save, without restarting Vedivox. Already saved transcripts
+SHALL NOT change until the meeting is reprocessed.
+
+#### Scenario: A new term and Reprocess
+
+- **GIVEN** Vedivox is running, and in an old meeting a term is written as a transliteration
+- **WHEN** the user adds the term with that alias to the vocabulary, saves the file and runs Reprocess on the meeting
+- **THEN** the new transcript has the term in its canonical spelling
+
+#### Scenario: A new term in dictation
+
+- **GIVEN** Vedivox is running and dictation has already been used in this session
+- **WHEN** the user adds a term to the vocabulary and starts a new dictation with that word
+- **THEN** the inserted text contains the canonical spelling

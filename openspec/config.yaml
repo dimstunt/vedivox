@@ -1,0 +1,9 @@
+schema: spec-driven
+
+context: |
+  Vedivox is a macOS app: meeting recording, transcription, speaker diarization, plus
+  system-wide dictation on a global hotkey.
+
+  openspec/specs describes how the app behaves now, one capability per folder. Changes go
+  through GitHub issues and pull requests; a pull request that changes behavior updates the
+  matching spec; there is no OpenSpec change process. Specs are in English.
