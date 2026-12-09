@@ -24,6 +24,12 @@
 	<string>Vedivox reads your calendar to name meetings after the events they belong to.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Vedivox checks your browser tabs to identify Google Meet and Yandex Telemost calls.</string>
+	<key>SUFeedURL</key>
+	<string>$(SPARKLE_FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SPARKLE_PUBLIC_KEY)</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

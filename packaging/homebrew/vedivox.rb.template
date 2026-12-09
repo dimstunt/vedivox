@@ -9,6 +9,9 @@ cask "@@TOKEN@@" do
   desc "Meeting recorder with on-device transcription and speaker recognition"
   homepage "https://github.com/@@REPO@@"
 
+  # The app updates itself (Sparkle); `brew upgrade` leaves it alone unless --greedy.
+  auto_updates true
+
   livecheck do
     url :url
     strategy :github_latest
@@ -19,8 +22,9 @@ cask "@@TOKEN@@" do
   depends_on macos: :sonoma
 
   app "Vedivox-#{version}/Vedivox.app"
-  binary "Vedivox-#{version}/vedivox"
-  binary "Vedivox-#{version}/vedivox-mcp"
+  # Inside the app, so its own updates bring new commands too.
+  binary "#{appdir}/Vedivox.app/Contents/Helpers/vedivox"
+  binary "#{appdir}/Vedivox.app/Contents/Helpers/vedivox-mcp"
 
   # Meetings, audio and voice profiles are the user's data: `brew uninstall
   # --zap` must not delete them. Remove them by hand if you mean it:

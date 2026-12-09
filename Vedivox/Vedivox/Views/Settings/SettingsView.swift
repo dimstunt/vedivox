@@ -1250,7 +1250,7 @@ private struct PrivacySection: View {
             SettingsGroup(title: "Data") {
                 SettingsRow(
                     label: "Everything stays local",
-                    caption: "Vedivox sends no audio, transcripts, or telemetry anywhere. Recordings, the database, and logs live only on this Mac. It goes online only to download its speech models from Hugging Face and, if Check for updates is on, to ask GitHub for the latest release."
+                    caption: "Vedivox sends no audio, transcripts, or telemetry anywhere. Recordings, the database, and logs live only on this Mac. It goes online only to download its speech models from Hugging Face and, if Check for updates is on, to read the update feed on vedivox.com. An update you choose to install downloads from GitHub."
                 ) {
                     Image(systemName: "checkmark.seal")
                         .foregroundStyle(Color.Vedivox.success)
@@ -1386,7 +1386,6 @@ private struct PrivacySection: View {
 
 private struct AboutSection: View {
     @Environment(AppState.self) private var appState
-    @AppStorage(UpdateChecker.enabledKey) private var checkForUpdates = true
 
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
@@ -1394,19 +1393,6 @@ private struct AboutSection: View {
 
     private var build: String {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
-    }
-
-    private var updateStatus: (label: String, caption: String?) {
-        let checker = appState.updateChecker
-        if let release = checker.available { return ("Vedivox \(release.version) is available", "brew upgrade or the release page") }
-        let last = (UserDefaults.standard.object(forKey: UpdateChecker.lastCheckKey) as? Date)
-            .map { "Last checked \($0.formatted(date: .abbreviated, time: .shortened))" }
-        switch checker.status {
-        case .checking: return ("Checking\u{2026}", last)
-        case .failed: return ("Could not reach GitHub", last)
-        case .upToDate: return ("Vedivox is up to date", last)
-        case .idle: return (last == nil ? "Not checked yet" : "No newer version found", last)
-        }
     }
 
     var body: some View {
@@ -1419,17 +1405,17 @@ private struct AboutSection: View {
                 }
                 SettingsRow(
                     label: "Check for updates",
-                    caption: "Once a day Vedivox asks GitHub for the latest release. Nothing else is sent, and nothing is installed."
+                    caption: "Once a day Vedivox reads the update feed on vedivox.com. Nothing about this Mac is sent, and you choose whether to install."
                 ) {
-                    Toggle("", isOn: $checkForUpdates).toggleStyle(.switch)
+                    @Bindable var updater = appState.updater
+                    Toggle("", isOn: $updater.checksAutomatically).toggleStyle(.switch)
                 }
-                SettingsRow(label: updateStatus.label, caption: updateStatus.caption) {
-                    if let release = appState.updateChecker.available {
-                        Button("Show") { showUpdateWindow(release) }
-                    } else {
-                        Button("Check Now") { Task { await appState.updateChecker.check() } }
-                            .disabled(appState.updateChecker.status == .checking)
-                    }
+                SettingsRow(
+                    label: "Software update",
+                    caption: appState.updater.lastCheck.map { "Last checked \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Not checked yet"
+                ) {
+                    Button("Check Now") { appState.updater.checkForUpdates() }
+                        .disabled(!appState.updater.canCheck)
                 }
                 SettingsRow(label: "Source code", caption: "Free and open source. A star helps others find it.") {
                     Button("Star on GitHub") { NSWorkspace.shared.open(VedivoxLinks.repository) }
@@ -1440,6 +1426,7 @@ private struct AboutSection: View {
                 shortcutText("FluidAudio — Parakeet speech recognition, diarization and speaker embeddings on the Neural Engine")
                 shortcutText("GRDB — SQLite storage")
                 shortcutText("KeyboardShortcuts — global hotkeys")
+                shortcutText("Sparkle — software updates")
             }
         }
     }
