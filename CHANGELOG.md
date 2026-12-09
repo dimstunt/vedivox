@@ -26,6 +26,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Fixed
 
+- **«This is me» reprocesses the meetings it affects**, one at a time in the background, never
+  during a recording or a dictation; the sidebar shows how many are waiting. Until its turn a
+  meeting hides no foreign voices: your own speech there may still be attributed to someone
+  else. Your exclusions and **Bring back** stay.
 - **A model that crashes the app while loading no longer crashes every launch**: after one such
   launch Vedivox compiles the model afresh; after a second in a row it moves the model to the
   Trash and downloads a fresh copy; after a third it runs that model without the Neural Engine

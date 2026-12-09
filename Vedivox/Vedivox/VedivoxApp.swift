@@ -301,6 +301,7 @@ struct VedivoxApp: App {
                         // Start/Stop in the menu bar and in notifications
                         // called nothing and no meeting was detected.
                         await appState.recoverOrphanedRecordings(orphans)
+                        appState.runOwnerChangeReprocess()
                     }
                 }
                 .onDrop(of: [.fileURL], isTargeted: nil) { providers in

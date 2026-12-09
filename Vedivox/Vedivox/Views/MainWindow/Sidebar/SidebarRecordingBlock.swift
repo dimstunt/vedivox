@@ -101,7 +101,8 @@ struct SidebarRecordingBlock: View {
     @ViewBuilder private var processingLine: some View {
         let recordingId = recordingVM.state == .recording ? recordingVM.currentMeetingId : nil
         let processing = ProcessingMeetings.of(appState.meetings, recordingId: recordingId)
-        if let first = processing.first {
+        let queued = appState.ownerChangeReprocess.pending.filter { id in !processing.contains { $0.id == id } }
+        if let first = processing.first ?? appState.meetings.first(where: { $0.id == queued.first }) {
             Button {
                 appState.view = .meetings
                 appState.selectedMeetingIds = [first.id]
@@ -109,7 +110,7 @@ struct SidebarRecordingBlock: View {
             } label: {
                 HStack(spacing: VedivoxSpace.m) {
                     ProgressView().controlSize(.small)
-                    Text(ProcessingMeetings.label(processing.count))
+                    Text(ProcessingMeetings.label(processing.count, queued: queued.count))
                         .vedivoxFont(.caption)
                         .foregroundStyle(Color.Vedivox.fgSecondary)
                     Spacer()

@@ -360,40 +360,48 @@ final class ForeignVoicePolicyTests: XCTestCase {
         XCTAssertEqual(count, 4, "сегменты не пересоздавались")
     }
 
-    // MARK: - «This is me» re-applies the default
+    // MARK: - «This is me» releases until the reprocess
 
-    /// A new owner turns the old one into a foreign voice and their own speech
-    /// back into the owner's — at once, without a reprocess.
-    func testMarkAsMe_reHidesAgainstTheNewOwner() async throws {
+    /// A new owner: the meeting hides nothing until the reprocess re-attributes
+    /// the mic — their own speech could sit under a `speaker_N` there. The
+    /// reprocess's pass then hides the old owner as foreign.
+    func testMarkAsMe_releasesUntilTheReprocess() async throws {
         let f = try await makeFixture()
         try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .hideSilently)
 
-        try await SpeakerRepository(db: f.db).markAsMe(f.guest.id)
+        let released = try await SpeakerRepository(db: f.db).markAsMe(f.guest.id)
 
-        let hidden = try await excludedLabels(f)
+        let waiting = try await excludedLabels(f)
         let ruling = try await decision(f)
-        XCTAssertEqual(hidden, ["Захар", "UNKNOWN"])
+        XCTAssertEqual(released, [f.meeting.id])
+        XCTAssertTrue(waiting.isEmpty, "до репроцесса ничего не скрыто")
         XCTAssertEqual(ruling, .hidden)
+
+        try await f.policy.applyDefault(meetingId: f.meeting.id)
+        let hidden = try await excludedLabels(f)
+        XCTAssertEqual(hidden, ["Захар", "UNKNOWN"])
     }
 
-    /// The first «This is me» switches the rule on for meetings that had nobody
-    /// to measure foreign voices against.
-    func testMarkAsMe_firstOwner_appliesTheRule() async throws {
+    /// The first «This is me» queues the meetings that had nobody to measure
+    /// foreign voices against; the rule switches on with their reprocess.
+    func testMarkAsMe_firstOwner_appliesTheRuleOnTheReprocess() async throws {
         let f = try await makeFixture(withOwner: false)
         try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .hideSilently)
-        let before = try await excludedLabels(f)
-        XCTAssertTrue(before.isEmpty)
-
         try await f.meetingRepo.updateForeignVoiceDecision(f.meeting.id, .hidden)
-        try await SpeakerRepository(db: f.db).markAsMe(f.owner.id)
 
+        let released = try await SpeakerRepository(db: f.db).markAsMe(f.owner.id)
+        let waiting = try await excludedLabels(f)
+        XCTAssertEqual(released, [f.meeting.id])
+        XCTAssertTrue(waiting.isEmpty)
+
+        try await f.policy.applyDefault(meetingId: f.meeting.id)
         let hidden = try await excludedLabels(f)
         XCTAssertEqual(hidden, ["Ирма", "UNKNOWN"])
     }
 
-    /// The previous owner's `ownerLikely` windows go with him: the unnamed voice
-    /// in one is foreign to the new owner, also in a meeting where neither owner
-    /// has a segment. Re-marking the same owner keeps them.
+    /// The previous owner's `ownerLikely` windows go with him, and a meeting
+    /// that only had such a window is queued too. Re-marking the same owner
+    /// changes nothing and queues nothing.
     func testMarkAsMe_dropsThePreviousOwnersWindows() async throws {
         let f = try await makeFixture()
         let marks = MarkRepository(db: f.db)
@@ -410,29 +418,33 @@ final class ForeignVoicePolicyTests: XCTestCase {
             try await f.policy.applyDefault(meetingId: meeting, setting: .hideSilently)
         }
 
-        try await SpeakerRepository(db: f.db).markAsMe(f.owner.id)
+        let again = try await SpeakerRepository(db: f.db).markAsMe(f.owner.id)
         let kept = try await ownerLikelyWindows(f)
+        XCTAssertEqual(again, [])
         XCTAssertEqual(kept, [0], "тот же владелец — окна на месте")
 
-        try await SpeakerRepository(db: f.db).markAsMe(f.guest.id)
+        let released = try await SpeakerRepository(db: f.db).markAsMe(f.guest.id)
 
-        let hidden = try await excludedLabels(f)
         let windows = try await ownerLikelyWindows(f)
-        let otherHidden = try await f.meetingRepo.segments(for: other.id).filter(\.isExcluded).map(\.speakerLabel)
         let otherWindows = try await marks.marks(for: other.id).filter { $0.kind == .ownerLikely }
-        XCTAssertEqual(hidden, ["Захар", "UNKNOWN"])
+        XCTAssertEqual(Set(released), [f.meeting.id, other.id])
         XCTAssertEqual(windows, [])
-        XCTAssertEqual(otherHidden, ["speaker_1"])
         XCTAssertTrue(otherWindows.isEmpty)
+
+        try await f.policy.applyDefault(meetingId: other.id)
+        let otherHidden = try await f.meetingRepo.segments(for: other.id).filter(\.isExcluded).map(\.speakerLabel)
+        XCTAssertEqual(otherHidden, ["speaker_1"])
     }
 
-    /// «Bring back» is a ruling: a new owner does not hide the speech again.
+    /// «Bring back» is a ruling: neither «This is me» nor the reprocess after
+    /// it hides the speech again.
     func testMarkAsMe_keepsABroughtBackMeetingVisible() async throws {
         let f = try await makeFixture()
         try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .hideSilently)
         try await f.meetingRepo.updateForeignVoiceDecision(f.meeting.id, .kept)
 
         try await SpeakerRepository(db: f.db).markAsMe(f.guest.id)
+        try await f.policy.applyDefault(meetingId: f.meeting.id)
 
         let hidden = try await excludedLabels(f)
         let ruling = try await decision(f)
