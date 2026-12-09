@@ -33,6 +33,9 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **«This is me» on another speaker no longer leaves a foreign voice visible** because the
   previous owner's voice resembled it. Speech of the new owner that Vedivox did not recognise
   as theirs gets that protection back after **Reprocess**.
+- **An unplugged microphone stays chosen when Settings opens**: it is listed as
+  "<name> (unavailable)" instead of turning into **System default**, so recordings use it again
+  once it is back.
 
 ## 0.6.0 — 2026-12-08
 

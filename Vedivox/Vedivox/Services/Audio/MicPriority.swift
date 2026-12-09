@@ -94,6 +94,26 @@ struct MicPriority: Codable, Equatable {
         return listed + [nil] + lastResort
     }
 
+    /// The single picker's options: the system default, the inputs connected
+    /// now, and a saved choice that is unplugged — kept, so a recording opens
+    /// it again once it is back (`name`: what it was called when last seen).
+    static func pickerOptions(selected: String, name: String, connected: [Device]) -> [(String, String)] {
+        var options = [(systemDefault.uid, systemDefault.name)] + connected.map { ($0.uid, $0.name) }
+        if !selected.isEmpty, !connected.contains(where: { $0.uid == selected }) {
+            options.append((selected, "\(name.isEmpty ? "Microphone" : name) (unavailable)"))
+        }
+        return options
+    }
+
+    /// A saved choice that is an aggregate, never a microphone: the system's
+    /// private one of an earlier launch, or one present now.
+    static func isAggregate(uid: String) -> Bool {
+        uid.hasPrefix("CADefaultDeviceAggregate-")
+            || AudioObjectID.readAllAudioDevices().contains {
+                (try? $0.readDeviceUID()) == uid && $0.isAggregateDevice()
+            }
+    }
+
     /// Input devices connected now, aggregates left out — the system's private
     /// default-device aggregate and our own tap are not microphones.
     static func connectedInputs() -> [Device] {

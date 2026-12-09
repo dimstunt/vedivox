@@ -92,8 +92,9 @@ The list of microphones in Settings SHALL contain only physical and virtual inpu
 Aggregate devices, both those built by the user and the process's private aggregates that
 Core Audio creates for capture (`CADefaultDeviceAggregate-<pid>-<n>`, the system capture
 aggregate), SHALL NOT be shown, including when Settings is open during a recording or
-dictation. If the saved choice points to a device that is not in the list, the picker SHALL
-show "System default", and capture SHALL go from the system default input device.
+dictation. If the saved choice points to an aggregate device, the picker SHALL show
+"System default", and capture SHALL go from the system default input device. A saved choice
+that is merely disconnected SHALL stay chosen and be shown as "<name> (unavailable)".
 
 A private aggregate lives only while capture runs, its name means nothing to the user, and its
 identifier changes with every launch: choosing such a device loses its meaning by the next
@@ -107,6 +108,13 @@ recording.
   aggregate
 - **AND** the built-in microphone and Bluetooth, Continuity and virtual input devices are in
   the list
+
+#### Scenario: The chosen microphone is unplugged when Settings opens
+
+- **GIVEN** the microphone chosen in Settings is not in the system now
+- **WHEN** the user opens Settings
+- **THEN** the picker shows it as "<name> (unavailable)" and the choice stays
+- **AND** once it is connected again, the next capture goes from it
 
 #### Scenario: An aggregate device identifier is saved
 
