@@ -227,6 +227,18 @@ struct ForeignVoicePolicy {
         Log.info("Foreign voices in \(meetingId): \(foreign.count) segment(s), \(effective.rawValue) → hidden=\(effective.hides) asked=\(effective.asks)")
     }
 
+    /// Takes back what the default hid, and hides nothing: a meeting waiting
+    /// for a reprocess after «This is me». Until then its mic speech is still
+    /// attributed to the previous owner's picture, and the new owner's own
+    /// voice under some `speaker_N` would be hidden as foreign — showing too
+    /// much is the lesser harm. The user's marks and the ruling stay; the
+    /// reprocess applies the default again.
+    func release(meetingId: String) async throws {
+        let markRepo = MarkRepository(db: db)
+        try await markRepo.deleteAuto(meetingId: meetingId)
+        try await markRepo.reprojectAndRecalc(meetingId: meetingId)
+    }
+
     /// Lays exclusion marks over foreign stretches. Marked `.auto` so a
     /// reprocess can re-derive them without touching the user's own marks or
     /// the recording-time «не в транскрипт» intervals. The caller has already

@@ -268,19 +268,25 @@ original before it replaces it; a recording that starts mid-run stops it, and ru
 command again continues where it left off.
 
 **Settings → Storage** shows what takes the space: the database, the meeting audio, the speech
-models (about 1.2 GB, more once you change the dictation chunk size, in `~/Library/Application Support/FluidAudio/Models`, outside Vedivox's own
-folder, so deleting Vedivox leaves them; deleted, they are downloaded again when needed) and the
+models (about 1.2 GB, more once you change the dictation chunk size, in the `models` folder of
+Vedivox's data; deleted, they are downloaded again when needed) and the
 automatic database backups made before an update.
 
 ## Updates
 
-- Once a day (and at launch, if a day has passed) Vedivox asks GitHub for its latest release —
-  one anonymous request, nothing about you or your meetings goes with it. When a newer
-  version is out, **Vedivox → Vedivox X.Y.Z Is Available…** appears (also in the Help menu and in
-  Settings → About): the release notes, the release page and a
-  `brew upgrade` command to copy. Nothing is downloaded or installed by itself.
-- Turn it off in **Settings → About → Check for updates**; **Check Now** asks once
-  regardless.
+- **Vedivox → Check for Updates…** (right under About) looks for a newer version now. When
+  there is one, a window shows what is new; **Install Update** downloads it, checks its
+  signature, replaces the app and opens it again.
+- Once a day Vedivox looks on its own — one anonymous request to the update feed on
+  vedivox.com, nothing about you or your meetings goes with it — and offers the same window.
+- A restart for an update waits while Vedivox records, processes a meeting or dictates, and
+  happens when that is done.
+- The `vedivox` and `vedivox-mcp` commands live inside the app, and `~/.local/bin` (or Homebrew's
+  `bin`) holds links to them, so an update brings new commands too. At launch Vedivox turns old
+  copies of them in `~/.local/bin` into such links; a program of yours under these names is left
+  alone.
+- Turn the daily check off in **Settings → About → Check for updates**; **Check Now** there
+  looks once regardless.
 
 ## When something goes wrong
 

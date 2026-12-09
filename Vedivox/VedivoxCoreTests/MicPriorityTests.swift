@@ -91,4 +91,21 @@ final class MicPriorityTests: XCTestCase {
         list.save(defaults)
         XCTAssertEqual(MicPriority.load(defaults), list)
     }
+
+    /// An unplugged choice stays in the single picker under its last name, so
+    /// opening Settings does not move the recording to the system default.
+    func testUnpluggedChoiceStaysInThePicker() {
+        let unplugged = MicPriority.pickerOptions(selected: "desk-usb", name: "Desk USB Mic", connected: [laptop])
+        XCTAssertEqual(unplugged.map(\.0), ["", "laptop", "desk-usb"])
+        XCTAssertEqual(unplugged.last?.1, "Desk USB Mic (unavailable)")
+        XCTAssertEqual(MicPriority.pickerOptions(selected: "desk-usb", name: "", connected: []).last?.1, "Microphone (unavailable)")
+
+        XCTAssertEqual(MicPriority.pickerOptions(selected: "laptop", name: "Laptop Microphone", connected: [laptop]).map(\.0), ["", "laptop"])
+        XCTAssertEqual(MicPriority.pickerOptions(selected: "", name: "", connected: [laptop]).map(\.0), ["", "laptop"])
+    }
+
+    func testPrivateAggregateOfAnEarlierLaunchIsNotAMicrophone() {
+        XCTAssertTrue(MicPriority.isAggregate(uid: "CADefaultDeviceAggregate-123-4"))
+        XCTAssertFalse(MicPriority.isAggregate(uid: "desk-usb"))
+    }
 }

@@ -219,6 +219,9 @@ struct VedivoxApp: App {
                         // must be up the moment the app is.
                         appState.setupMenuBar()
 
+                        // Before anything can load a model: a rename, instant.
+                        ModelStore.moveInAtLaunch()
+
                         // Nothing below this line may run on a database the
                         // app must not touch.
                         if let reason = await appState.preflightDatabase() {
@@ -231,8 +234,17 @@ struct VedivoxApp: App {
                         // the handlers depends on the sidebar being populated.
                         appState.startCommandServer()
 
-                        // One anonymous GET a day at most; off in Settings → About.
-                        appState.updateChecker.start()
+                        // One anonymous GET of the feed a day at most; off in Settings → About.
+                        // The same three things the quit guard waits for.
+                        appState.updater.isBusy = { [weak appState] in
+                            guard let appState else { return false }
+                            return appState.recordingVM.isRecording
+                                || appState.meetings.contains { $0.status.isInProgress }
+                                || appState.dictationController.state != .idle
+                        }
+                        appState.updater.start()
+                        // The commands live in the app: ~/.local/bin should link here, not hold old copies.
+                        Task.detached(priority: .utility) { CommandLineLinks.repairAtLaunch() }
 
                         await appState.loadMeetings()
                         await appState.loadSeries()
@@ -278,7 +290,7 @@ struct VedivoxApp: App {
                         // And the live-draft model, which takes ~17.5 s to load
                         // even from disk — at the first hotkey press that delay
                         // eats the whole dictation.
-                        appState.dictationController.prewarmLiveDraft()
+                        appState.prewarmLiveDraft()
 
                         // Before recovery: a cut-short dictation is seconds, recovery minutes.
                         await appState.recoverInterruptedDictations()
@@ -289,6 +301,7 @@ struct VedivoxApp: App {
                         // Start/Stop in the menu bar and in notifications
                         // called nothing and no meeting was detected.
                         await appState.recoverOrphanedRecordings(orphans)
+                        appState.runOwnerChangeReprocess()
                     }
                 }
                 .onDrop(of: [.fileURL], isTargeted: nil) { providers in
@@ -396,7 +409,8 @@ struct VedivoxApp: App {
                     ])
                     NSApp.activate(ignoringOtherApps: true)
                 }
-                updateMenuItem
+                Button("Check for Updates\u{2026}") { appState.updater.checkForUpdates() }
+                    .disabled(!appState.updater.canCheck)
             }
 
             // Replaces the stock "Vedivox Help", which has no Help Book to show.
@@ -405,18 +419,9 @@ struct VedivoxApp: App {
                 Button("What\u{2019}s New") { openBundledDocument("CHANGELOG", as: "Vedivox Changelog") }
                 Divider()
                 Button("Star Vedivox on GitHub") { NSWorkspace.shared.open(VedivoxLinks.repository) }
-                updateMenuItem
             }
         }
 
-    }
-
-    /// Present only while a newer release is known: no item, no noise.
-    @ViewBuilder
-    private var updateMenuItem: some View {
-        if let release = appState.updateChecker.available {
-            Button("Vedivox \(release.version) Is Available\u{2026}") { showUpdateWindow(release) }
-        }
     }
 
     // MARK: - Cmd+⌫ Disambiguation
@@ -556,6 +561,8 @@ final class VedivoxAppDelegate: NSObject, NSApplicationDelegate {
     /// A quit, logout or restart is not a recovery that died: the next launch runs it again.
     func applicationWillTerminate(_ notification: Notification) {
         RecoveryMarker().end()
+        // Quitting during a long first load is not a crash loading it.
+        ModelLoadGuard.shared.endAll()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

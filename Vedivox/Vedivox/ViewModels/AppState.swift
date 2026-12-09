@@ -31,11 +31,6 @@ final class AppState {
         }
     }
 
-    /// True only while a warm-up has been running longer than
-    /// `modelLoadRevealDelay` — not «a warm-up is in flight». Warm-up runs on
-    /// every launch and finishes in fractions of a second on cached models, so
-    /// this stays false there and the banner never flashes.
-    var isModelLoading = false
     var modelLoadError: String?
     /// A refused Edit → Undo of a speaker change, shown by the main window: the
     /// screen that registered the undo is usually gone by the time ⌘Z is pressed.
@@ -46,10 +41,20 @@ final class AppState {
     var processingFailureReasons: [String: String] = [:]
     /// The «not processed» banner's state: here, so it outlives the window.
     let failedMeetingsOffer = FailedMeetingsOffer()
-    /// Live download/compile progress during model warm-up, surfaced by the
-    /// loading banner. nil when no warm-up is in flight; reports
-    /// arriving after their run ended are dropped, so it does not linger.
-    var modelLoadProgress: ModelLoadProgress?
+    /// Meetings waiting for a reprocess after «This is me».
+    let ownerChangeReprocess = OwnerChangeReprocess()
+    /// Model loads in flight, in load order, for the loading banner: the
+    /// warm-up's two and dictation's live-text model. A step leaves when its
+    /// load reports `.finished`.
+    var modelSteps: [ModelLoadStep] = []
+    /// Loaders report from any queue; one stream keeps the reports in order,
+    /// so a step cannot come back after its own `.finished`.
+    @ObservationIgnored private let modelReports = AsyncStream.makeStream(of: ModelLoadProgress.self)
+    /// Where loaders send their reports.
+    var modelReportSink: @Sendable (ModelLoadProgress) -> Void {
+        let continuation = modelReports.continuation
+        return { _ = continuation.yield($0) }
+    }
 
     /// The database is being copied and migrated after an update, and has been
     /// for long enough to be worth saying. Until it is done every query waits:
@@ -220,7 +225,7 @@ final class AppState {
     let meetingDetector: MeetingDetector
     let notificationService = NotificationService()
     let menuBarController = MenuBarController()
-    let updateChecker = UpdateChecker()
+    let updater = SoftwareUpdater()
 
     /// System-wide dictation (⌥Space). Shares the pipeline so the ASR model is
     /// loaded once for both meetings and dictation.
@@ -295,6 +300,7 @@ final class AppState {
         self.meetingDetector = MeetingDetector(calendarService: calendarService)
         self.dictationController = DictationController(pipeline: pipeline)
         followLibraryUpdate()
+        followModelReports()
         scheduleDriftCheck()
         // A merge stopped midway is rolled back or finished first (cli-meeting-edit):
         // its journal decides, and the pruning must not race it.
@@ -403,6 +409,8 @@ final class AppState {
             case .downloading(let fraction):
                 let percent = fraction.map { " \(Int(($0 * 100).rounded()))%" } ?? ""
                 self?.dictationHUD.update(status: "Loading live-text model…\(percent)")
+            case .preparing:
+                self?.dictationHUD.update(status: "Preparing live text — the words are inserted as usual")
             case .unavailable(let reason):
                 self?.dictationHUD.update(status: reason)
             }
@@ -557,7 +565,7 @@ final class AppState {
                     libraryUpdate = phase
                 } else if phase == .backingUp {
                     Task { [weak self] in
-                        try? await Task.sleep(for: Self.modelLoadRevealDelay)
+                        try? await Task.sleep(for: .seconds(Self.modelLoadRevealDelay))
                         guard let self, let current = reportedLibraryUpdate else { return }
                         Log.info("Library update is taking a while — showing it in the window")
                         libraryUpdate = current
@@ -1052,6 +1060,7 @@ final class AppState {
             let after = (try? await meetingRepo.segments(for: meetingId)) ?? []
             Log.info("Reprocess report for \(meetingId): \(ReprocessReport(before: before, after: after, names: names).summary)")
             outcome = .success("Reprocess of “\(meeting.title)” finished")
+            ownerChangeReprocess.remove(meetingId)
         } catch {
             // Failed before the swap: the meeting is what it was, not a failed one.
             let segmentIds = ((try? await meetingRepo.segments(for: meetingId)) ?? []).compactMap(\.id)
@@ -1078,6 +1087,38 @@ final class AppState {
 
         await loadMeetings()
         return outcome
+    }
+
+    /// «This is me»: the meetings `markAsMe` released go to the background
+    /// reprocess. Every place that marks the owner goes through here.
+    func markAsMe(_ speakerId: String) async throws {
+        let released = try await SpeakerRepository().markAsMe(speakerId)
+        guard !released.isEmpty else { return }
+        Log.info("This is me: \(released.count) meeting(s) queued for a reprocess")
+        ownerChangeReprocess.enqueue(released)
+        await loadMeetings()
+        transcriptVersion += 1
+        runOwnerChangeReprocess()
+    }
+
+    /// Works through the queue in the background, one meeting at a time, never
+    /// next to a recording, a dictation, other processing or a model load.
+    /// Also at launch.
+    func runOwnerChangeReprocess() {
+        guard !ownerChangeReprocess.pending.isEmpty, !ownerChangeReprocess.isRunning else { return }
+        Task(priority: .background) {
+            await ownerChangeReprocess.run(
+                busy: {
+                    self.recordingVM.isRecording
+                        || [.starting, .recording].contains(self.dictationController.state)
+                        || !self.reprocessing.isEmpty
+                        || !self.modelSteps.isEmpty // a load in flight: let it finish first
+                        || !ProcessingMeetings.of(self.meetings, recordingId: nil).isEmpty
+                },
+                pause: { try? await Task.sleep(for: .seconds(30)) },
+                reprocess: { await self.reprocessMeeting($0) }
+            )
+        }
     }
 
     /// Reprocess on the «not processed» banner.
@@ -1468,66 +1509,75 @@ final class AppState {
         }
     }
 
-    /// How long a warm-up may run before the loading banner is revealed.
-    ///
-    /// Warm-up is not a first-run event: `VedivoxApp` calls it on every launch, and
-    /// the pipeline's `isModelLoaded` guard is an in-memory field that always
-    /// starts false. On cached models the pass takes fractions of a second
-    /// (measured: 0,29 s and 0,14 s for the diarizer), so revealing the banner
-    /// immediately produced a flash that could not be read.
-    private static let modelLoadRevealDelay = Duration.milliseconds(500)
+    /// How long a model load or a library update may run before the window
+    /// says so. On cached models some loads take a fraction of a second
+    /// (measured: 0,14 s for the diarizer), and a banner that flashes reads as
+    /// a glitch.
+    static let modelLoadRevealDelay: TimeInterval = 0.5
 
-    /// Guards progress state against reports that outlive the run producing
-    /// them — see `WarmUpGeneration`.
+    /// Guards the error state against a run superseded by a retry — see
+    /// `WarmUpGeneration`.
     private var warmUpGeneration = WarmUpGeneration()
 
     func warmUpModel() async {
         let token = warmUpGeneration.begin()
         let startedAt = CFAbsoluteTimeGetCurrent()
         modelLoadError = nil
-        modelLoadProgress = nil
-
-        // Reveal the banner only if this run is still going after the delay.
-        // Cancelled below, so a fast warm-up never flips the flag at all.
-        let reveal = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: Self.modelLoadRevealDelay)
-            guard !Task.isCancelled, let self, self.warmUpGeneration.accepts(token) else { return }
-            Log.info("Warm-up #\(token) exceeded reveal delay — showing loading banner")
-            self.isModelLoading = true
-        }
         defer {
-            reveal.cancel()
-            // Only tear down state this run still owns: if a retry superseded
-            // it, that retry owns the banner and must not be cleared here.
-            let owned = warmUpGeneration.accepts(token)
             let elapsedMs = Int((CFAbsoluteTimeGetCurrent() - startedAt) * 1000)
-            Log.info(
-                "Warm-up #\(token) finished in \(elapsedMs) ms "
-                    + "(banner shown: \(isModelLoading), still current: \(owned))"
-            )
-            if owned {
-                // Ends the run first — after this no in-flight report is
-                // accepted, so the clears cannot be undone by a late arrival.
-                warmUpGeneration.end(token)
-                modelLoadProgress = nil
-                isModelLoading = false
-            }
+            Log.info("Warm-up #\(token) finished in \(elapsedMs) ms (still current: \(warmUpGeneration.accepts(token)))")
+            warmUpGeneration.end(token)
         }
 
         do {
-            try await pipeline.warmUp { [weak self] progress in
-                // FluidAudio's progress handler fires on an unspecified queue;
-                // hop to the main actor before touching @Observable state.
-                Task { @MainActor in
-                    guard let self, self.warmUpGeneration.accepts(token) else { return }
-                    self.modelLoadProgress = progress
-                }
-            }
+            try await pipeline.warmUp(onProgress: modelReportSink)
         } catch {
             Log.error("Model warm-up failed: \(error.localizedDescription)")
             if warmUpGeneration.accepts(token) {
                 modelLoadError = error.localizedDescription
             }
+        }
+    }
+
+    /// Loads dictation's live-text model ahead of the first dictation, shown
+    /// in the same banner as the warm-up.
+    func prewarmLiveDraft() {
+        dictationController.prewarmLiveDraft(onProgress: modelReportSink)
+    }
+
+    private func followModelReports() {
+        let reports = modelReports.stream
+        Task { [weak self] in
+            for await report in reports {
+                self?.receive(report)
+            }
+        }
+    }
+
+    private func receive(_ report: ModelLoadProgress) {
+        let now = Date()
+        let times = ModelPrepareTimes()
+        let index = modelSteps.firstIndex { $0.stage == report.stage }
+        var step = index.map { modelSteps[$0] } ?? ModelLoadStep(stage: report.stage, startedAt: now)
+        step.apply(report, now: now) { cold in times.seconds(report.stage, cold: cold) }
+
+        guard case let .finished(succeeded) = report.activity else {
+            if let index {
+                modelSteps[index] = step
+            } else {
+                modelSteps.append(step)
+                let order = ModelLoadStage.allCases
+                modelSteps.sort { order.firstIndex(of: $0.stage)! < order.firstIndex(of: $1.stage)! }
+            }
+            return
+        }
+        if let index { modelSteps.remove(at: index) }
+        if succeeded, let seconds = step.preparationSeconds(finishedAt: now) {
+            times.record(seconds, for: report.stage, cold: step.downloaded)
+            Log.info(
+                "Models: preparing the \(report.stage.displayName) took \(String(format: "%.1f", seconds)) s"
+                    + " (\(step.downloaded ? "after a download" : "cached"), estimate was \(step.estimate.map { String(format: "%.1f s", $0) } ?? "none"))"
+            )
         }
     }
 
@@ -1993,7 +2043,7 @@ extension AppState {
 
             if let isMe = fields["is_me"] {
                 if isMe == "1" || isMe == "true" {
-                    try await repo.markAsMe(id)
+                    try await markAsMe(id)
                 } else {
                     speaker.isMe = false
                     try await repo.save(speaker)
