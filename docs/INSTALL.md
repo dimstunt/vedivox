@@ -9,9 +9,10 @@ like any other app downloaded from the Internet.
 
 - `Vedivox.app` — the app: meeting recording, transcription and speaker
   diarization, all on the Mac (nothing goes to the cloud).
-- `vedivox` — a CLI over the same database (step 5).
-- `vedivox-mcp` — an MCP server (stdio) over the same data, for MCP clients other than
-  Claude Code; optional. README.md lists what it can do.
+- Inside `Vedivox.app/Contents/Helpers`: `vedivox`, a CLI over the same database (step 5),
+  and `vedivox-mcp`, an MCP server (stdio) over the same data, for MCP clients other than
+  Claude Code; optional. README.md lists what it can do. They live in the app so that its
+  updates bring new commands too.
 - `skills/vedivox` — a Claude Code skill: CLI commands, exit codes and meeting
   workflows (step 5).
 - `skills/vedivox-live` — a second skill: help during a meeting from its live text.
@@ -47,7 +48,7 @@ bash install.sh
 ```
 
 The script removes the quarantine flag and installs `Vedivox.app` into
-`/Applications`, `vedivox` and `vedivox-mcp` into `~/.local/bin`, the skills into
+`/Applications`, links to `vedivox` and `vedivox-mcp` inside it into `~/.local/bin`, the skills into
 `~/.claude/skills/vedivox`, `~/.claude/skills/vedivox-live` and `~/.claude/skills/vedivox-enrich`, then
 opens Vedivox. Updating to a new version is the same command from the new archive: everything installed
 is replaced (including any local edits in those skill folders). If Vedivox is running at that moment, the
@@ -126,8 +127,8 @@ Transcribing… → Identifying speakers…).
 
 ```bash
 mkdir -p ~/.local/bin
-cp vedivox ~/.local/bin/vedivox
-codesign -s - --force ~/.local/bin/vedivox
+ln -sf /Applications/Vedivox.app/Contents/Helpers/vedivox ~/.local/bin/vedivox
+ln -sf /Applications/Vedivox.app/Contents/Helpers/vedivox-mcp ~/.local/bin/vedivox-mcp
 # if ~/.local/bin is not in PATH:
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 ```
@@ -154,7 +155,7 @@ They show up as `/vedivox`, `/vedivox-live` and `/vedivox-enrich` in the next Cl
 The same skills also come as a plugin that Claude Code keeps up to date — `/plugin marketplace
 add dimstunt/vedivox`, then `/plugin install vedivox@vedivox`; use one way or the other.
 
-There is also an MCP server, `vedivox-mcp`: it is in the archive and `install.sh` puts it in
+There is also an MCP server, `vedivox-mcp`: it is inside the app and `install.sh` links it into
 `~/.local/bin`. The CLI is enough for Claude Code; MCP is optional.
 
 ## 6. Term vocabulary (optional)

@@ -45,8 +45,8 @@ languages are not supported.
 brew install --cask dimstunt/tap/vedivox
 ```
 
-The cask installs `Vedivox.app` and links the `vedivox` CLI and the `vedivox-mcp` server into Homebrew's
-`bin`. The Claude Code skills are not part of the cask: they install as a plugin, two commands
+The cask installs `Vedivox.app` and links the `vedivox` CLI and the `vedivox-mcp` server, which live
+inside the app, into Homebrew's `bin`. The Claude Code skills are not part of the cask: they install as a plugin, two commands
 under [Command line and MCP](#command-line-and-mcp). Your meetings are never removed by
 `brew uninstall --zap`.
 
@@ -66,8 +66,8 @@ make install TEAM=-            # ad-hoc signature, no Apple account needed
 make install TEAM=ABCDE12345   # or sign with your own Apple Developer team
 ```
 
-`make install` builds a Release `Vedivox.app` into `/Applications` and puts `vedivox`
-and `vedivox-mcp` into `~/.local/bin`. Without `TEAM` the build signs with the
+`make install` builds a Release `Vedivox.app` into `/Applications`, with `vedivox` and
+`vedivox-mcp` inside it, and links both into `~/.local/bin`. Without `TEAM` the build signs with the
 author's team from `Vedivox/project.yml` when its certificate is in the keychain and
 ad hoc otherwise (the Makefile says so in its first line of output). Dependency
 versions are pinned by the committed `Package.resolved` files.

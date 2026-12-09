@@ -281,9 +281,10 @@ automatic database backups made before an update.
   vedivox.com, nothing about you or your meetings goes with it — and offers the same window.
 - A restart for an update waits while Vedivox records, processes a meeting or dictates, and
   happens when that is done.
-- The update replaces only `Vedivox.app`. The `vedivox` and `vedivox-mcp` commands stay as they
-  are: with Homebrew run `brew upgrade --cask --greedy vedivox`, otherwise copy them from the
-  release zip.
+- The `vedivox` and `vedivox-mcp` commands live inside the app, and `~/.local/bin` (or Homebrew's
+  `bin`) holds links to them, so an update brings new commands too. At launch Vedivox turns old
+  copies of them in `~/.local/bin` into such links; a program of yours under these names is left
+  alone.
 - Turn the daily check off in **Settings → About → Check for updates**; **Check Now** there
   looks once regardless.
 

@@ -218,7 +218,7 @@ targets:
         # release zip (the private half is in the release Mac's keychain).
         # A local test build overrides both on the xcodebuild line.
         SPARKLE_FEED_URL: https://vedivox.com/appcast.xml
-        SPARKLE_PUBLIC_KEY: ""
+        SPARKLE_PUBLIC_KEY: IiUncTvPec2gS0Mzbi1UnTwoAMafrABkujGhJCSlHAY=
     dependencies:
       - package: FluidAudio
       - package: GRDB

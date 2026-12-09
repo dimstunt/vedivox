@@ -11,7 +11,12 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   new and installs it in one click; the daily check, if on, offers the same window. An install
   that needs a restart during a recording, its processing or a dictation waits for them to
   finish. The check reads the update feed on vedivox.com instead of asking GitHub; turn it off
-  in Settings → About. The `vedivox` and `vedivox-mcp` commands are not part of this update.
+  in Settings → About.
+- **The `vedivox` and `vedivox-mcp` commands live inside `Vedivox.app`** (`Contents/Helpers`), and
+  `~/.local/bin` and Homebrew's `bin` hold links to them, so an update of the app updates them too.
+  At launch Vedivox turns old copies in `~/.local/bin` (`vox` and `vox-mcp` included) into links;
+  MCP settings that name `~/.local/bin/vedivox-mcp` keep working. The release zip no longer
+  carries loose copies.
 
 ## 0.6.0 — 2026-12-08
 

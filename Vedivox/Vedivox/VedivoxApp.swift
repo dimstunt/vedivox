@@ -240,6 +240,8 @@ struct VedivoxApp: App {
                                 || appState.dictationController.state != .idle
                         }
                         appState.updater.start()
+                        // The commands live in the app: ~/.local/bin should link here, not hold old copies.
+                        Task.detached(priority: .utility) { CommandLineLinks.repairAtLaunch() }
 
                         await appState.loadMeetings()
                         await appState.loadSeries()
