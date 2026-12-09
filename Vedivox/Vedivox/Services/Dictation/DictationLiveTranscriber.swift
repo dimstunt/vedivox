@@ -23,6 +23,10 @@ actor DictationLiveTranscriber {
         case idle
         /// Model is being fetched. `fraction` is nil while the size is unknown.
         case downloading(fraction: Double?)
+        /// Downloaded; CoreML is compiling it for this Mac. Seconds on a
+        /// cached launch, minutes after a download on a slower Mac — and it
+        /// reports no progress, so this is all there is to show.
+        case preparing
         case ready
         /// Live text is off for this dictation; recording and insertion are not
         /// affected. The reason is for the user, not for the log.
@@ -63,7 +67,12 @@ actor DictationLiveTranscriber {
     /// Safe to call on every dictation: it returns immediately once the right
     /// variant is loaded. Changing the chunk size drops the old model and
     /// fetches another — each variant is a separate 640 MB download.
-    func prepare(chunkSize: DictationChunkSize, onState: @escaping @Sendable (State) -> Void) async {
+    /// `onProgress` reports a load this call starts, for the launch banner.
+    func prepare(
+        chunkSize: DictationChunkSize,
+        onState: @escaping @Sendable (State) -> Void,
+        onProgress: (@Sendable (ModelLoadProgress) -> Void)? = nil
+    ) async {
         // Per dictation, so a vocabulary edit applies without a relaunch.
         vocabulary = TermNormalizer.loadVocabulary()
         if loadedChunkSize == chunkSize, let manager {
@@ -90,26 +99,42 @@ actor DictationLiveTranscriber {
         loadedChunkSize = nil
 
         let task = Task { [chunkSize] in
-            await self.load(chunkSize: chunkSize, onState: onState)
+            await self.load(chunkSize: chunkSize, onState: onState, onProgress: onProgress)
         }
         loading = task
         await task.value
         loading = nil
     }
 
-    private func load(chunkSize: DictationChunkSize, onState: @escaping @Sendable (State) -> Void) async {
+    private func load(
+        chunkSize: DictationChunkSize,
+        onState: @escaping @Sendable (State) -> Void,
+        onProgress: (@Sendable (ModelLoadProgress) -> Void)?
+    ) async {
         set(.downloading(fraction: nil), notify: onState)
         ModelPins.apply()
         do {
-            let directory = try await StreamingNemotronMultilingualAsrManager.downloadVariant(
-                languageCode: "auto",
-                chunkMs: chunkSize.milliseconds,
-                progressHandler: { [weak self] progress in
-                    Task { await self?.set(.downloading(fraction: progress.fractionCompleted), notify: onState) }
-                }
-            )
-            let manager = StreamingNemotronMultilingualAsrManager()
-            try await manager.loadModels(from: directory)
+            let revision = ModelPins.revisions[Repo.nemotronMultilingual.remotePath]
+            let manager = try await ModelStore.load(.liveDictation, onProgress: onProgress) { plan, report in
+                if let revision { ModelStore.dropIfOtherRevision(.liveDictation, revision: revision) }
+                let directory = try await StreamingNemotronMultilingualAsrManager.downloadVariant(
+                    languageCode: "auto",
+                    chunkMs: chunkSize.milliseconds,
+                    to: ModelStore.root,
+                    progressHandler: { [weak self] progress in
+                        Task { await self?.setDownloading(progress.fractionCompleted, notify: onState) }
+                        if let activity = ModelStore.activity(progress, downloadWeight: 1) { report(activity) }
+                    }
+                )
+                report(.preparing)
+                self.set(.preparing, notify: onState)
+                let units = ModelStore.computeUnits(plan)
+                ModelStore.logLoading(.liveDictation, from: directory, units: units)
+                let manager = StreamingNemotronMultilingualAsrManager(configuration: ModelStore.configuration(units))
+                try await manager.loadModels(from: directory)
+                if let revision { ModelStore.markRevision(.liveDictation, revision: revision) }
+                return manager
+            }
 
             self.manager = manager
             self.loadedChunkSize = chunkSize
@@ -172,6 +197,13 @@ actor DictationLiveTranscriber {
             _ = try? await manager.finish()
             await manager.reset()
         }
+    }
+
+    /// A download report hops here through its own task and can land after
+    /// the download is over: it must not take the state back from `.preparing`.
+    private func setDownloading(_ fraction: Double, notify: @escaping @Sendable (State) -> Void) {
+        guard case .downloading = state else { return }
+        set(.downloading(fraction: fraction), notify: notify)
     }
 
     private func set(_ newState: State, notify: @escaping @Sendable (State) -> Void) {

@@ -257,12 +257,13 @@ final class ScreenSnapshotTests: XCTestCase {
     func testModelLoadingBanner() async throws {
         let state = try await Self.state()
         defer {
-            state.isModelLoading = false
-            state.modelLoadProgress = nil
+            state.modelSteps = []
             state.modelLoadError = nil
         }
-        state.isModelLoading = true
-        state.modelLoadProgress = ModelLoadProgress(stage: .transcription, fraction: 0.42)
+        // Started long enough ago to be past the reveal delay.
+        var step = ModelLoadStep(stage: .transcription, startedAt: .distantPast)
+        step.apply(.init(stage: .transcription, activity: .downloading(fraction: 0.42)), now: .now) { _ in nil }
+        state.modelSteps = [step]
         try await snapshotAllThemes("model-loading", size: CGSize(width: 720, height: 90)) { ModelLoadingBanner() }
         state.modelLoadError = "The Internet connection appears to be offline."
         try await snapshotAllThemes("model-load-error", size: CGSize(width: 720, height: 90)) { ModelLoadingBanner() }
