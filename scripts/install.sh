@@ -1,6 +1,6 @@
 #!/bin/bash
-# Installs or updates Vedivox from an unpacked dist archive: the app, the vedivox CLI
-# and the Claude Code skills. Run from anywhere: bash install.sh
+# Installs or updates Vedivox from an unpacked dist archive: the app, links to the
+# vedivox CLI inside it and the Claude Code skills. Run from anywhere: bash install.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -16,19 +16,13 @@ xattr -dr com.apple.quarantine Vedivox.app
 rm -rf "$APPS_DIR/Vedivox.app"
 ditto Vedivox.app "$APPS_DIR/Vedivox.app"
 
-# CLI: remove first, overwriting a signed binary in place poisons the kernel's
-# signature cache and the new binary gets killed on launch. The archive's own
-# signature (Developer ID in a notarized zip) is kept; only an unsigned binary
-# gets an ad hoc one.
+# CLI: links into the app, which carries both commands, so an app update (its
+# own updater included) updates them too. Old copies of the binaries go.
 mkdir -p "$BIN_DIR"
-rm -f "$BIN_DIR/vedivox"
-cp vedivox "$BIN_DIR/vedivox"
-xattr -d com.apple.quarantine "$BIN_DIR/vedivox" 2>/dev/null || true
-codesign -v "$BIN_DIR/vedivox" 2>/dev/null || codesign -s - --force "$BIN_DIR/vedivox"
-rm -f "$BIN_DIR/vedivox-mcp"
-cp vedivox-mcp "$BIN_DIR/vedivox-mcp"
-xattr -d com.apple.quarantine "$BIN_DIR/vedivox-mcp" 2>/dev/null || true
-codesign -v "$BIN_DIR/vedivox-mcp" 2>/dev/null || codesign -s - --force "$BIN_DIR/vedivox-mcp"
+for cmd in vedivox vedivox-mcp; do
+    rm -f "$BIN_DIR/$cmd"
+    ln -s "$APPS_DIR/Vedivox.app/Contents/Helpers/$cmd" "$BIN_DIR/$cmd"
+done
 # The names the commands had before the rename, where they are free or ours.
 sh cli_alias.sh "$BIN_DIR" vedivox vox # rename:keep
 sh cli_alias.sh "$BIN_DIR" vedivox-mcp vox-mcp # rename:keep
@@ -49,7 +43,7 @@ fi
 
 version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APPS_DIR/Vedivox.app/Contents/Info.plist")
 echo "✓ Vedivox $version → $APPS_DIR/Vedivox.app"
-echo "✓ vedivox CLI and vedivox-mcp server → $BIN_DIR/"
+echo "✓ vedivox CLI and vedivox-mcp server: links in $BIN_DIR/ to the app"
 echo "✓ Claude Code skills → $SKILLS_DIR/vedivox, vedivox-live, vedivox-enrich (available as /vedivox, /vedivox-live and /vedivox-enrich in the next session)"
 
 case ":$PATH:" in

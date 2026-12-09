@@ -234,8 +234,17 @@ struct VedivoxApp: App {
                         // the handlers depends on the sidebar being populated.
                         appState.startCommandServer()
 
-                        // One anonymous GET a day at most; off in Settings → About.
-                        appState.updateChecker.start()
+                        // One anonymous GET of the feed a day at most; off in Settings → About.
+                        // The same three things the quit guard waits for.
+                        appState.updater.isBusy = { [weak appState] in
+                            guard let appState else { return false }
+                            return appState.recordingVM.isRecording
+                                || appState.meetings.contains { $0.status.isInProgress }
+                                || appState.dictationController.state != .idle
+                        }
+                        appState.updater.start()
+                        // The commands live in the app: ~/.local/bin should link here, not hold old copies.
+                        Task.detached(priority: .utility) { CommandLineLinks.repairAtLaunch() }
 
                         await appState.loadMeetings()
                         await appState.loadSeries()
@@ -400,7 +409,8 @@ struct VedivoxApp: App {
                     ])
                     NSApp.activate(ignoringOtherApps: true)
                 }
-                updateMenuItem
+                Button("Check for Updates\u{2026}") { appState.updater.checkForUpdates() }
+                    .disabled(!appState.updater.canCheck)
             }
 
             // Replaces the stock "Vedivox Help", which has no Help Book to show.
@@ -409,18 +419,9 @@ struct VedivoxApp: App {
                 Button("What\u{2019}s New") { openBundledDocument("CHANGELOG", as: "Vedivox Changelog") }
                 Divider()
                 Button("Star Vedivox on GitHub") { NSWorkspace.shared.open(VedivoxLinks.repository) }
-                updateMenuItem
             }
         }
 
-    }
-
-    /// Present only while a newer release is known: no item, no noise.
-    @ViewBuilder
-    private var updateMenuItem: some View {
-        if let release = appState.updateChecker.available {
-            Button("Vedivox \(release.version) Is Available\u{2026}") { showUpdateWindow(release) }
-        }
     }
 
     // MARK: - Cmd+⌫ Disambiguation

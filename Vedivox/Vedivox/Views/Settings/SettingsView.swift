@@ -383,8 +383,10 @@ private struct GeneralSection: View {
 
 private struct RecordingSection: View {
     @AppStorage("selectedMicDeviceUID") private var selectedDeviceUID = ""
+    /// The chosen mic's name, so it still reads right while unplugged.
+    @AppStorage("selectedMicDeviceName") private var selectedDeviceName = ""
     @AppStorage(MeetingLiveTranscript.enabledKey) private var liveTranscript = true
-    @State private var inputDevices: [(uid: String, name: String)] = []
+    @State private var inputDevices: [MicPriority.Device] = []
     @AppStorage(MicPriority.enabledKey) private var micPriorityEnabled = false
     @State private var micPriority = MicPriority.load()
     @State private var connectedInputs: Set<String> = []
@@ -409,8 +411,12 @@ private struct RecordingSection: View {
                         .onChange(of: micPriority) { _, list in list.save() }
                 } else {
                     SettingsRow(label: "Microphone", caption: "Also used for dictation") {
-                        VedivoxPicker(selection: $selectedDeviceUID, options: [("", "System default")] + inputDevices.map { ($0.uid, $0.name) })
+                        VedivoxPicker(
+                            selection: $selectedDeviceUID,
+                            options: MicPriority.pickerOptions(selected: selectedDeviceUID, name: selectedDeviceName, connected: inputDevices)
+                        )
                         .frame(width: 220)
+                        .onChange(of: selectedDeviceUID) { rememberSelectedName() }
                     }
                 }
                 SettingsRow(
@@ -426,15 +432,15 @@ private struct RecordingSection: View {
         .task {
             loadInputDevices()
             // Current / Unavailable follow a plug while the section is open.
-            for await _ in AudioDeviceChanges.stream() { loadInputDevices(keepSelection: true) }
+            for await _ in AudioDeviceChanges.stream() { loadInputDevices() }
         }
     }
 
-    /// `keepSelection`: a mic unplugged while Settings is open stays picked,
-    /// as it does when unplugged anywhere else.
-    private func loadInputDevices(keepSelection: Bool = false) {
+    /// An unplugged mic stays picked, so it is used again once back; only an
+    /// aggregate saved by an older version falls back to the system default.
+    private func loadInputDevices() {
         let devices = MicPriority.connectedInputs()
-        inputDevices = devices.map { (uid: $0.uid, name: $0.name) }
+        inputDevices = devices
         connectedInputs = Set(devices.map(\.uid))
         // Only a list in use is written: until then it starts from the picker.
         if micPriorityEnabled {
@@ -443,9 +449,15 @@ private struct RecordingSection: View {
             micPriority.save()
         }
 
-        if !keepSelection, !selectedDeviceUID.isEmpty,
-           !devices.contains(where: { $0.uid == selectedDeviceUID }) {
+        if !selectedDeviceUID.isEmpty, MicPriority.isAggregate(uid: selectedDeviceUID) {
             selectedDeviceUID = ""
+        }
+        rememberSelectedName()
+    }
+
+    private func rememberSelectedName() {
+        if let device = inputDevices.first(where: { $0.uid == selectedDeviceUID }) {
+            selectedDeviceName = device.name
         }
     }
 }
@@ -1250,7 +1262,7 @@ private struct PrivacySection: View {
             SettingsGroup(title: "Data") {
                 SettingsRow(
                     label: "Everything stays local",
-                    caption: "Vedivox sends no audio, transcripts, or telemetry anywhere. Recordings, the database, and logs live only on this Mac. It goes online only to download its speech models from Hugging Face and, if Check for updates is on, to ask GitHub for the latest release."
+                    caption: "Vedivox sends no audio, transcripts, or telemetry anywhere. Recordings, the database, and logs live only on this Mac. It goes online only to download its speech models from Hugging Face and, if Check for updates is on, to read the update feed on vedivox.com. An update you choose to install downloads from GitHub."
                 ) {
                     Image(systemName: "checkmark.seal")
                         .foregroundStyle(Color.Vedivox.success)
@@ -1386,7 +1398,6 @@ private struct PrivacySection: View {
 
 private struct AboutSection: View {
     @Environment(AppState.self) private var appState
-    @AppStorage(UpdateChecker.enabledKey) private var checkForUpdates = true
 
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
@@ -1394,19 +1405,6 @@ private struct AboutSection: View {
 
     private var build: String {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
-    }
-
-    private var updateStatus: (label: String, caption: String?) {
-        let checker = appState.updateChecker
-        if let release = checker.available { return ("Vedivox \(release.version) is available", "brew upgrade or the release page") }
-        let last = (UserDefaults.standard.object(forKey: UpdateChecker.lastCheckKey) as? Date)
-            .map { "Last checked \($0.formatted(date: .abbreviated, time: .shortened))" }
-        switch checker.status {
-        case .checking: return ("Checking\u{2026}", last)
-        case .failed: return ("Could not reach GitHub", last)
-        case .upToDate: return ("Vedivox is up to date", last)
-        case .idle: return (last == nil ? "Not checked yet" : "No newer version found", last)
-        }
     }
 
     var body: some View {
@@ -1419,17 +1417,17 @@ private struct AboutSection: View {
                 }
                 SettingsRow(
                     label: "Check for updates",
-                    caption: "Once a day Vedivox asks GitHub for the latest release. Nothing else is sent, and nothing is installed."
+                    caption: "Once a day Vedivox reads the update feed on vedivox.com. Nothing about this Mac is sent, and you choose whether to install."
                 ) {
-                    Toggle("", isOn: $checkForUpdates).toggleStyle(.switch)
+                    @Bindable var updater = appState.updater
+                    Toggle("", isOn: $updater.checksAutomatically).toggleStyle(.switch)
                 }
-                SettingsRow(label: updateStatus.label, caption: updateStatus.caption) {
-                    if let release = appState.updateChecker.available {
-                        Button("Show") { showUpdateWindow(release) }
-                    } else {
-                        Button("Check Now") { Task { await appState.updateChecker.check() } }
-                            .disabled(appState.updateChecker.status == .checking)
-                    }
+                SettingsRow(
+                    label: "Software update",
+                    caption: appState.updater.lastCheck.map { "Last checked \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "Not checked yet"
+                ) {
+                    Button("Check Now") { appState.updater.checkForUpdates() }
+                        .disabled(!appState.updater.canCheck)
                 }
                 SettingsRow(label: "Source code", caption: "Free and open source. A star helps others find it.") {
                     Button("Star on GitHub") { NSWorkspace.shared.open(VedivoxLinks.repository) }
@@ -1440,6 +1438,7 @@ private struct AboutSection: View {
                 shortcutText("FluidAudio — Parakeet speech recognition, diarization and speaker embeddings on the Neural Engine")
                 shortcutText("GRDB — SQLite storage")
                 shortcutText("KeyboardShortcuts — global hotkeys")
+                shortcutText("Sparkle — software updates")
             }
         }
     }

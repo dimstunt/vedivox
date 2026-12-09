@@ -7,6 +7,16 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Changed
 
+- **Vedivox updates itself**: **Vedivox → Check for Updates…** (right under About) shows what is
+  new and installs it in one click; the daily check, if on, offers the same window. An install
+  that needs a restart during a recording, its processing or a dictation waits for them to
+  finish. The check reads the update feed on vedivox.com instead of asking GitHub; turn it off
+  in Settings → About.
+- **The `vedivox` and `vedivox-mcp` commands live inside `Vedivox.app`** (`Contents/Helpers`), and
+  `~/.local/bin` and Homebrew's `bin` hold links to them, so an update of the app updates them too.
+  At launch Vedivox turns old copies in `~/.local/bin` (`vox` and `vox-mcp` included) into links;
+  MCP settings that name `~/.local/bin/vedivox-mcp` keep working. The release zip no longer
+  carries loose copies.
 - **Model loading tells download and preparation apart**: the banner shows real download
   percentages, then preparing each model (transcription, speakers, live dictation text) with a
   bar timed by how long it took last time on this Mac, and «taking longer than usual» past that.
@@ -27,6 +37,9 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **«This is me» on another speaker no longer leaves a foreign voice visible** because the
   previous owner's voice resembled it. Speech of the new owner that Vedivox did not recognise
   as theirs gets that protection back after **Reprocess**.
+- **An unplugged microphone stays chosen when Settings opens**: it is listed as
+  "<name> (unavailable)" instead of turning into **System default**, so recordings use it again
+  once it is back.
 
 ## 0.6.0 — 2026-12-08
 

@@ -225,7 +225,7 @@ final class AppState {
     let meetingDetector: MeetingDetector
     let notificationService = NotificationService()
     let menuBarController = MenuBarController()
-    let updateChecker = UpdateChecker()
+    let updater = SoftwareUpdater()
 
     /// System-wide dictation (⌥Space). Shares the pipeline so the ASR model is
     /// loaded once for both meetings and dictation.
