@@ -3,6 +3,15 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Fixed
+
+- **Mute in Microsoft Teams is read reliably.** Vedivox now reads it right after Teams starts
+  (before, it saw nothing until another accessibility tool woke Teams up), while another window
+  covers Teams (Teams then shows a small call window and stops updating the main one, so mute
+  changes were missed), and in the Russian interface.
+
 ## 0.6.0 — 2026-12-08
 
 ### Changed

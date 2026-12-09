@@ -52,6 +52,13 @@ final class TeamsMuteTests: XCTestCase {
         XCTAssertEqual(find([meeting(mic: Node("AXButton", title: "Mute mic"))])?.state, .unmuted)
     }
 
+    func testRussianLabels() {
+        XCTAssertEqual(find([meeting(mic: Node("AXButton", id: "microphone-button", desc: "Включить микрофон"))])?.state, .muted)
+        XCTAssertEqual(find([meeting(mic: Node("AXButton", id: "microphone-button", desc: "Отключить микрофон"))])?.state, .unmuted)
+        XCTAssertEqual(find([meeting(mic: Node("AXCheckBox", desc: "Включить микрофон (⇧ ⌘ M)"))])?.state, .muted)
+        XCTAssertNil(find([meeting(mic: Node("AXButton", desc: "Отключить звук у всех"))]))
+    }
+
     func testRosterAndTextAreNotTheMicButton() {
         XCTAssertNil(find([meeting(mic: Node("AXButton", desc: "Mic"))]), "«Mute all», «Mute Alex» и текст «Unmute mic» не кнопка микрофона")
     }
@@ -67,6 +74,15 @@ final class TeamsMuteTests: XCTestCase {
         let compact = Node("AXWindow", [Node("AXButton", id: "microphone-button", desc: "Mute mic")])
         let full = meeting(mic: Node("AXButton", id: "microphone-button", desc: "Unmute mic"))
         XCTAssertEqual(find([chat, compact, full])?.state, .unmuted)
+    }
+
+    /// A live call with Teams in the background: the compact view comes first and
+    /// is right, the main window's button is frozen at its last label.
+    func testCompactViewWinsOverFrozenMainWindow() {
+        let compact = Node("AXWindow", title: "Meeting compact view | Meeting", [Node("AXButton", id: "microphone-button", desc: "Unmute mic")])
+        let frozen = meeting(mic: Node("AXButton", id: "microphone-button", desc: "Mute mic"))
+        XCTAssertEqual(find([compact, frozen])?.state, .muted)
+        XCTAssertEqual(find([frozen])?.state, .unmuted, "без compact view — кнопка основного окна")
     }
 
     func testDeadSubtreeIsSkipped() {
