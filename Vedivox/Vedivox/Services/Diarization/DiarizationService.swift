@@ -103,9 +103,8 @@ actor DiarizationService {
 
     /// Warm up whichever diarizer will actually run — the offline stack by
     /// default — so the first meeting doesn't download models
-    /// mid-processing. `onProgress` reports fraction in [0, 1], or nil for the
-    /// offline stage whose `prepareModels` exposes no progress handler.
-    func prewarm(onProgress: (@Sendable (Double?) -> Void)? = nil) async throws {
+    /// mid-processing. `onProgress` reports the load for the banner.
+    func prewarm(onProgress: (@Sendable (ModelLoadProgress) -> Void)? = nil) async throws {
         if Self.useOfflineDiarizer {
             _ = try await ensureOfflineDiarizer(onProgress: onProgress)
         } else {
@@ -113,22 +112,29 @@ actor DiarizationService {
         }
     }
 
-    func initialize(onProgress: (@Sendable (Double?) -> Void)? = nil) async throws {
+    /// Compute units for a load under `plan`: the bench's pin, unless the
+    /// crash guard took the Neural Engine out.
+    private static func loadConfiguration(_ plan: ModelLoadGuard.Plan) -> MLModelConfiguration? {
+        let units = ModelStore.computeUnits(plan, otherwise: modelConfiguration()?.computeUnits)
+        ModelStore.logLoading(.diarization, from: ModelStore.folder(.diarization), units: units)
+        return ModelStore.configuration(units)
+    }
+
+    func initialize(onProgress: (@Sendable (ModelLoadProgress) -> Void)? = nil) async throws {
         if isModelLoaded { return }
 
         Log.info("Preparing diarizer models...")
 
         let models = try await onlineLoader.run {
-            let handler: ProgressHandler?
-            if let onProgress {
-                handler = { @Sendable progress in onProgress(progress.fractionCompleted) }
-            } else {
-                handler = nil
+            try await ModelStore.load(.diarization, onProgress: onProgress) { plan, report in
+                try await DiarizerModels.download(
+                    to: ModelStore.folder(.diarization),
+                    configuration: Self.loadConfiguration(plan),
+                    progressHandler: { progress in
+                        if let activity = ModelStore.activity(progress, downloadWeight: 0.5) { report(activity) }
+                    }
+                )
             }
-            return try await DiarizerModels.download(
-                configuration: Self.modelConfiguration(),
-                progressHandler: handler
-            )
         }
         if diarizer == nil {
             let config = DiarizerConfig(clusteringThreshold: 0.7)
@@ -203,18 +209,23 @@ actor DiarizationService {
 
     /// Lazily builds + loads the offline diarizer, deduped via `offlineLoader`
     /// so warm-up and the first `diarize()` can't both download the pyannote
-    /// stack. `prepareModels` exposes no progress handler, so
-    /// `onProgress` fires once with nil to mark the stage as indeterminate.
+    /// stack. `prepareModels` takes no progress handler: the step is a
+    /// download of unknown size when the files are not there yet, and a
+    /// preparation otherwise.
     private func ensureOfflineDiarizer(
-        onProgress: (@Sendable (Double?) -> Void)? = nil
+        onProgress: (@Sendable (ModelLoadProgress) -> Void)? = nil
     ) async throws -> OfflineDiarizerManager {
         let manager = try await offlineLoader.run {
-            Log.info("Preparing offline diarizer models (pyannote stack)...")
-            let offline = OfflineDiarizerManager(config: Self.makeOfflineConfig())
-            onProgress?(nil)
-            try await offline.prepareModels(configuration: Self.modelConfiguration())
-            Log.info("Offline diarizer models ready")
-            return offline
+            try await ModelStore.load(.diarization, onProgress: onProgress) { plan, report in
+                Log.info("Preparing offline diarizer models (pyannote stack)...")
+                let offline = OfflineDiarizerManager(config: Self.makeOfflineConfig())
+                if !FileManager.default.fileExists(atPath: ModelStore.folder(.diarization).path) {
+                    report(.downloading(fraction: nil))
+                }
+                try await offline.prepareModels(directory: ModelStore.root, configuration: Self.loadConfiguration(plan))
+                Log.info("Offline diarizer models ready")
+                return offline
+            }
         }
         if offlineDiarizer == nil { offlineDiarizer = manager }
         return manager
