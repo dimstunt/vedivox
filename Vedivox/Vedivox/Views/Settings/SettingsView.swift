@@ -1122,9 +1122,7 @@ private struct StorageSection: View {
     private var audioURL: URL { appSupportURL.appendingPathComponent("audio") }
     private var backupsURL: URL { DatabaseSafety.backupsDirectory(in: appSupportURL) }
     private var logsURL: URL { appSupportURL.appendingPathComponent("logs") }
-    /// FluidAudio's own location, outside Vedivox's data directory (ModelHub).
-    private static let modelsURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("FluidAudio/Models", isDirectory: true)
+    private static let modelsURL = ModelStore.root
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1139,7 +1137,7 @@ private struct StorageSection: View {
                 SettingsRow(
                     label: "Speech models",
                     caption: StorageCaption.text(
-                        Self.modelsURL, size: sizes.models, note: "Downloaded again if deleted; not removed with Vedivox."
+                        Self.modelsURL, size: sizes.models, note: "Downloaded again if deleted."
                     )
                 ) {
                     Button("Show in Finder") { NSWorkspace.shared.open(Self.modelsURL) }

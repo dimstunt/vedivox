@@ -58,19 +58,8 @@ actor TranscriptionPipeline {
     /// dedups its load through `SingleFlight`.
     func warmUp(onProgress: (@Sendable (ModelLoadProgress) -> Void)? = nil) async throws {
         if isModelLoaded { return }
-
-        let txProgress: (@Sendable (Double) -> Void)?
-        let diProgress: (@Sendable (Double?) -> Void)?
-        if let onProgress {
-            txProgress = { fraction in onProgress(ModelLoadProgress(stage: .transcription, fraction: fraction)) }
-            diProgress = { fraction in onProgress(ModelLoadProgress(stage: .diarization, fraction: fraction)) }
-        } else {
-            txProgress = nil
-            diProgress = nil
-        }
-
-        try await transcriptionService.initialize(onProgress: txProgress)
-        try await diarizationService.prewarm(onProgress: diProgress)
+        try await transcriptionService.initialize(onProgress: onProgress)
+        try await diarizationService.prewarm(onProgress: onProgress)
         isModelLoaded = true
     }
 

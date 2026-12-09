@@ -268,8 +268,8 @@ original before it replaces it; a recording that starts mid-run stops it, and ru
 command again continues where it left off.
 
 **Settings → Storage** shows what takes the space: the database, the meeting audio, the speech
-models (about 1.2 GB, more once you change the dictation chunk size, in `~/Library/Application Support/FluidAudio/Models`, outside Vedivox's own
-folder, so deleting Vedivox leaves them; deleted, they are downloaded again when needed) and the
+models (about 1.2 GB, more once you change the dictation chunk size, in the `models` folder of
+Vedivox's data; deleted, they are downloaded again when needed) and the
 automatic database backups made before an update.
 
 ## Updates

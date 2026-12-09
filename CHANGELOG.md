@@ -18,6 +18,27 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   MCP settings that name `~/.local/bin/vedivox-mcp` keep working. The release zip no longer
   carries loose copies.
 
+## Unreleased
+
+### Changed
+
+- **Model loading tells download and preparation apart**: the banner shows real download
+  percentages, then preparing each model (transcription, speakers, live dictation text) with a
+  bar timed by how long it took last time on this Mac, and «taking longer than usual» past that.
+  It no longer sits at 50 %.
+- **Speech models live in Vedivox's data folder** (`models`), not in FluidAudio's shared folder;
+  existing models move there once at launch, nothing is downloaded again.
+
+### Fixed
+
+- **A model that crashes the app while loading no longer crashes every launch**: after one such
+  launch Vedivox compiles the model afresh; after a second in a row it moves the model to the
+  Trash and downloads a fresh copy; after a third it runs that model without the Neural Engine
+  from then on.
+- **«This is me» on another speaker no longer leaves a foreign voice visible** because the
+  previous owner's voice resembled it. Speech of the new owner that Vedivox did not recognise
+  as theirs gets that protection back after **Reprocess**.
+
 ## 0.6.0 — 2026-12-08
 
 ### Changed

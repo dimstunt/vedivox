@@ -219,6 +219,9 @@ struct VedivoxApp: App {
                         // must be up the moment the app is.
                         appState.setupMenuBar()
 
+                        // Before anything can load a model: a rename, instant.
+                        ModelStore.moveInAtLaunch()
+
                         // Nothing below this line may run on a database the
                         // app must not touch.
                         if let reason = await appState.preflightDatabase() {
@@ -287,7 +290,7 @@ struct VedivoxApp: App {
                         // And the live-draft model, which takes ~17.5 s to load
                         // even from disk — at the first hotkey press that delay
                         // eats the whole dictation.
-                        appState.dictationController.prewarmLiveDraft()
+                        appState.prewarmLiveDraft()
 
                         // Before recovery: a cut-short dictation is seconds, recovery minutes.
                         await appState.recoverInterruptedDictations()
@@ -557,6 +560,8 @@ final class VedivoxAppDelegate: NSObject, NSApplicationDelegate {
     /// A quit, logout or restart is not a recovery that died: the next launch runs it again.
     func applicationWillTerminate(_ notification: Notification) {
         RecoveryMarker().end()
+        // Quitting during a long first load is not a crash loading it.
+        ModelLoadGuard.shared.endAll()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
