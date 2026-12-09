@@ -175,6 +175,22 @@ private struct SettingsRow<Content: View>: View {
 // MARK: - My Voice (owner-voice-enrollment)
 
 private struct MyVoiceSection: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup(title: "My Voice") {
+                Text("Record 20–30 seconds of your normal speaking voice in a quiet room. Vedivox uses it to recognize you on the microphone track from day one — no meetings needed. It also lets Vedivox tell other voices on your mic apart from yours.")
+                    .vedivoxFont(.caption)
+                    .foregroundStyle(Color.Vedivox.fgSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VoiceEnrollmentPanel()
+            }
+        }
+    }
+}
+
+/// The recording part of My Voice, shared by Settings and the onboarding step.
+struct VoiceEnrollmentPanel: View {
     @Environment(AppState.self) private var appState
     @StateObject private var recorder = VoiceEnrollmentRecorder()
     @State private var isProcessing = false
@@ -190,38 +206,32 @@ private struct MyVoiceSection: View {
     """
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsGroup(title: "My Voice") {
-                Text("Record 20–30 seconds of your normal speaking voice in a quiet room. Vedivox uses it to recognize you on the microphone track from day one — no meetings needed. It also lets Vedivox tell other voices on your mic apart from yours.")
-                    .vedivoxFont(.caption)
-                    .foregroundStyle(Color.Vedivox.fgSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        // Same spacing as SettingsGroup's content, so Settings looks as before.
+        VStack(alignment: .leading, spacing: VedivoxSpace.l) {
+            Text(Self.sampleText)
+                .vedivoxFont(.caption)
+                .foregroundStyle(Color.Vedivox.fgSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(VedivoxSpace.l)
+                .background(Color.Vedivox.bg, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
 
-                Text(Self.sampleText)
-                    .vedivoxFont(.caption)
-                    .foregroundStyle(Color.Vedivox.fgSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(VedivoxSpace.l)
-                    .background(Color.Vedivox.bg, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
-
-                if recorder.isRecording {
-                    recordingControls
-                } else if isProcessing {
-                    HStack(spacing: VedivoxSpace.m) {
-                        ProgressView().controlSize(.small)
-                        Text("Processing recording…")
-                            .vedivoxFont(.caption)
-                            .foregroundStyle(Color.Vedivox.fgSecondary)
-                    }
-                } else {
-                    idleControls
-                }
-
-                if let errorText {
-                    Text(errorText)
+            if recorder.isRecording {
+                recordingControls
+            } else if isProcessing {
+                HStack(spacing: VedivoxSpace.m) {
+                    ProgressView().controlSize(.small)
+                    Text("Processing recording…")
                         .vedivoxFont(.caption)
-                        .foregroundStyle(Color.Vedivox.danger)
+                        .foregroundStyle(Color.Vedivox.fgSecondary)
                 }
+            } else {
+                idleControls
+            }
+
+            if let errorText {
+                Text(errorText)
+                    .vedivoxFont(.caption)
+                    .foregroundStyle(Color.Vedivox.danger)
             }
         }
         .task { await loadEnrollmentDate() }
