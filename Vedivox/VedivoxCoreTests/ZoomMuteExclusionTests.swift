@@ -18,6 +18,31 @@ final class ZoomMuteExclusionTests: XCTestCase {
         stride(from: start, through: end, by: 0.5).map { (state, $0) }
     }
 
+    // MARK: Menu titles in Zoom's languages
+
+    func testTitlesComeFromZoomTablesAndEnglishStays() {
+        let titles = ZoomMenuTitles(tables: [
+            ["Meeting": "Конференция", "Unmute Audio": "Включить звук", "Mute Audio": "Выключить звук"],
+            ["Meeting": "Reunión", "Unmute Audio": "Reactivar audio"],
+        ])
+        XCTAssertEqual(titles.meeting, ["Meeting", "Конференция", "Reunión"])
+        XCTAssertEqual(titles.state(for: "Включить звук"), .muted)
+        XCTAssertEqual(titles.state(for: "Выключить звук"), .unmuted)
+        XCTAssertEqual(titles.state(for: "Reactivar audio"), .muted)
+        XCTAssertEqual(titles.state(for: "Unmute audio"), .muted)
+        XCTAssertEqual(titles.state(for: "Mute audio"), .unmuted)
+        XCTAssertNil(titles.state(for: "Stop video"))
+    }
+
+    func testTitleNamingBothActionsIsDropped() {
+        let titles = ZoomMenuTitles(tables: [["Unmute Audio": "Audio"], ["Mute Audio": "Audio"]])
+        XCTAssertNil(titles.state(for: "Audio"))
+    }
+
+    func testUnreadableBundleFallsBackToEnglish() {
+        XCTAssertEqual(ZoomMenuTitles.load(appURL: URL(fileURLWithPath: "/nonexistent.app")), ZoomMenuTitles())
+    }
+
     func testMutePeriodSpansFirstToLastMutedObservation() {
         let (closed, _) = run(polls(.unmuted, from: 0, to: 119.5) + polls(.muted, from: 120, to: 179.5) + [(.unmuted, 180)])
         XCTAssertEqual(closed, [120.0 ... 179.5])

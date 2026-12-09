@@ -74,8 +74,8 @@ Defaults** brings everything back.
   notification sounds. OBS is there by default. Applies to the next recording.
 - **Muted in Zoom** — mic speech while you are muted in the Zoom app stays out of the
   transcript on its own, like the ⌃⇧⌘1 toggle; the call participants stay visible. Vedivox reads
-  Zoom's Meeting menu (Mute audio / Unmute audio), so it needs the Accessibility permission
-  and Zoom's interface in English; without either nothing is hidden. Bring a line back with
+  Zoom's Meeting menu (Mute audio / Unmute audio, in any of Zoom's interface languages), so it
+  needs the Accessibility permission; without it nothing is hidden. Bring a line back with
   the eye button → Restore to Transcript. The other way round, mic speech while you are not
   muted is never hidden as a foreign voice — it went into the call. The new Microsoft Teams
   app works the same way, experimentally: Vedivox reads the mic button of the call toolbar
