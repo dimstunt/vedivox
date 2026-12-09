@@ -3,6 +3,23 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Changed
+
+- **Model loading tells download and preparation apart**: the banner shows real download
+  percentages, then preparing each model (transcription, speakers, live dictation text) with a
+  bar timed by how long it took last time on this Mac, and «taking longer than usual» past that.
+  It no longer sits at 50 %.
+- **Speech models live in Vedivox's data folder** (`models`), not in FluidAudio's shared folder;
+  existing models move there once at launch, nothing is downloaded again.
+
+### Fixed
+
+- **A damaged model no longer crashes every launch**: if the app died loading a model, the next
+  launch moves that model to the Trash and downloads it again; if it crashes on the fresh copy
+  too, the model loads without the Neural Engine from then on.
+
 ## 0.6.0 — 2026-12-08
 
 ### Changed

@@ -186,8 +186,8 @@ Docker: докер, докеру, докере
 - Log: `~/Library/Application Support/Vedivox/logs/vedivox.log` — look here first
   when something goes wrong.
 - Speech models (about 1.2 GB, downloaded on first launch):
-  `~/Library/Application Support/FluidAudio/Models` — outside the Vedivox folder;
-  delete it by hand when you remove Vedivox.
+  `~/Library/Application Support/Vedivox/models`. Version 0.6.0 and earlier kept them in
+  `~/Library/Application Support/FluidAudio/Models`; the first launch of a later one moves them.
 
 ## Troubleshooting
 

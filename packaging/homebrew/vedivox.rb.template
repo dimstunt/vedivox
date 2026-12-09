@@ -26,7 +26,6 @@ cask "@@TOKEN@@" do
   # --zap` must not delete them. Remove them by hand if you mean it:
   #   ~/Library/Application Support/Vedivox
   #   ~/Library/Preferences/com.dimstunt.Vedivox.plist
-  #   ~/Library/Application Support/FluidAudio (speech models, ~1.2 GB, shared with other FluidAudio apps)
   zap trash: [
     "~/Library/Caches/com.dimstunt.Vedivox",
     "~/Library/HTTPStorages/com.dimstunt.Vedivox",

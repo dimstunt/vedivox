@@ -1,16 +1,15 @@
 import SwiftUI
 
-/// Top-of-window banner shown while a model warm-up is running long enough to
-/// be worth reporting, or when it failed — with a Retry button.
+/// Top-of-window banner shown while a model load is running long enough to
+/// be worth reporting, or when the warm-up failed — with a Retry button.
 ///
 /// Before this, `modelLoadError` was written to `AppState` but never rendered
-/// by any view, so an offline first run failed completely silently. Progress is
-/// determinate for transcription (Parakeet reports a fraction) and indeterminate
-/// for the offline diarizer (whose `prepareModels` exposes no progress handler).
+/// by any view, so an offline first run failed completely silently.
 ///
-/// The banner deliberately says nothing about «first run»: warm-up happens on
-/// every launch and the app cannot tell them apart. `isModelLoading` gates the
-/// flash away, so what is left to say is just the stage.
+/// A load is a download, with real percentages, then a preparation, which
+/// reports nothing: its bar runs on the time the same step took last time on
+/// this Mac, and turns into a spinner with «taking longer than usual» when
+/// that time has passed. Before the first measure: the step and a spinner.
 struct ModelLoadingBanner: View {
     @Environment(AppState.self) private var appState
 
@@ -35,9 +34,14 @@ struct ModelLoadingBanner: View {
         } else if let error = appState.modelLoadError {
             errorBanner(error)
                 .onAppear { Log.info("Banner appeared: model load error") }
-        } else if appState.isModelLoading, let progress = appState.modelLoadProgress {
-            loadingBanner(progress)
-                .onAppear { Log.info("Banner appeared: model loading (\(progress.localizedTitle))") }
+        } else if let first = appState.modelSteps.first {
+            // Ticks while a load runs: the preparation bar moves on time alone.
+            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                if context.date.timeIntervalSince(first.startedAt) >= AppState.modelLoadRevealDelay {
+                    loadingBanner(first, now: context.date)
+                }
+            }
+            .onChange(of: first.stage, initial: true) { Log.info("Banner: model loading (\(first.stage.displayName))") }
         } else if appState.mergeInProgress {
             placed(VedivoxBanner(.neutral, title: "Merging meetings…") {
                 ProgressView().controlSize(.small)
@@ -70,21 +74,24 @@ struct ModelLoadingBanner: View {
         })
     }
 
-    private func loadingBanner(_ progress: ModelLoadProgress) -> some View {
-        // Always-animating spinner, not a determinate bar: ANE compilation
-        // reports no progress, so a bar froze mid-value for ~30 s and read
-        // as a hang. The fraction stays visible as digits.
-        placed(VedivoxBanner(
-            .neutral,
-            title: progress.localizedTitle,
-            message: progress.stage == .transcription ? "Compiling for the Neural Engine can take ~30 s" : nil
-        ) {
-            ProgressView().controlSize(.small)
+    private func loadingBanner(_ step: ModelLoadStep, now: Date) -> some View {
+        let text = ModelLoadingText(step: step, now: now)
+        return placed(VedivoxBanner(.neutral, title: text.title, message: text.message) {
+            if text.fraction == nil {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: text.symbol)
+            }
         } trailing: {
-            if let fraction = progress.fraction {
-                Text("\(Int((fraction * 100).rounded()))%")
-                    .vedivoxFont(.timecode)
-                    .foregroundStyle(Color.Vedivox.fgSecondary)
+            if let fraction = text.fraction {
+                HStack(spacing: VedivoxSpace.s) {
+                    ProgressView(value: fraction).frame(width: 120)
+                    if text.showsPercent {
+                        Text("\(Int((fraction * 100).rounded()))%")
+                            .vedivoxFont(.timecode)
+                            .foregroundStyle(Color.Vedivox.fgSecondary)
+                    }
+                }
             }
         })
     }

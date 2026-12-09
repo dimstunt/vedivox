@@ -24,23 +24,31 @@ actor TranscriptionService {
         let elapsed: TimeInterval
     }
 
-    /// Initialize the FluidAudio model. First run downloads and compiles CoreML model (~14.7s).
-    /// Subsequent runs load from cache (~0.2s).
+    /// Initialize the FluidAudio model: downloads it on the first run, then
+    /// CoreML compiles it for this Mac (~30 s on a cached launch, minutes
+    /// after a download).
     ///
-    /// `onProgress` reports download/compile fraction in [0, 1] for the loading
-    /// banner.
-    func initialize(onProgress: (@Sendable (Double) -> Void)? = nil) async throws {
+    /// `onProgress` reports the download and the preparation for the loading
+    /// banner, ending with `.finished`.
+    func initialize(onProgress: (@Sendable (ModelLoadProgress) -> Void)? = nil) async throws {
         if isInitialized { return }
         ModelPins.apply()
 
         let models = try await modelLoader.run {
-            let handler: ProgressHandler?
-            if let onProgress {
-                handler = { @Sendable progress in onProgress(progress.fractionCompleted) }
-            } else {
-                handler = nil
+            try await ModelStore.load(.transcription, onProgress: onProgress) { plan, report in
+                let units = ModelStore.computeUnits(plan)
+                let directory = ModelStore.folder(.transcription)
+                ModelStore.logLoading(.transcription, from: directory, units: units)
+                return try await AsrModels.downloadAndLoad(
+                    to: directory,
+                    configuration: ModelStore.configuration(units),
+                    version: .v3,
+                    encoderComputeUnits: units,
+                    progressHandler: { progress in
+                        if let activity = ModelStore.activity(progress, downloadWeight: 0.5) { report(activity) }
+                    }
+                )
             }
-            return try await AsrModels.downloadAndLoad(version: .v3, progressHandler: handler)
         }
         // 0.13.7: AsrManager takes models in init; the separate initialize(models:)
         // step is gone.
