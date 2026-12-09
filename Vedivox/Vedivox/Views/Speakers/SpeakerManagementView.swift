@@ -256,7 +256,7 @@ struct SpeakerManagementView: View {
             if !speaker.isMe {
                 Button("This is me") {
                     Task {
-                        try? await repo.markAsMe(speaker.id)
+                        try? await appState.markAsMe(speaker.id)
                         await loadSpeakers()
                     }
                 }
@@ -371,7 +371,7 @@ struct SpeakerManagementView: View {
                 if !speaker.isMe {
                     Button {
                         Task {
-                            try? await repo.markAsMe(speaker.id)
+                            try? await appState.markAsMe(speaker.id)
                             await loadSpeakers()
                         }
                     } label: {

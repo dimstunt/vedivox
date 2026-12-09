@@ -7,9 +7,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Fixed
 
-- **«This is me» on another speaker no longer leaves a foreign voice visible** because the
-  previous owner's voice resembled it. Speech of the new owner that Vedivox did not recognise
-  as theirs gets that protection back after **Reprocess**.
+- **«This is me» reprocesses the meetings it affects**, one at a time in the background, never
+  during a recording or a dictation; the sidebar shows how many are waiting. Until its turn a
+  meeting hides no foreign voices: your own speech there may still be attributed to someone
+  else. Your exclusions and **Bring back** stay.
 
 ## 0.6.0 — 2026-12-08
 

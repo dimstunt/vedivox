@@ -11,7 +11,11 @@ enum ProcessingMeetings {
         meetings.filter { $0.status.isInProgress && $0.id != recordingId }
     }
 
-    static func label(_ count: Int) -> String {
-        count == 1 ? "Processing 1 meeting…" : "Processing \(count) meetings…"
+    /// `queued`: meetings waiting for their turn (the reprocess after «This is me»).
+    static func label(_ count: Int, queued: Int = 0) -> String {
+        let waiting = queued == 1 ? "1 meeting waits to be reprocessed" : "\(queued) meetings wait to be reprocessed"
+        guard count > 0 else { return waiting }
+        let processing = count == 1 ? "Processing 1 meeting…" : "Processing \(count) meetings…"
+        return queued > 0 ? "\(processing) \(queued) more waiting" : processing
     }
 }

@@ -20,5 +20,7 @@ final class ProcessingMeetingsTests: XCTestCase {
     func testLabel() {
         XCTAssertEqual(ProcessingMeetings.label(1), "Processing 1 meeting…")
         XCTAssertEqual(ProcessingMeetings.label(3), "Processing 3 meetings…")
+        XCTAssertEqual(ProcessingMeetings.label(1, queued: 2), "Processing 1 meeting… 2 more waiting")
+        XCTAssertEqual(ProcessingMeetings.label(0, queued: 1), "1 meeting waits to be reprocessed")
     }
 }

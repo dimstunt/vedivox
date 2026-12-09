@@ -869,36 +869,38 @@ struct SpeakerRepository {
 
     // MARK: - Mark as Me
 
-    /// Who is «me» decides which mic voices are foreign, so every meeting where
-    /// the new or the previous owner speaks gets the foreign-voice default
-    /// re-applied at once. `applyDefault` only re-derives auto marks and keeps
-    /// the meeting's ruling, so the user's own marks and «Bring back» survive.
-    func markAsMe(_ speakerId: String) async throws {
-        let meetingIds = try await db.writer.write { db in
+    /// Who is «me» decides which mic voices are foreign, and the mic attribution
+    /// of every processed meeting was made for the previous owner: in a meeting
+    /// where the new owner speaks under some `speaker_N` the default would hide
+    /// their own speech. So the meetings where either owner speaks, or that hold
+    /// the previous owner's `ownerLikely` windows, have the default taken back
+    /// (`ForeignVoicePolicy.release`) and are returned, newest first, for the
+    /// caller to reprocess. The ruling and the user's own marks are untouched,
+    /// so «Bring back» survives. Marking the owner again changes nothing.
+    @discardableResult
+    func markAsMe(_ speakerId: String) async throws -> [String] {
+        let meetingIds = try await db.writer.write { db -> [String] in
             let previous = try String.fetchAll(db, sql: "SELECT id FROM speakers WHERE isMe = 1")
             try db.execute(sql: "UPDATE speakers SET isMe = 0 WHERE isMe = 1")
             try db.execute(sql: "UPDATE speakers SET isMe = 1, isConfirmed = 1 WHERE id = ?", arguments: [speakerId])
+            guard previous != [speakerId] else { return [] }
             let owners = previous + [speakerId]
-            var ids = try String.fetchAll(db, sql: """
-                SELECT DISTINCT meetingId FROM transcript_segments
-                WHERE speakerId IN (\(owners.map { _ in "?" }.joined(separator: ",")))
-                """, arguments: StatementArguments(owners))
-            // ownerLikely windows were measured against the previous owner's voice and need
-            // the audio to re-measure: drop them, so his near misses count as foreign now.
-            // shortcut: the new owner's own near misses get no window until a reprocess.
-            if previous != [speakerId] {
-                let kind = MarkKind.ownerLikely.rawValue
-                ids += try String.fetchAll(
-                    db, sql: "SELECT DISTINCT meetingId FROM meeting_marks WHERE kind = ?", arguments: [kind]
-                )
-                try db.execute(sql: "DELETE FROM meeting_marks WHERE kind = ?", arguments: [kind])
-            }
-            return Array(Set(ids))
+            let ids = try String.fetchAll(db, sql: """
+                SELECT id FROM meetings WHERE id IN (
+                    SELECT meetingId FROM transcript_segments
+                    WHERE speakerId IN (\(owners.map { _ in "?" }.joined(separator: ",")))
+                    UNION SELECT meetingId FROM meeting_marks WHERE kind = ?
+                ) ORDER BY startTime DESC
+                """, arguments: StatementArguments(owners + [MarkKind.ownerLikely.rawValue]))
+            // Measured against the previous owner's voice; the reprocess measures them anew.
+            try db.execute(sql: "DELETE FROM meeting_marks WHERE kind = ?", arguments: [MarkKind.ownerLikely.rawValue])
+            return ids
         }
         let policy = ForeignVoicePolicy(db: db)
         for meetingId in meetingIds {
-            try await policy.applyDefault(meetingId: meetingId)
+            try await policy.release(meetingId: meetingId)
         }
+        return meetingIds
     }
 
     /// Mark a speaker as confirmed (user has verified their identity).

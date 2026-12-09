@@ -46,6 +46,8 @@ final class AppState {
     var processingFailureReasons: [String: String] = [:]
     /// The «not processed» banner's state: here, so it outlives the window.
     let failedMeetingsOffer = FailedMeetingsOffer()
+    /// Meetings waiting for a reprocess after «This is me».
+    let ownerChangeReprocess = OwnerChangeReprocess()
     /// Live download/compile progress during model warm-up, surfaced by the
     /// loading banner. nil when no warm-up is in flight; reports
     /// arriving after their run ended are dropped, so it does not linger.
@@ -1052,6 +1054,7 @@ final class AppState {
             let after = (try? await meetingRepo.segments(for: meetingId)) ?? []
             Log.info("Reprocess report for \(meetingId): \(ReprocessReport(before: before, after: after, names: names).summary)")
             outcome = .success("Reprocess of “\(meeting.title)” finished")
+            ownerChangeReprocess.remove(meetingId)
         } catch {
             // Failed before the swap: the meeting is what it was, not a failed one.
             let segmentIds = ((try? await meetingRepo.segments(for: meetingId)) ?? []).compactMap(\.id)
@@ -1078,6 +1081,36 @@ final class AppState {
 
         await loadMeetings()
         return outcome
+    }
+
+    /// «This is me»: the meetings `markAsMe` released go to the background
+    /// reprocess. Every place that marks the owner goes through here.
+    func markAsMe(_ speakerId: String) async throws {
+        let released = try await SpeakerRepository().markAsMe(speakerId)
+        guard !released.isEmpty else { return }
+        Log.info("This is me: \(released.count) meeting(s) queued for a reprocess")
+        ownerChangeReprocess.enqueue(released)
+        await loadMeetings()
+        transcriptVersion += 1
+        runOwnerChangeReprocess()
+    }
+
+    /// Works through the queue in the background, one meeting at a time, never
+    /// next to a recording, a dictation or other processing. Also at launch.
+    func runOwnerChangeReprocess() {
+        guard !ownerChangeReprocess.pending.isEmpty, !ownerChangeReprocess.isRunning else { return }
+        Task(priority: .background) {
+            await ownerChangeReprocess.run(
+                busy: {
+                    self.recordingVM.isRecording
+                        || [.starting, .recording].contains(self.dictationController.state)
+                        || !self.reprocessing.isEmpty
+                        || !ProcessingMeetings.of(self.meetings, recordingId: nil).isEmpty
+                },
+                pause: { try? await Task.sleep(for: .seconds(30)) },
+                reprocess: { await self.reprocessMeeting($0) }
+            )
+        }
     }
 
     /// Reprocess on the «not processed» banner.
@@ -1993,7 +2026,7 @@ extension AppState {
 
             if let isMe = fields["is_me"] {
                 if isMe == "1" || isMe == "true" {
-                    try await repo.markAsMe(id)
+                    try await markAsMe(id)
                 } else {
                     speaker.isMe = false
                     try await repo.save(speaker)
