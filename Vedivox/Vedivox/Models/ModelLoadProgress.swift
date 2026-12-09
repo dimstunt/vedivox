@@ -142,15 +142,17 @@ struct ModelLoadingText: Equatable {
         switch step.activity {
         case let .downloading(fraction):
             title = step.recovery == .redownload
-                ? "The \(name) was damaged — downloading it again…"
+                ? "The \(name) failed to load last time — downloading a fresh copy…"
                 : "Downloading the \(name)…"
             self.fraction = fraction
             showsPercent = fraction != nil
             symbol = "arrow.down.circle"
         case .preparing, .finished:
-            title = step.recovery == .redownload
-                ? "The \(name) was damaged — preparing a fresh copy…"
-                : "Preparing the \(name)…"
+            switch step.recovery {
+            case .clearCache: title = "The \(name) failed to load last time — preparing it again…"
+            case .redownload: title = "The \(name) failed to load last time — preparing the fresh copy…"
+            case .normal, .withoutNeuralEngine: title = "Preparing the \(name)…"
+            }
             if step.isOverdue(now: now) {
                 notes.append("Taking longer than usual")
                 fraction = nil
@@ -167,7 +169,7 @@ struct ModelLoadingText: Equatable {
             symbol = "cpu"
         }
         if step.recovery == .withoutNeuralEngine {
-            notes.append("Without the Neural Engine: it crashed the app on this Mac")
+            notes.append("Running without the Neural Engine — it crashed on this Mac")
         }
         message = notes.isEmpty ? nil : notes.joined(separator: " · ")
     }

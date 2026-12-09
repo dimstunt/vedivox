@@ -16,9 +16,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Fixed
 
-- **A damaged model no longer crashes every launch**: if the app died loading a model, the next
-  launch moves that model to the Trash and downloads it again; if it crashes on the fresh copy
-  too, the model loads without the Neural Engine from then on.
+- **A model that crashes the app while loading no longer crashes every launch**: after one such
+  launch Vedivox compiles the model afresh; after a second in a row it moves the model to the
+  Trash and downloads a fresh copy; after a third it runs that model without the Neural Engine
+  from then on.
 
 ## 0.6.0 — 2026-12-08
 

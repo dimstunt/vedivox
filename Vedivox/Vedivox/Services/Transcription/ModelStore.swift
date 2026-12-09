@@ -72,15 +72,21 @@ enum ModelStore {
     /// is wrong, and dropping it costs every user a 640 MB download.
     private static let revisionMarkName = ".vedivox-revision"
 
-    /// Moves the stage's folder to the Trash when its mark names a revision
-    /// other than `revision`. Returns whether it did.
+    /// Moves the stage's folder to the Trash (`discard`; a test deletes
+    /// instead, or every run fills the user's Trash) when its mark names a
+    /// revision other than `revision`. Returns whether it did.
     @discardableResult
-    static func dropIfOtherRevision(_ stage: ModelLoadStage, revision: String, in root: URL = root) -> Bool {
+    static func dropIfOtherRevision(
+        _ stage: ModelLoadStage,
+        revision: String,
+        in root: URL = root,
+        discard: (URL) -> Void = trash
+    ) -> Bool {
         let folder = folder(stage, in: root)
         guard let mark = try? String(contentsOf: folder.appendingPathComponent(revisionMarkName), encoding: .utf8),
               mark.trimmingCharacters(in: .whitespacesAndNewlines) != revision else { return false }
         Log.info("Models: the \(stage.displayName) on disk is revision \(mark.prefix(8)), the app wants \(revision.prefix(8)) — downloading it again")
-        trash(folder)
+        discard(folder)
         return true
     }
 
@@ -126,9 +132,13 @@ enum ModelStore {
         switch plan {
         case .normal:
             break
+        case .clearCache:
+            Log.error("Models: the last launch died loading the \(stage.displayName) — dropping CoreML's compiled cache")
+            dropCompiledCache()
         case .redownload:
-            Log.error("Models: the last launch died loading the \(stage.displayName) — moving its files to the Trash and downloading again")
-            discard(stage)
+            Log.error("Models: the \(stage.displayName) died loading twice in a row — moving its files to the Trash and downloading again")
+            trash(folder(stage))
+            dropCompiledCache()
         case .withoutNeuralEngine:
             Log.error("Models: the \(stage.displayName) crashed the app after a fresh download too — loading it without the Neural Engine")
         }
@@ -165,19 +175,17 @@ enum ModelStore {
         return config
     }
 
-    /// Moves the stage's files to the Trash (not deleted: they may be needed
-    /// to tell what was wrong) and drops CoreML's compiled-model cache, which
-    /// may hold the bad compile.
-    private static func discard(_ stage: ModelLoadStage) {
-        let fm = FileManager.default
-        trash(folder(stage))
-        if let bundleId = Bundle.main.bundleIdentifier,
-           let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
-            try? fm.removeItem(at: caches.appendingPathComponent("\(bundleId)/com.apple.e5rt.e5bundlecache"))
-        }
+    /// CoreML's cache of models compiled for this Mac: it may hold the bad
+    /// compile. Shared by all of the app's models and by every copy of the
+    /// app with this bundle id; a dropped one costs a recompile, nothing else.
+    private static func dropCompiledCache() {
+        guard let bundleId = Bundle.main.bundleIdentifier,
+              let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        try? FileManager.default.removeItem(at: caches.appendingPathComponent("\(bundleId)/com.apple.e5rt.e5bundlecache"))
     }
 
-    private static func trash(_ folder: URL) {
+    /// To the Trash, not deleted: the files may be needed to tell what was wrong.
+    static func trash(_ folder: URL) {
         let fm = FileManager.default
         guard fm.fileExists(atPath: folder.path) else { return }
         do {

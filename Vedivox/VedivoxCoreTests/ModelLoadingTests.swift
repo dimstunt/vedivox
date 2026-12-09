@@ -26,39 +26,46 @@ final class ModelLoadGuardTests: XCTestCase {
         XCTAssertEqual(loadGuard.begin(.transcription), .normal, "an error is not a crash")
     }
 
-    func testCrashRedownloadsThenGoesOffTheNeuralEngine() {
+    /// Deaths in a row climb: cache, fresh download, no Neural Engine.
+    func testDeathsInARowClimbTheLadder() {
         _ = loadGuard.begin(.transcription) // the launch dies here
+        XCTAssertEqual(loadGuard.begin(.transcription), .clearCache, "a kill or a sleep must not cost a 1 GB download")
         XCTAssertEqual(loadGuard.begin(.transcription), .redownload)
-        // and dies again on the fresh copy
         XCTAssertEqual(loadGuard.begin(.transcription), .withoutNeuralEngine)
         loadGuard.end(.transcription, succeeded: true)
-        XCTAssertEqual(loadGuard.begin(.transcription), .withoutNeuralEngine, "stays off: back on it, it crashes again")
+        XCTAssertEqual(loadGuard.begin(.transcription), .withoutNeuralEngine, "stays off: back on it, it dies again")
         _ = loadGuard.begin(.transcription)
         XCTAssertEqual(loadGuard.begin(.transcription), .withoutNeuralEngine, "never downloads forever")
     }
 
-    func testFreshCopyThatWorksForgetsTheCrash() {
+    /// A load that comes back resets the count, on the cache rung and on the download rung.
+    func testLoadThatComesBackResets() {
         _ = loadGuard.begin(.diarization)
-        XCTAssertEqual(loadGuard.begin(.diarization), .redownload)
+        XCTAssertEqual(loadGuard.begin(.diarization), .clearCache)
         loadGuard.end(.diarization, succeeded: true)
         XCTAssertEqual(loadGuard.begin(.diarization), .normal)
+        XCTAssertEqual(loadGuard.begin(.diarization), .clearCache, "a later death starts from the bottom")
+        XCTAssertEqual(loadGuard.begin(.diarization), .redownload)
         loadGuard.end(.diarization, succeeded: true)
         _ = loadGuard.begin(.diarization)
-        XCTAssertEqual(loadGuard.begin(.diarization), .redownload, "a later damage gets its own fresh download")
+        XCTAssertEqual(loadGuard.begin(.diarization), .clearCache)
     }
 
-    /// A download that fails on the fresh copy (no network) is not a second crash.
-    func testFailedRedownloadIsRetriedNormally() {
+    /// An error between deaths (no network for the fresh copy) neither resets
+    /// the count nor repeats the rung it got.
+    func testFailedLoadKeepsTheCount() {
         _ = loadGuard.begin(.transcription)
+        XCTAssertEqual(loadGuard.begin(.transcription), .clearCache)
         XCTAssertEqual(loadGuard.begin(.transcription), .redownload)
         loadGuard.end(.transcription, succeeded: false)
         XCTAssertEqual(loadGuard.begin(.transcription), .normal)
+        XCTAssertEqual(loadGuard.begin(.transcription), .withoutNeuralEngine)
     }
 
     func testStagesAreApart() {
         _ = loadGuard.begin(.liveDictation)
         XCTAssertEqual(loadGuard.begin(.transcription), .normal)
-        XCTAssertEqual(loadGuard.begin(.liveDictation), .redownload)
+        XCTAssertEqual(loadGuard.begin(.liveDictation), .clearCache)
     }
 
     /// Quit during a long first load: the app terminates normally and drops the marks.
@@ -124,13 +131,17 @@ final class ModelLoadStepTests: XCTestCase {
         step = ModelLoadStep(stage: .liveDictation, startedAt: t0)
         step.apply(report(.preparing, .withoutNeuralEngine), now: t0) { _ in 20 }
         text = ModelLoadingText(step: step, now: t0.addingTimeInterval(25))
-        XCTAssertEqual(text.message, "Taking longer than usual · Without the Neural Engine: it crashed the app on this Mac")
+        XCTAssertEqual(text.message, "Taking longer than usual · Running without the Neural Engine — it crashed on this Mac")
         XCTAssertNil(text.fraction, "past the estimate the bar would stand still: a spinner")
 
         step = ModelLoadStep(stage: .transcription, startedAt: t0)
         step.apply(report(.downloading(fraction: nil), .redownload), now: t0) { _ in nil }
-        XCTAssertEqual(ModelLoadingText(step: step, now: t0).title, "The transcription model was damaged — downloading it again…")
+        XCTAssertEqual(ModelLoadingText(step: step, now: t0).title, "The transcription model failed to load last time — downloading a fresh copy…")
         XCTAssertNil(ModelLoadingText(step: step, now: t0).fraction)
+
+        step = ModelLoadStep(stage: .transcription, startedAt: t0)
+        step.apply(report(.preparing, .clearCache), now: t0) { _ in nil }
+        XCTAssertEqual(ModelLoadingText(step: step, now: t0).title, "The transcription model failed to load last time — preparing it again…")
 
         XCTAssertEqual(ModelLoadingText.timeLeft(0.2), "About 1 s left")
         XCTAssertEqual(ModelLoadingText.timeLeft(150), "About 3 min left")
@@ -181,7 +192,9 @@ final class ModelStoreTests: XCTestCase {
         XCTAssertFalse(ModelStore.dropIfOtherRevision(.liveDictation, revision: "new", in: root), "no mark: adopted")
         ModelStore.markRevision(.liveDictation, revision: "new", in: root)
         XCTAssertFalse(ModelStore.dropIfOtherRevision(.liveDictation, revision: "new", in: root))
-        XCTAssertTrue(ModelStore.dropIfOtherRevision(.liveDictation, revision: "newer", in: root))
+        XCTAssertTrue(ModelStore.dropIfOtherRevision(.liveDictation, revision: "newer", in: root) {
+            try? fm.removeItem(at: $0)
+        })
         XCTAssertFalse(fm.fileExists(atPath: folder.path))
     }
 

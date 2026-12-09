@@ -9,21 +9,35 @@ import Foundation
 /// ours, so the mark is set before the load and cleared after it: a mark
 /// found at launch means the last load of that model never came back.
 ///
-/// The first such crash gets the model's files moved to the Trash and
-/// downloaded again; a crash after that loads the model without the Neural
-/// Engine from then on, instead of downloading it forever. A normal quit
-/// clears the marks (`endAll`), so quitting during a long first load is not
-/// taken for a crash.
+/// Deaths in a row on one model climb a ladder, cheapest first, because a
+/// kill, a sleep or a power cut during a long compile leaves the same mark
+/// as a crash: the first only drops CoreML's compiled-model cache, the
+/// second moves the model's files to the Trash and downloads them again
+/// (up to 1 GB), the third and later load it without the Neural Engine,
+/// and that one stays. A load that comes back resets the count. A normal
+/// quit clears the marks (`endAll`), so quitting during a long first load
+/// is not taken for a crash.
 ///
 /// A file in the data directory, not UserDefaults: a copy of the app run on
 /// a test data directory must not trip the marks of the real one.
 struct ModelLoadGuard {
     enum Plan: String, Sendable, Equatable, Codable {
         case normal
-        /// The last load of this model crashed: its files go and come again.
+        /// The last load of this model died: compile it afresh.
+        case clearCache
+        /// It died again after that: its files go and come again.
         case redownload
-        /// It crashed after a fresh download too: no Neural Engine.
+        /// It died on a fresh download too: no Neural Engine, from then on.
         case withoutNeuralEngine
+
+        static func rung(_ deaths: Int) -> Plan {
+            switch deaths {
+            case ...0: .normal
+            case 1: .clearCache
+            case 2: .redownload
+            default: .withoutNeuralEngine
+            }
+        }
     }
 
     private struct Entry: Codable, Equatable {
@@ -47,9 +61,11 @@ struct ModelLoadGuard {
             let plan: Plan
             if entry.loading {
                 entry.crashes += 1
-                plan = entry.crashes == 1 ? .redownload : .withoutNeuralEngine
+                plan = .rung(entry.crashes)
             } else {
-                plan = entry.crashes >= 2 ? .withoutNeuralEngine : .normal
+                // The cache and download rungs were spent on the launch that
+                // found the death; only the last one is kept.
+                plan = Plan.rung(entry.crashes) == .withoutNeuralEngine ? .withoutNeuralEngine : .normal
             }
             entry.loading = true
             entries[stage.rawValue] = entry
@@ -58,13 +74,13 @@ struct ModelLoadGuard {
     }
 
     /// The load came back, with or without the model. A load that worked
-    /// after a re-download forgets the crash; one without the Neural Engine
-    /// stays that way.
+    /// resets the count, except off the Neural Engine: back on it, it dies
+    /// again.
     func end(_ stage: ModelLoadStage, succeeded: Bool) {
         update { entries in
             var entry = entries[stage.rawValue] ?? Entry()
             entry.loading = false
-            if succeeded, entry.crashes == 1 { entry.crashes = 0 }
+            if succeeded, Plan.rung(entry.crashes) != .withoutNeuralEngine { entry.crashes = 0 }
             entries[stage.rawValue] = entry
         }
     }
