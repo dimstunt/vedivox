@@ -17,11 +17,6 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   At launch Vedivox turns old copies in `~/.local/bin` (`vox` and `vox-mcp` included) into links;
   MCP settings that name `~/.local/bin/vedivox-mcp` keep working. The release zip no longer
   carries loose copies.
-
-## Unreleased
-
-### Changed
-
 - **Model loading tells download and preparation apart**: the banner shows real download
   percentages, then preparing each model (transcription, speakers, live dictation text) with a
   bar timed by how long it took last time on this Mac, and «taking longer than usual» past that.
