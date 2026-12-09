@@ -383,8 +383,10 @@ private struct GeneralSection: View {
 
 private struct RecordingSection: View {
     @AppStorage("selectedMicDeviceUID") private var selectedDeviceUID = ""
+    /// The chosen mic's name, so it still reads right while unplugged.
+    @AppStorage("selectedMicDeviceName") private var selectedDeviceName = ""
     @AppStorage(MeetingLiveTranscript.enabledKey) private var liveTranscript = true
-    @State private var inputDevices: [(uid: String, name: String)] = []
+    @State private var inputDevices: [MicPriority.Device] = []
     @AppStorage(MicPriority.enabledKey) private var micPriorityEnabled = false
     @State private var micPriority = MicPriority.load()
     @State private var connectedInputs: Set<String> = []
@@ -409,8 +411,12 @@ private struct RecordingSection: View {
                         .onChange(of: micPriority) { _, list in list.save() }
                 } else {
                     SettingsRow(label: "Microphone", caption: "Also used for dictation") {
-                        VedivoxPicker(selection: $selectedDeviceUID, options: [("", "System default")] + inputDevices.map { ($0.uid, $0.name) })
+                        VedivoxPicker(
+                            selection: $selectedDeviceUID,
+                            options: MicPriority.pickerOptions(selected: selectedDeviceUID, name: selectedDeviceName, connected: inputDevices)
+                        )
                         .frame(width: 220)
+                        .onChange(of: selectedDeviceUID) { rememberSelectedName() }
                     }
                 }
                 SettingsRow(
@@ -426,15 +432,15 @@ private struct RecordingSection: View {
         .task {
             loadInputDevices()
             // Current / Unavailable follow a plug while the section is open.
-            for await _ in AudioDeviceChanges.stream() { loadInputDevices(keepSelection: true) }
+            for await _ in AudioDeviceChanges.stream() { loadInputDevices() }
         }
     }
 
-    /// `keepSelection`: a mic unplugged while Settings is open stays picked,
-    /// as it does when unplugged anywhere else.
-    private func loadInputDevices(keepSelection: Bool = false) {
+    /// An unplugged mic stays picked, so it is used again once back; only an
+    /// aggregate saved by an older version falls back to the system default.
+    private func loadInputDevices() {
         let devices = MicPriority.connectedInputs()
-        inputDevices = devices.map { (uid: $0.uid, name: $0.name) }
+        inputDevices = devices
         connectedInputs = Set(devices.map(\.uid))
         // Only a list in use is written: until then it starts from the picker.
         if micPriorityEnabled {
@@ -443,9 +449,15 @@ private struct RecordingSection: View {
             micPriority.save()
         }
 
-        if !keepSelection, !selectedDeviceUID.isEmpty,
-           !devices.contains(where: { $0.uid == selectedDeviceUID }) {
+        if !selectedDeviceUID.isEmpty, MicPriority.isAggregate(uid: selectedDeviceUID) {
             selectedDeviceUID = ""
+        }
+        rememberSelectedName()
+    }
+
+    private func rememberSelectedName() {
+        if let device = inputDevices.first(where: { $0.uid == selectedDeviceUID }) {
+            selectedDeviceName = device.name
         }
     }
 }

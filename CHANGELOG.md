@@ -3,6 +3,14 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Fixed
+
+- **An unplugged microphone stays chosen when Settings opens**: it is listed as
+  "<name> (unavailable)" instead of turning into **System default**, so recordings use it again
+  once it is back.
+
 ## 0.6.0 — 2026-12-08
 
 ### Changed
