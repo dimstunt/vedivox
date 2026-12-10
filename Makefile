@@ -5,6 +5,12 @@ CLI_NAME    := vedivox
 MCP_NAME    := $(CLI_NAME)-mcp
 # Where the commands sit inside the app bundle; links in $(MCP_BIN) and Homebrew's bin point here.
 HELPERS     := Contents/Helpers/$(CLI_NAME) Contents/Helpers/$(MCP_NAME)
+# Sparkle's nested code, inside out. Xcode signs it with the build identity; once the app is
+# re-signed with a Developer ID, hardened runtime refuses a framework from another team and the
+# app dies in dyld before main, so every Developer ID re-sign signs these first.
+SPARKLE_FW  := Contents/Frameworks/Sparkle.framework
+SPARKLE     := $(SPARKLE_FW)/Versions/B/XPCServices/Installer.xpc $(SPARKLE_FW)/Versions/B/XPCServices/Downloader.xpc \
+               $(SPARKLE_FW)/Versions/B/Autoupdate $(SPARKLE_FW)/Versions/B/Updater.app $(SPARKLE_FW)
 APP_DIR     := Vedivox
 MCP_DIR     := VedivoxMCP
 BUILD_DIR   := $(APP_DIR)/build
@@ -145,6 +151,7 @@ DIST_SIGN = codesign --force --options runtime --timestamp -s "$(DEVELOPER_ID)"
 dist-notarized: dist-stage
 	@test -n "$(DEVELOPER_ID)" || { echo '✗ DEVELOPER_ID is empty — pass DEVELOPER_ID="Developer ID Application: Name (TEAMID)"'; exit 1; }
 	$(DIST_SIGN) $(HELPERS:%=$(BUILD_DIR)/dist/$(DIST_NAME)/$(APP_NAME).app/%)
+	$(DIST_SIGN) --preserve-metadata=entitlements $(SPARKLE:%=$(BUILD_DIR)/dist/$(DIST_NAME)/$(APP_NAME).app/%)
 	$(DIST_SIGN) --entitlements $(APP_DIR)/$(APP_DIR)/$(APP_DIR).entitlements $(BUILD_DIR)/dist/$(DIST_NAME)/$(APP_NAME).app
 	$(DIST_ZIP)
 	xcrun notarytool submit $(DIST_NAME).zip --keychain-profile $(NOTARY_PROFILE) --wait
@@ -243,6 +250,7 @@ install-app: app unregister-builds
 	@rm -rf $(INSTALL_DIR)/$(APP_NAME).app
 	cp -R $(BUILD_DIR)/Build/Products/Release/$(APP_NAME).app $(INSTALL_DIR)/
 	$(if $(DEVELOPER_ID),$(DIST_SIGN) $(HELPERS:%=$(INSTALL_DIR)/$(APP_NAME).app/%))
+	$(if $(DEVELOPER_ID),$(DIST_SIGN) --preserve-metadata=entitlements $(SPARKLE:%=$(INSTALL_DIR)/$(APP_NAME).app/%))
 	$(if $(DEVELOPER_ID),$(DIST_SIGN) --entitlements $(APP_DIR)/$(APP_DIR)/$(APP_DIR).entitlements $(INSTALL_DIR)/$(APP_NAME).app)
 	$(if $(DEVELOPER_ID),codesign --verify --strict $(INSTALL_DIR)/$(APP_NAME).app && codesign -dvv $(INSTALL_DIR)/$(APP_NAME).app 2>&1 | grep '^Authority=Developer ID')
 	@echo "✓ $(APP_NAME).app → $(INSTALL_DIR)/"
