@@ -1,6 +1,64 @@
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>Vedivox</title>
+        <item>
+            <title>0.6.1</title>
+            <pubDate>Wed, 09 Dec 2026 21:55:58 -0300</pubDate>
+            <link>https://vedivox.com</link>
+            <sparkle:version>101</sparkle:version>
+            <sparkle:shortVersionString>0.6.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[
+Coming from 0.6.0, install this version by hand once (`brew upgrade --cask --greedy vedivox` or
+the zip from the release page): 0.6.0 cannot update itself. From 0.6.1 on, updates arrive in the app.
+
+### Changed
+
+- **Onboarding records your voice** (My Voice, right after Microphone, skippable), so other
+  voices on your microphone stay out of the transcript from the first meeting. The Accessibility
+  step names Microsoft Teams next to Zoom, and the detection step lists the call apps it watches.
+- **Mute in Zoom is read in any interface language**, not only in English: the menu titles come
+  from Zoom's own translations.
+- **The system audio check plays an inaudible test sound** and listens for it, so silence after
+  it means the permission is most likely off, not just that nothing was playing.
+- **Vedivox updates itself**: **Vedivox → Check for Updates…** (right under About) shows what is
+  new and installs it in one click; the daily check, if on, offers the same window. An install
+  that needs a restart during a recording, its processing or a dictation waits for them to
+  finish. The check reads the update feed on vedivox.com instead of asking GitHub; turn it off
+  in Settings → About.
+- **The `vedivox` and `vedivox-mcp` commands live inside `Vedivox.app`** (`Contents/Helpers`), and
+  `~/.local/bin` and Homebrew's `bin` hold links to them, so an update of the app updates them too.
+  At launch Vedivox turns old copies in `~/.local/bin` (`vox` and `vox-mcp` included) into links;
+  MCP settings that name `~/.local/bin/vedivox-mcp` keep working. The release zip no longer
+  carries loose copies.
+- **Model loading tells download and preparation apart**: the banner shows real download
+  percentages, then preparing each model (transcription, speakers, live dictation text) with a
+  bar timed by how long it took last time on this Mac, and «taking longer than usual» past that.
+  It no longer sits at 50 %.
+- **Speech models live in Vedivox's data folder** (`models`), not in FluidAudio's shared folder;
+  existing models move there once at launch, nothing is downloaded again.
+
+### Fixed
+
+- **Mute in Microsoft Teams is read reliably.** Vedivox now reads it right after Teams starts
+  (before, it saw nothing until another accessibility tool woke Teams up), while another window
+  covers Teams (Teams then shows a small call window and stops updating the main one, so mute
+  changes were missed), and in the Russian interface.
+- **«This is me» reprocesses the meetings it affects**, one at a time in the background, never
+  during a recording or a dictation; the sidebar shows how many are waiting. Until its turn a
+  meeting hides no foreign voices: your own speech there may still be attributed to someone
+  else. Your exclusions and **Bring back** stay.
+- **A model that crashes the app while loading no longer crashes every launch**: after one such
+  launch Vedivox compiles the model afresh; after a second in a row it moves the model to the
+  Trash and downloads a fresh copy; after a third it runs that model without the Neural Engine
+  from then on.
+- **An unplugged microphone stays chosen when Settings opens**: it is listed as
+  "<name> (unavailable)" instead of turning into **System default**, so recordings use it again
+  once it is back.
+
+]]></description>
+            <enclosure url="https://github.com/dimstunt/vedivox/releases/download/v0.6.1/Vedivox-0.6.1-update.zip" length="25069098" type="application/octet-stream" sparkle:edSignature="svIs3Nh/6JbK1yM1cHZjF+nExBBxRdXwWP0gYQVn0ozjqHzt+vkfnshFa8I+nyKG8rUrx8CFhTBZ6V7dF18nCg=="/>
+        </item>
     </channel>
 </rss>
