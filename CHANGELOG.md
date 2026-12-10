@@ -3,10 +3,20 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
-## Unreleased
+## 0.6.1 — 2026-12-09
+
+Coming from 0.6.0, install this version by hand once (`brew upgrade --cask --greedy vedivox` or
+the zip from the release page): 0.6.0 cannot update itself. From 0.6.1 on, updates arrive in the app.
 
 ### Changed
 
+- **Onboarding records your voice** (My Voice, right after Microphone, skippable), so other
+  voices on your microphone stay out of the transcript from the first meeting. The Accessibility
+  step names Microsoft Teams next to Zoom, and the detection step lists the call apps it watches.
+- **Mute in Zoom is read in any interface language**, not only in English: the menu titles come
+  from Zoom's own translations.
+- **The system audio check plays an inaudible test sound** and listens for it, so silence after
+  it means the permission is most likely off, not just that nothing was playing.
 - **Vedivox updates itself**: **Vedivox → Check for Updates…** (right under About) shows what is
   new and installs it in one click; the daily check, if on, offers the same window. An install
   that needs a restart during a recording, its processing or a dictation waits for them to
@@ -38,9 +48,6 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   launch Vedivox compiles the model afresh; after a second in a row it moves the model to the
   Trash and downloads a fresh copy; after a third it runs that model without the Neural Engine
   from then on.
-- **«This is me» on another speaker no longer leaves a foreign voice visible** because the
-  previous owner's voice resembled it. Speech of the new owner that Vedivox did not recognise
-  as theirs gets that protection back after **Reprocess**.
 - **An unplugged microphone stays chosen when Settings opens**: it is listed as
   "<name> (unavailable)" instead of turning into **System default**, so recordings use it again
   once it is back.
