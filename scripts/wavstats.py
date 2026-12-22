@@ -12,6 +12,7 @@ the loudest moment (the `say` marker). Usage:
 
 m4a → wav first: afconvert -f WAVE -d LEF32@48000 in.m4a out.wav
 """
+
 import struct
 import sys
 
@@ -49,7 +50,9 @@ segrms = np.sqrt((seg**2).mean(axis=(1, 2)))
 segpeak = np.abs(seg).max(axis=(1, 2))
 loud = (segrms > 0.01).sum()
 name = path.split("/")[-1]
-print(f"{name}: {ch} ch, {sr} Hz, {dur:.2f} s, rms={rms:.4f}, peak={peak:.3f}, 0.5s-windows above -40 dBFS: {loud}/{len(segrms)}")
+print(
+    f"{name}: {ch} ch, {sr} Hz, {dur:.2f} s, rms={rms:.4f}, peak={peak:.3f}, 0.5s-windows above -40 dBFS: {loud}/{len(segrms)}"
+)
 
 if "--zeros" in flags:
     # Silence fills write digital zero; after the AAC round-trip that decodes

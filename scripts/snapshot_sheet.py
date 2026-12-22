@@ -19,7 +19,9 @@ import re
 from PIL import Image
 
 
-SNAPSHOTS = pathlib.Path(__file__).resolve().parent.parent / "Vedivox/VedivoxSnapshotTests/__Snapshots__/ScreenSnapshotTests"
+SNAPSHOTS = (
+    pathlib.Path(__file__).resolve().parent.parent / "Vedivox/VedivoxSnapshotTests/__Snapshots__/ScreenSnapshotTests"
+)
 ORDER = ["sidebar-idle", "sidebar-recording", "transcript", "transcript-edit", "series", "speakers", "settings-general"]
 COLUMNS = [("mono", "light"), ("mono", "dark"), ("ink", "light"), ("ink", "dark")]
 NAME = re.compile(r"^test\w+\.(?P<screen>[\w-]+)_(?P<palette>mono|ink)_(?P<theme>light|dark)\.png$")
