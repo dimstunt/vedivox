@@ -16,7 +16,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Docs do not need a macOS build. Not `paths-ignore`: `test` is a required check, and a workflow that
+  # never starts leaves it pending forever, while a skipped job counts as passed.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # an unknown base or an empty diff counts as code
+          files=$(git diff --name-only --no-renames "$BASE...HEAD") || files=
+          if [ -n "$files" ] && ! grep -qvE '^(docs|site)/|\.md$' <<<"$files"; then code=false; else code=true; fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    # only an explicit "false" skips the tests: a failed `changes` job must not pass for a green check
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
