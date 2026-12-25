@@ -5,6 +5,12 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ## Unreleased
 
+### Added
+
+- **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
+  not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
+  name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
+
 ### Fixed
 
 - **Calls without headphones: the other side's words no longer come back as yours in the live
@@ -15,14 +21,6 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **Taking headphones off or putting them on during a call** is noticed: echo is looked for
   stretch by stretch instead of once for the whole recording, and the part in headphones stays
   as recorded.
-
-## Unreleased
-
-### Added
-
-- **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
-  not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
-  name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
 
 ## 0.6.1 — 2026-12-09
 
