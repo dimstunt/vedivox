@@ -134,7 +134,7 @@ reprocesses, splits, trims and merges meetings and undoes those edits, renames a
 speakers, reassigns lines, sets a meeting's title, description and series, creates series, and
 adds and removes excluded intervals. It does not record, and has no counterpart of
 `transcribe`, `status`, `queue`, `audio compact`, `feedback`, `mute-debug`, `meeting delete`,
-`speaker detach|delete` or `series set|merge|delete|apply-rules`. Its 22 tools:
+`speaker create|detach|delete` or `series set|merge|delete|apply-rules`. Its 22 tools:
 `list_meetings`, `get_meeting`, `get_transcript`, `get_live_transcript`, `search_transcripts`,
 `list_speakers`, `update_speaker`, `merge_speakers`, `update_meeting`, `update_segment`,
 `reprocess_meeting`, `split_meeting`, `trim_meeting`, `merge_meetings`, `undo_meeting_edit`,
