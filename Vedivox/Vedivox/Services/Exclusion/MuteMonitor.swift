@@ -70,11 +70,14 @@ struct ZoomMenuTitles: Equatable {
     private(set) var meeting: Set<String> = ["Meeting"]
     private(set) var whileMuted: Set<String> = ["Unmute audio"]
     private(set) var whileUnmuted: Set<String> = ["Mute audio"]
+    /// What the meeting window's own title ends with (`CallWindowTitle.zoom`).
+    private(set) var meetingWindow: Set<String> = ["Zoom Meeting", "Zoom Webinar"]
 
     /// `tables` are Zoom's `Localizable.strings`, keyed by the English source text.
     init(tables: [[String: String]] = []) {
         for table in tables {
             if let title = table["Meeting"] { meeting.insert(title) }
+            if let title = table["Zoom Meeting"] { meetingWindow.insert(title) }
             if let title = table["Unmute Audio"] { whileMuted.insert(title) }
             if let title = table["Mute Audio"] { whileUnmuted.insert(title) }
         }

@@ -473,6 +473,21 @@ struct MeetingRepository {
         try? await SeriesRepository(db: db).applyAutoRule(meetingId: id, title: title)
     }
 
+    /// Names a meeting recorded since `date` that still carries `defaultTitle`:
+    /// not one named by the calendar or by the user, nor an earlier call's.
+    /// Returns whether it did.
+    func replaceDefaultTitle(_ id: String, _ defaultTitle: String, with title: String, recordedSince date: Date) async throws -> Bool {
+        let replaced = try await db.writer.write { db in
+            try db.execute(
+                sql: "UPDATE meetings SET title = ? WHERE id = ? AND title = ? AND calendarEventId IS NULL AND startTime >= ?",
+                arguments: [title, id, defaultTitle, date]
+            )
+            return db.changesCount > 0
+        }
+        if replaced { try? await SeriesRepository(db: db).applyAutoRule(meetingId: id, title: title) }
+        return replaced
+    }
+
     func updateStartTime(_ meetingId: String, startTime: Date) async throws {
         try await db.writer.write { db in
             try db.execute(

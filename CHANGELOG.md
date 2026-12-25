@@ -5,6 +5,19 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ## Unreleased
 
+### Added
+
+- **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
+  not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
+  name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
+
+### Changed
+
+- **A call with no calendar event is named after its window**: the topic in the
+  Zoom call window, the title of the Microsoft Teams one (both need the Accessibility permission) or
+  of the Google Meet or Telemost tab becomes the recording's title, instead of just "Zoom". A title with no name in it,
+  such as a room code, leaves the app's name as before.
+
 ### Fixed
 
 - **A recording longer than about three hours survives a crash whole.** Past 4 GB the recovery used
@@ -14,6 +27,27 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   line of transcript edited while the audio was being cut or joined used to be put back to what it was.
 - **A meeting being reprocessed is no longer split, trimmed, merged or deleted under the reprocess**,
   and one being split, trimmed or merged is not deleted. Vedivox says it is busy instead.
+- **Calls without headphones: the other side's words no longer come back as yours in the live
+  transcript.** The microphone hears the speakers, and that repeat is now subtracted from it.
+- **What you say over the other side stays in the transcript.** Echo suppression used to mute the
+  microphone whenever the call sounded; now it takes out only the repeat. To apply it to an older
+  meeting, reprocess it with Speaker echo on Auto.
+- **Taking headphones off or putting them on during a call** is noticed: echo is looked for
+  stretch by stretch instead of once for the whole recording, and the part in headphones stays
+  as recorded.
+- **A virtual microphone fed by an app that the call capture also hears** (OBS with monitoring into
+  BlackHole, for example) no longer moves your words to the other side: the copy is taken out of
+  the call track, not your voice out of the microphone.
+- **`vedivox list --speaker` finds a person by any of their names**: Russian, English or the
+  nickname, in any letter case. It used to look at the English name only. The same goes for
+  `list_meetings` in the MCP server.
+- **Settings and the guide name the right languages for reading the mute**: Zoom in any interface
+  language, Microsoft Teams in English or Russian. They still said English only.
+- **"Participant — keep" and "Bring back" return only the lines hidden as foreign voices.** Lines
+  hidden by mute in the call, by a dictation, by the "not in transcript" toggle or by hand stay
+  hidden, and the notice no longer counts them. Answers given in earlier versions stay as they
+  are: lines hidden then with "Background — hide" come back through the hidden-lines counter and
+  **Restore**.
 
 ## 0.6.1 — 2026-12-09
 
