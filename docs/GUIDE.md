@@ -211,6 +211,31 @@ Only when the cursor is not in a text field:
   Several cut points cut from the last back; several meetings join in order of start into the earliest.
   `undo split` takes either part.
 
+## Title and summary through Codex
+
+Off by default. **Settings → Meetings → Title and summary → Codex** turns it on after asking for
+your consent: from then on Vedivox gives the transcript of each new meeting to the `codex` command
+you have installed and signed in, and writes back a title, a summary, decisions, action items and
+topics with timecodes. The text goes to OpenAI under your account and counts toward your plan.
+
+- **What is sent:** the date, the length and the visible lines with the speakers' names as the
+  transcript shows them. Not sent: audio, voice profiles, the calendar, the title, hidden lines.
+  While a meeting asks about other voices on your microphone, it waits for your answer. A line you hide later has already been sent, and what
+  the description says about it stays there until you edit it.
+- **What is kept out:** "Never send this meeting to Codex" under the description, also during the
+  recording; for a series, the same in its settings. Splitting, merging or deleting a series
+  does not lift it.
+- **What is replaced:** only an empty description, a title Vedivox gave itself ("Recording", "Zoom"),
+  and what Codex wrote before, if you have not touched it. A title from the calendar and anything you wrote or changed stay, even a ticked
+  checkbox makes the description yours. Speakers are never changed.
+- **By hand:** "Write Title and Summary" under the description, for an older meeting or one with a
+  "!"; "Write Again" for a generated text you have not touched. Reprocess does not ask Codex again.
+- **When it fails**, the meeting stays as it was and the reason stands under the description with
+  **Retry**. Signed out, over the limit or Codex not found: all waiting meetings stop until Retry, a
+  successful **Check** in Settings or the next launch.
+- Vedivox looks for `codex` in `~/.local/bin`, Homebrew, Volta, Bun and nvm; **Choose…** sets another
+  path. Variables from your shell profile (keys, proxies) do not reach it.
+
 ## Listen
 
 Unnamed voices that sound like a known person, and unnamed voices that sound like no one you

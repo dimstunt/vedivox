@@ -43,6 +43,8 @@ final class AppState {
     let failedMeetingsOffer = FailedMeetingsOffer()
     /// Meetings waiting for a reprocess after «This is me».
     let ownerChangeReprocess = OwnerChangeReprocess()
+    /// Meetings waiting for a title and a summary from the user's own agent.
+    let notes = NotesQueue()
     /// Model loads in flight, in load order, for the loading banner: the
     /// warm-up's two and dictation's live-text model. A step leaves when its
     /// load reports `.finished`.
@@ -706,6 +708,7 @@ final class AppState {
                         }
                         self.transcriptVersion += 1
                         Log.info("Transcription succeeded for \(orphan.id)")
+                        await queueNotes(orphan.id)
                     } catch {
                         Log.error("Transcription failed for \(orphan.id): \(error.localizedDescription)")
                         try? await self.meetingRepo.updateStatus(
@@ -1118,6 +1121,61 @@ final class AppState {
                 pause: { try? await Task.sleep(for: .seconds(30)) },
                 reprocess: { await self.reprocessMeeting($0) }
             )
+            runNotes()
+        }
+    }
+
+    // MARK: - Title and summary by the user's agent
+
+    /// Processing of a new meeting has ended. A reprocess never gets here:
+    /// «This is me» alone may redo a hundred meetings.
+    func queueNotes(_ meetingId: String) async {
+        guard NotesAgent.current != .off, (try? await meetingRepo.find(meetingId))?.status == .done else { return }
+        notes.enqueue(meetingId, manual: false)
+        runNotes()
+    }
+
+    /// The button and «Retry».
+    func writeNotes(_ meetingId: String) {
+        notes.enqueue(meetingId, manual: true)
+        runNotes()
+    }
+
+    /// Also at launch, and when something a meeting waits for has changed.
+    func runNotes() {
+        guard NotesAgent.current != .off, !notes.pending.isEmpty else { return }
+        Task { await notes.run { try await self.writeNotes($0) } }
+    }
+
+    private func writeNotes(_ item: NotesQueue.Item) async throws -> NotesWriter.Outcome {
+        // Released by «This is me»: what was hidden shows until the reprocess.
+        guard !ownerChangeReprocess.pending.contains(item.meetingId) else { return .waits }
+        guard let codex = CodexAgent.locate() else { throw NotesFailure.notInstalled }
+        let outcome = try await NotesWriter().write(meetingId: item.meetingId, manual: item.manual) { @Sendable prompt in
+            try await CodexAgent.ask(prompt, executable: codex)
+        }
+        if outcome == .done {
+            await loadMeetings()
+            transcriptVersion += 1
+        }
+        return outcome
+    }
+
+    func setNeverSend(_ value: Bool, meetingId: String) async {
+        do {
+            try await NotesWriter().setNeverSend(value, meetingId: meetingId)
+        } catch {
+            Log.error("Never send not saved for \(meetingId): \(error)")
+        }
+        if value { notes.cancel(meetingId) }
+    }
+
+    /// Meetings of the series still in the queue are dropped when their turn
+    /// comes; the one being written right now is stopped here.
+    func setNeverSend(_ value: Bool, seriesId: String) async throws {
+        try await NotesWriter().setNeverSend(value, seriesId: seriesId)
+        if value, let running = notes.running, meetings.first(where: { $0.id == running })?.seriesId == seriesId {
+            notes.cancel(running)
         }
     }
 
@@ -2230,6 +2288,7 @@ extension AppState {
         let detection = title == nil ? detectedMeeting : nil
         guard let id = await recordingVM.startRecording(
             title: title ?? detection?.displayName ?? "Recording",
+            titleIsUsers: title != nil,
             calendarEvent: detection?.calendarEvent,
             appState: self
         ) else {

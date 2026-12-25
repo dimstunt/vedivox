@@ -29,9 +29,26 @@ hides the first signal.
 This is a deliberate trade-off: a process running as you can already read your files,
 including Vedivox's data directory, so a stricter socket would mostly add friction for scripts.
 
+## Titles and summaries through Codex
+
+Off until you agree to it in Settings → Meetings. Vedivox starts `codex app-server` without a
+shell, in an empty temporary folder, with only `PATH`, `HOME`, `USER`, `TMPDIR` and `CODEX_HOME`
+set, and asks for an ephemeral thread with `isolatedDynamicTools`: no tools, no MCP servers, no
+`AGENTS.md`, skills or other instructions of yours. The transcript is sent only after Codex
+confirms that mode; a version that does not know it is refused, and so is a thread that starts
+to do anything but answer. This was checked on Codex 0.180.0 against a local stand-in for the
+service, which recorded the whole request and answered with tool calls; none ran.
+
+The answer is data too. Vedivox checks its shape, drops items that point to no line, removes
+control characters, escapes Markdown and links, builds the timecodes itself, and writes only the
+title and description of that one meeting. What a transcript can still do is mislead the model
+about what was said, so a generated description is marked as such.
+
+Vedivox never sees your Codex login. What OpenAI does with the text is set by your account there.
+
 ## What is in scope
 
-Vedivox runs entirely on your Mac and is not sandboxed, so these are the surfaces that matter:
+Vedivox runs on your Mac and is not sandboxed, so these are the surfaces that matter:
 
 - **The command socket** — a Unix socket in `~/Library/Application Support/Vedivox/` through
   which the `vedivox` CLI and the MCP server drive the running app. Anything that lets another
@@ -43,6 +60,10 @@ Vedivox runs entirely on your Mac and is not sandboxed, so these are the surface
   and `ffmpeg`; argument injection or files written outside the intended place.
 - **The `vedivox://` and `vox://` URL schemes** — what a web page or another app can make
   Vedivox do.
+- **Titles and summaries through Codex** (off by default) — Vedivox runs the `codex` command you
+  installed and gives it a transcript with the speakers' names, which is other people's text.
+  Anything that lets that text run a command, read a file or change another meeting; sends hidden lines or a meeting marked
+  "Never send"; or replaces a title or description the user wrote (see below).
 - **The update check** — the one request to the GitHub API, and how its answer is shown.
 - Local data: the database, audio and voice profiles in
   `~/Library/Application Support/Vedivox/` being readable by other users.

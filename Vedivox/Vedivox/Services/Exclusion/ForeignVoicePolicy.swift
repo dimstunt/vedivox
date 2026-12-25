@@ -98,6 +98,14 @@ struct ForeignVoicePolicy {
         }
     }
 
+    /// The question about foreign voices is open: nobody has ruled on the
+    /// meeting, the setting says to ask, and there is someone to ask about.
+    static func isQuestionOpen(
+        _ decision: ForeignVoiceDecision?, foreign: [TranscriptSegment], setting: ForeignVoiceDefault = .current
+    ) -> Bool {
+        decision == .undecided && setting.asks && !foreign.isEmpty
+    }
+
     /// Windows of the mic track whose speech is never foreign, whoever it is
     /// attributed to. One definition for the policy and the meeting window.
     static func keepsMicSpeech(_ mark: MeetingMark) -> Bool {

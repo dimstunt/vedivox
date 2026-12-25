@@ -509,6 +509,7 @@ private struct SeriesEditorSheet: View {
     let onSave: (MeetingSeries, _ retroApply: Bool) async -> String?
     let onCancel: () -> Void
 
+    @Environment(AppState.self) private var appState
     @Environment(\.colorScheme) private var scheme
     @State private var name = ""
     @State private var icon = "link"
@@ -518,6 +519,8 @@ private struct SeriesEditorSheet: View {
     @State private var retroApply = false
     @State private var saveError: String?
     @State private var saving = false
+    /// Nil until read: an unknown value is neither shown as «off» nor saved.
+    @State private var neverSend: Bool?
     /// Series-less meetings the rule would take now.
     @State private var retroCount: Int?
 
@@ -608,6 +611,16 @@ private struct SeriesEditorSheet: View {
                         }
                     }
                 }
+                if !isNew, NotesAgent.current != .off {
+                    GridRow {
+                        label("Summaries")
+                        Toggle("Never send these meetings to Codex", isOn: Binding(
+                            get: { neverSend ?? false }, set: { neverSend = $0 }
+                        ))
+                        .disabled(neverSend == nil)
+                        .vedivoxFont(.caption)
+                    }
+                }
             }
 
             if let saveError {
@@ -630,6 +643,14 @@ private struct SeriesEditorSheet: View {
                     let retro = retroApply && !rulePattern.isEmpty
                     saving = true
                     Task {
+                        // First: a series being closed to the agent must not wait for the rest.
+                        if !isNew, let neverSend {
+                            do { try await appState.setNeverSend(neverSend, seriesId: updated.id) } catch {
+                                saveError = "Not saved: \(error.localizedDescription)"
+                                saving = false
+                                return
+                            }
+                        }
                         saveError = await onSave(updated, retro)
                         saving = false
                     }
@@ -649,6 +670,12 @@ private struct SeriesEditorSheet: View {
         }
         .padding(VedivoxSpace.xxxl)
         .frame(width: 460)
+        .task {
+            guard !isNew else { return }
+            do { neverSend = try await NotesWriter().seriesNeverSend(series.id) } catch {
+                saveError = "“Never send” could not be read: \(error.localizedDescription)"
+            }
+        }
         .onAppear {
             name = series.name
             icon = series.icon ?? "link"
