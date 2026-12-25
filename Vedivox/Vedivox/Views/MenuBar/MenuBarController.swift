@@ -29,6 +29,16 @@ final class MenuBarController: NSObject {
     /// Recording-time «не в транскрипт» toggle (D6).
     var onToggleExclusion: (() -> Void)?
 
+    /// Recording-time «translate the other side» toggle.
+    var onToggleCallTranslation: (() -> Void)?
+    private(set) var isTranslatingCall = false
+
+    func setTranslatingCall(_ active: Bool) {
+        guard isTranslatingCall != active else { return }
+        isTranslatingCall = active
+        updateMenu()
+    }
+
     /// While true the icon goes accent-red for the whole duration of the
     /// mode — the always-visible indicator is the main defence against a
     /// forgotten toggle. Set via `setExcluding`, never inferred.
@@ -230,6 +240,13 @@ final class MenuBarController: NSObject {
             exclusionItem.setShortcut(for: .toggleExclusion)
             exclusionItem.state = isExcluding ? .on : .off
             menu.addItem(exclusionItem)
+            let translationItem = NSMenuItem(
+                title: "Translate the Call", action: #selector(toggleCallTranslationAction), keyEquivalent: ""
+            )
+            translationItem.target = self
+            translationItem.setShortcut(for: .toggleCallTranslation)
+            translationItem.state = isTranslatingCall ? .on : .off
+            menu.addItem(translationItem)
             if meetingEnded == nil {
                 menu.addItem(NSMenuItem.separator())
                 menu.addItem(stopItem)
@@ -271,6 +288,10 @@ final class MenuBarController: NSObject {
 
     @objc private func toggleExclusionAction() {
         onToggleExclusion?()
+    }
+
+    @objc private func toggleCallTranslationAction() {
+        onToggleCallTranslation?()
     }
 
     @objc private func openAppAction() {

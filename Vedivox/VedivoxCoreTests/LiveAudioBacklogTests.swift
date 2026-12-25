@@ -32,6 +32,14 @@ final class LiveAudioBacklogTests: XCTestCase {
         XCTAssertEqual(backlog.pop(maxSamples: .max)?.samples, ramp(40 ..< 120))
     }
 
+    func testAQueueNobodyReadsKeepsTheNewestAudio() {
+        let backlog = LiveAudioBacklog(capacity: 100)
+        for index in 0 ..< 2000 { backlog.push(ramp(index * 10 ..< (index + 1) * 10), capturedAt: Double(index)) }
+
+        XCTAssertEqual(backlog.pop(maxSamples: .max)?.samples, ramp(19900 ..< 20000))
+        XCTAssertNil(backlog.pop(maxSamples: .max))
+    }
+
     func testNewestBatchSurvivesEvenWhenItAloneExceedsCapacity() {
         let backlog = LiveAudioBacklog(capacity: 10)
         backlog.push(ramp(0 ..< 50), capturedAt: 1)

@@ -7,7 +7,7 @@ final class AppShortcutsTests: XCTestCase {
     /// actions on one key — and the conflict check could not tell them apart.
     func testDefaultsAreDistinct() {
         let defaults = AppShortcuts.catalog.compactMap(\.name.initialShortcut)
-        XCTAssertEqual(defaults.count, AppShortcuts.catalog.count - 1, "every catalog command but Hold to Dictate has a default")
+        XCTAssertEqual(defaults.count, AppShortcuts.catalog.count - 2, "every catalog command but Hold to Dictate and Translate the Call has a default")
         XCTAssertEqual(Set(defaults).count, defaults.count, "two catalog commands share a default")
     }
 

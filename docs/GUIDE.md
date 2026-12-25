@@ -95,6 +95,16 @@ Defaults** brings everything back.
   the meeting being recorded: it follows the speaker, stops following once you scroll up to
   read, and resumes when you scroll back to the end. Off in
   **Settings → Recording → Live transcript while recording** (applies from the next recording).
+- **Call translation** — what the other side of a call says, translated in a panel above all
+  windows, 1–2 seconds behind the voice. Allow it once in **Settings → Recording → Call
+  translation** and pick the languages (Spanish into Russian at first); then, during a recording,
+  choose **Translate the Call** in the menu bar, or give it a key in Settings → Shortcuts. The grey
+  text is a draft and may change completely until the speaker pauses. Turned on mid-call, it starts
+  with the last half-minute. Everything runs on this Mac and nothing is saved: the transcript and
+  `vedivox live` stay in the original language. Needs macOS 26, live transcript on, and both languages
+  downloaded in System Settings → General → Language & Region → Translation Languages; if
+  something is missing, the panel says what. A call on the iPhone is heard only when it is
+  answered on the Mac. Drag the panel anywhere; it comes back there next time.
 - **Series auto-rule** — a new recording or import joins the series whose rule matches its
   title. To sort meetings recorded earlier, run `vedivox series set <id> --auto-rule <regex>`:
   it applies the rule to every meeting without a series, even when the rule is unchanged.

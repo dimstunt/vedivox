@@ -45,6 +45,10 @@ actor MeetingLiveTranscript {
     /// Attached to the captures before they start; see `AudioSessionManager.setLiveSinks`.
     nonisolated let micSink: LiveAudioSink
     nonisolated let systemSink: LiveAudioSink
+    /// The call track once more, for call translation: a bounded queue of its
+    /// own, filled from the recording start because a tap takes its sink only
+    /// then. Turning translation on mid-call finds the last half-minute here.
+    nonisolated let callBacklog: LiveAudioBacklog
 
     /// The loop's period. Text comes a window at a time anyway, and a wake-up
     /// per tap buffer (~100 a second on the system track) would be work for
@@ -96,7 +100,9 @@ actor MeetingLiveTranscript {
     ) {
         let backlogs = (mic: LiveAudioBacklog(capacity: capacity), system: LiveAudioBacklog(capacity: capacity))
         micSink = Self.sink(into: backlogs.mic, clock: clock)
-        systemSink = Self.sink(into: backlogs.system, clock: clock)
+        let call = LiveAudioBacklog(capacity: capacity)
+        callBacklog = call
+        systemSink = Self.sink(into: backlogs.system, alsoInto: call, clock: clock)
         streams = [
             Stream(track: .mic, backlog: backlogs.mic, recogniser: mic),
             Stream(track: .system, backlog: backlogs.system, recogniser: system),
@@ -105,9 +111,16 @@ actor MeetingLiveTranscript {
         self.clock = clock
     }
 
-    private static func sink(into backlog: LiveAudioBacklog, clock: @escaping @Sendable () -> TimeInterval) -> LiveAudioSink {
+    private static func sink(
+        into backlog: LiveAudioBacklog, alsoInto second: LiveAudioBacklog? = nil,
+        clock: @escaping @Sendable () -> TimeInterval
+    ) -> LiveAudioSink {
         LiveAudioSink(
-            onSamples: { backlog.push($0, capturedAt: clock()) },
+            onSamples: { samples in
+                let now = clock()
+                backlog.push(samples, capturedAt: now)
+                second?.push(samples, capturedAt: now)
+            },
             onFeedDuration: { backlog.noteFeed(seconds: $0) }
         )
     }

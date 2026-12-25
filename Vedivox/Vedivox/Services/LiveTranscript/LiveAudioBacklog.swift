@@ -61,6 +61,9 @@ final class LiveAudioBacklog: @unchecked Sendable {
             release(head)
             head += 1
         }
+        // Nobody may be reading: call translation fills its queue from the
+        // recording start, on or off.
+        compact()
         stats.maxPendingSamples = max(stats.maxPendingSamples, pendingSamples)
     }
 
@@ -82,11 +85,16 @@ final class LiveAudioBacklog: @unchecked Sendable {
         if head == batches.count {
             batches.removeAll(keepingCapacity: true)
             head = 0
-        } else if head >= 512 {
-            batches.removeFirst(head)
-            head = 0
+        } else {
+            compact()
         }
         return Block(samples: samples, capturedAt: capturedAt)
+    }
+
+    private func compact() {
+        guard head >= 512 else { return }
+        batches.removeFirst(head)
+        head = 0
     }
 
     /// One tap callback took `seconds` to convert and queue its buffer.

@@ -10,6 +10,8 @@ extension KeyboardShortcuts.Name {
     /// ⌘⇧3/4/5 belong to macOS screenshots. Global: starts a meeting
     /// mid-call from any app.
     static let toggleRecording = Self("toggleRecording", initial: .init(.one, modifiers: [.command, .shift]))
+    /// No default: a call in another language is rare, and the menu bar has it.
+    static let toggleCallTranslation = Self("toggleCallTranslation")
 
     // Window commands. Without an `onKeyUp` handler a name registers nothing
     // with Carbon — it is only where the user's choice is stored.
@@ -50,6 +52,7 @@ enum AppShortcuts {
         Entry(name: .toggleDictation, title: "Dictation", group: .global),
         Entry(name: .holdDictation, title: "Hold to Dictate", group: .global),
         Entry(name: .toggleExclusion, title: "Exclude from Transcript", group: .global),
+        Entry(name: .toggleCallTranslation, title: "Translate the Call", group: .global),
         Entry(name: .commandPalette, title: "Quick Search", group: .window),
         Entry(name: .findInView, title: "Find", group: .window),
         Entry(name: .importRecording, title: "Import Recording", group: .window),
