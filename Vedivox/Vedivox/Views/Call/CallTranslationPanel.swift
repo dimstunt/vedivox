@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 @Observable
 final class CallTranslationModel {
-    var screen = CallPrompter.Screen(status: .preparing(""))
+    var screen = CallPrompter.Screen()
 }
 
 /// Floating subtitles of a call: above every app and full screen, never taking

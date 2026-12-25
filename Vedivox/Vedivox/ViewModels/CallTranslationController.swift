@@ -4,21 +4,21 @@ import Foundation
 /// and the speech model loaded ahead of the first call.
 @MainActor
 final class CallTranslationController {
-    private let transcriber = DictationLiveTranscriber()
+    private let transcriber = DictationLiveTranscriber(isWanted: { CallTranslation.isEnabled() })
     private let panel = CallTranslationPanelController()
-    private var prompter: CallPrompter?
+    /// The last session; it may still be ending after `stop`, and the next one waits.
+    private var session: Task<Void, Never>?
     private var feed: AsyncStream<CallPrompter.Screen>.Continuation?
     private(set) var isOn = false
 
     /// Loads the speech model while nobody waits for it: at launch and when
-    /// the setting is turned on.
-    func prewarm(onProgress: @escaping @Sendable (ModelLoadProgress) -> Void) {
+    /// the setting is turned on. At launch dictation's model goes first: loads
+    /// take turns, and dictation is used every day.
+    func prewarm(after dictation: Task<Void, Never>? = nil, onProgress: @escaping @Sendable (ModelLoadProgress) -> Void) {
         guard #available(macOS 26.0, *), CallTranslation.isEnabled() else { return }
-        let recogniser = CallRecogniser(
-            transcriber: transcriber, language: CallTranslation.languages().source, onProgress: onProgress
-        )
-        Task.detached(priority: .background) {
-            _ = await recogniser.prepare(onStatus: { _ in })
+        Task.detached(priority: .background) { [transcriber] in
+            await dictation?.value
+            await transcriber.prewarm(chunkSize: .ms1120, onProgress: onProgress)
         }
     }
 
@@ -50,13 +50,12 @@ final class CallTranslationController {
             translator: AppleCallTranslator(source: languages.source, target: languages.target),
             onScreen: { feed.yield($0) }
         )
-        self.prompter = prompter
         self.feed = feed
         Task {
             for await screen in screens { model.screen = screen }
         }
         Log.info("Call translation: on, \(languages.source.rawValue) → \(languages.target.rawValue)")
-        Task { await prompter.start(reading: live.callBacklog) }
+        session = Task { [previous = session] in await prompter.run(reading: live.callBacklog, after: previous) }
     }
 
     /// Hides the panel and drops the text.
@@ -64,8 +63,7 @@ final class CallTranslationController {
         guard isOn else { return }
         isOn = false
         panel.hide()
-        if let prompter { Task { await prompter.stop() } }
-        prompter = nil
+        session?.cancel()
         feed?.finish()
         feed = nil
     }

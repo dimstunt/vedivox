@@ -482,7 +482,7 @@ private struct CallTranslationGroup: View {
                     + "the text is never saved. Needs macOS 26 and may download a 640 MB speech model."
             ) {
                 Toggle("", isOn: $enabled).toggleStyle(.switch)
-                    .onChange(of: enabled) { _, on in if on { appState.prewarmCallTranslation() } }
+                    .onChange(of: enabled) { _, on in appState.callTranslationAllowed(on) }
             }
             if enabled {
                 SettingsRow(label: "They speak") {

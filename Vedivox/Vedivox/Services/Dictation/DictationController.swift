@@ -356,10 +356,11 @@ final class DictationController {
     /// dictation is over before a single word appears — the feature would look
     /// broken while working correctly. So it happens at launch, in the
     /// background, while nobody is waiting.
-    func prewarmLiveDraft(onProgress: (@Sendable (ModelLoadProgress) -> Void)? = nil) {
+    @discardableResult
+    func prewarmLiveDraft(onProgress: (@Sendable (ModelLoadProgress) -> Void)? = nil) -> Task<Void, Never> {
         let chunkSize = DictationChunkSize.stored()
         let transcriber = liveTranscriber
-        Task.detached(priority: .background) {
+        return Task.detached(priority: .background) {
             await transcriber.prepare(chunkSize: chunkSize, onState: { _ in }, onProgress: onProgress)
         }
     }

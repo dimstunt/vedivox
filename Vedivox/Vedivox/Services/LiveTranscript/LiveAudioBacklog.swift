@@ -82,18 +82,42 @@ final class LiveAudioBacklog: @unchecked Sendable {
             head += 1
         }
         pendingSamples -= samples.count
-        if head == batches.count {
-            batches.removeAll(keepingCapacity: true)
-            head = 0
-        } else {
-            compact()
-        }
+        compact()
         return Block(samples: samples, capturedAt: capturedAt)
     }
 
+    /// Exactly the `count` oldest samples; nil, with nothing taken, until that
+    /// many are waiting. What a reader leaves is there for the next one.
+    func pop(exactly count: Int) -> [Float]? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard pendingSamples >= count else { return nil }
+        var samples: [Float] = []
+        samples.reserveCapacity(count)
+        while samples.count < count {
+            let batch = batches[head]
+            let missing = count - samples.count
+            samples.append(contentsOf: batch.samples.prefix(missing))
+            if batch.samples.count > missing {
+                batches[head] = Block(samples: Array(batch.samples.dropFirst(missing)), capturedAt: batch.capturedAt)
+            } else {
+                release(head)
+                head += 1
+            }
+        }
+        pendingSamples -= count
+        compact()
+        return samples
+    }
+
     private func compact() {
-        guard head >= 512 else { return }
-        batches.removeFirst(head)
+        if head == batches.count {
+            batches.removeAll(keepingCapacity: true)
+        } else if head >= 512 {
+            batches.removeFirst(head)
+        } else {
+            return
+        }
         head = 0
     }
 

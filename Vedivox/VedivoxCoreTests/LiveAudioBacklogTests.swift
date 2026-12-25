@@ -40,6 +40,19 @@ final class LiveAudioBacklogTests: XCTestCase {
         XCTAssertNil(backlog.pop(maxSamples: .max))
     }
 
+    func testAnExactPopTakesNothingUntilThereIsEnoughAndLeavesTheRest() {
+        let backlog = LiveAudioBacklog(capacity: 1000)
+        backlog.push(ramp(0 ..< 60), capturedAt: 1)
+        XCTAssertNil(backlog.pop(exactly: 100))
+        backlog.push(ramp(60 ..< 150), capturedAt: 2)
+
+        XCTAssertEqual(backlog.pop(exactly: 100), ramp(0 ..< 100))
+        XCTAssertNil(backlog.pop(exactly: 100))
+        XCTAssertEqual(backlog.pop(exactly: 50), ramp(100 ..< 150))
+        XCTAssertNil(backlog.pop(maxSamples: .max))
+        XCTAssertEqual(backlog.snapshot.droppedSamples, 0)
+    }
+
     func testNewestBatchSurvivesEvenWhenItAloneExceedsCapacity() {
         let backlog = LiveAudioBacklog(capacity: 10)
         backlog.push(ramp(0 ..< 50), capturedAt: 1)

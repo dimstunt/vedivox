@@ -35,9 +35,22 @@ actor AppleCallTranslator: CallTranslating {
     func translate(_ text: String) async throws -> String {
         let session = self.session ?? make()
         self.session = session
+        return try await withTaskCancellationHandler {
+            try await translate(text, in: session)
+        } onCancel: {
+            session.cancel()
+            // A cancelled session translates nothing more.
+            Task { await self.drop(session) }
+        }
+    }
+
+    private func drop(_ session: TranslationSession) {
+        if self.session === session { self.session = nil }
+    }
+
+    private func translate(_ text: String, in session: TranslationSession) async throws -> String {
         // An installed pack is also reported missing for a second or two while
-        // the system's idle translation service wakes up: about 2.5 s of tries,
-        // inside the caller's limit, which abandons this call but does not cancel it.
+        // the system's idle translation service wakes up: about 2.5 s of tries.
         for _ in 0 ..< 12 {
             do {
                 return try await session.translate(text).targetText

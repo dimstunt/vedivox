@@ -25,6 +25,17 @@ they need help when the call is already going.
 - **THEN** a panel appears with the translation of what the other side said in the last half-minute
 - **AND** new speech is translated as it goes
 
+#### Scenario: Turned off and on again
+
+- **WHEN** the owner turns the translation off and on again at once
+- **THEN** the new panel shows nothing of what the old one heard, except speech that was not translated yet
+
+#### Scenario: Call translation is switched off in Settings
+
+- **GIVEN** the call is being translated
+- **WHEN** the owner switches call translation off in Settings
+- **THEN** the panel disappears, and a load of the speech model still waiting for its turn does not start
+
 #### Scenario: The recording stops
 
 - **GIVEN** the call is being translated
@@ -115,8 +126,8 @@ live` MUST NOT return them.
 When translation cannot work, the panel SHALL say why instead of staying empty: macOS is older than 26, call
 translation is off in Settings, live transcript is off for this recording, the recording has no system
 audio, the language pack is not installed, macOS does not translate this pair, the speech model is loading
-or could not be loaded. A phrase the translator failed on SHALL be shown in the original. The rest of the app
-SHALL work on every macOS version it supports.
+or could not be loaded, the model stopped working, the translator does not answer. A phrase the translator
+failed on SHALL be shown in the original. The rest of the app SHALL work on every macOS version it supports.
 
 This requirement exists because an empty panel during a call reads as "they are silent".
 
@@ -125,6 +136,12 @@ This requirement exists because an empty panel during a call reads as "they are 
 - **GIVEN** the language pack for the chosen pair is not installed
 - **WHEN** the owner turns the translation on
 - **THEN** the panel says which languages to download and where
+
+#### Scenario: The speech model fails during the call
+
+- **WHEN** the model fails on the same audio twice in a row, the second time from a fresh state
+- **THEN** the translation stops and the panel says so
+- **AND** the recording and the live text go on
 
 #### Scenario: No system audio
 
@@ -135,7 +152,9 @@ This requirement exists because an empty panel during a call reads as "they are 
 ### Requirement: The speech model is loaded ahead of the call
 
 With call translation allowed in Settings, the system SHALL load its speech model in the background at launch
-and when the setting is turned on. With it off, nothing SHALL be downloaded or loaded for it.
+and when the setting is turned on, after the model of dictation at launch. With it off, nothing SHALL be
+downloaded or loaded for it. A model that crashes the app while it loads SHALL be recovered on its own count,
+whatever other models load well.
 
 #### Scenario: The first call after launch
 

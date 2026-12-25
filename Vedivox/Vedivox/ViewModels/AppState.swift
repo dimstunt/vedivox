@@ -1545,12 +1545,17 @@ final class AppState {
     /// Loads dictation's live-text model ahead of the first dictation, shown
     /// in the same banner as the warm-up.
     func prewarmLiveDraft() {
-        dictationController.prewarmLiveDraft(onProgress: modelReportSink)
-        prewarmCallTranslation()
+        let dictation = dictationController.prewarmLiveDraft(onProgress: modelReportSink)
+        callTranslation.prewarm(after: dictation, onProgress: modelReportSink)
     }
 
-    func prewarmCallTranslation() {
-        callTranslation.prewarm(onProgress: modelReportSink)
+    /// The setting was switched in Settings.
+    func callTranslationAllowed(_ allowed: Bool) {
+        if allowed {
+            callTranslation.prewarm(onProgress: modelReportSink)
+        } else {
+            stopCallTranslation()
+        }
     }
 
     private func followModelReports() {

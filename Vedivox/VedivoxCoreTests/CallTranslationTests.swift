@@ -12,21 +12,29 @@ final class CallTranslationTests: XCTestCase {
         private let reason: String?
         private var text = ""
         private var heard: [Float] = []
-        private(set) var restarts = 0
+        /// The calls that fail, by their number from zero.
+        private let failing: Set<Int>
+        /// Everything asked of it, in order.
+        private(set) var calls: [String] = []
 
-        init(_ additions: [String], reason: String? = nil) {
+        init(_ additions: [String], reason: String? = nil, failing: Set<Int> = []) {
             self.additions = additions
             self.reason = reason
+            self.failing = failing
         }
 
         func prepare(onStatus: @escaping @Sendable (String) -> Void) async -> String? {
+            calls.append("prepare")
             onStatus("Loading the speech model… 40%")
             return reason
         }
 
         /// A chunk is all one number — which line of the script it says. Heard
         /// again from a fresh state, it says it again only if it was lost: «+» marks those.
-        func hear(_ chunk: [Float]) async -> String {
+        func hear(_ chunk: [Float]) async -> String? {
+            let number = calls.count { $0.hasPrefix("hear") }
+            calls.append("hear \(Int(chunk[0]))")
+            if failing.contains(number) { return nil }
             let line = additions.indices.contains(Int(chunk[0])) ? additions[Int(chunk[0])] : ""
             if line.hasPrefix("+") {
                 if text.isEmpty { text = String(line.dropFirst()) }
@@ -39,7 +47,7 @@ final class CallTranslationTests: XCTestCase {
 
         func startOver() async {
             text = ""
-            restarts += 1
+            calls.append("startOver")
         }
     }
 
@@ -60,6 +68,33 @@ final class CallTranslationTests: XCTestCase {
             asked.append(text)
             if failing { throw Failure() }
             return text.uppercased()
+        }
+    }
+
+    /// Answers nothing until released, not even to a cancellation.
+    private actor StuckTranslator: CallTranslating {
+        private let obstacleToo: Bool
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        private(set) var asked = 0
+        private(set) var cancelled = 0
+
+        init(obstacleToo: Bool = false) { self.obstacleToo = obstacleToo }
+
+        func obstacle() async -> String? {
+            if obstacleToo { await withCheckedContinuation { waiting.append($0) } }
+            return nil
+        }
+
+        func translate(_ text: String) async throws -> String {
+            asked += 1
+            await withCheckedContinuation { waiting.append($0) }
+            if Task.isCancelled { cancelled += 1 }
+            return text
+        }
+
+        func release() {
+            waiting.forEach { $0.resume() }
+            waiting = []
         }
     }
 
@@ -128,14 +163,129 @@ final class CallTranslationTests: XCTestCase {
         XCTAssertNil(screens.last?.finished.first?.translation)
     }
 
-    func testAudioIsFedInWholeChunksWhateverItsBlocks() async {
+    // MARK: - Failures
+
+    /// The model keeps the audio it failed on, so a failure that looked like
+    /// silence piled it up for the rest of the call.
+    func testAModelThatKeepsFailingStopsTheTranslationWithAReason() async {
+        let backlog = LiveAudioBacklog()
+        for number in 0 ... 4 { backlog.push(chunk(number), capturedAt: 0) }
+        let recogniser = ScriptedRecogniser(["Uno"], failing: Set(0 ... 9))
         let screens = Screens()
-        let prompter = CallPrompter(recogniser: ScriptedRecogniser(["Uno", ""]), translator: UppercaseTranslator()) { screens.add($0) }
-        let audio = chunk(0) + chunk(1)
-        for start in stride(from: 0, to: audio.count, by: 1000) {
-            await prompter.take(Array(audio[start ..< min(start + 1000, audio.count)]))
+        let prompter = CallPrompter(recogniser: recogniser, translator: UppercaseTranslator()) { screens.add($0) }
+        let session = Task { await prompter.run(reading: backlog) }
+        defer { session.cancel() }
+
+        await waitUntil("the reason") {
+            if case .unavailable(let reason) = screens.all.last?.status { return reason.contains("stopped working") }
+            return false
         }
+        await waitUntil("the end") { await recogniser.calls.last == "startOver" }
+        let calls = await recogniser.calls
+        XCTAssertEqual(calls, ["prepare", "hear 0", "startOver", "hear 0", "startOver"])
+    }
+
+    func testOneFailureKeepsTheWordsAndGoesOn() async {
+        let recogniser = ScriptedRecogniser(["Uno", "Dos", " tres"], failing: [1])
+        let screens = Screens()
+        let prompter = CallPrompter(recogniser: recogniser, translator: UppercaseTranslator()) { screens.add($0) }
+        for number in 0 ... 2 { await prompter.take(chunk(number)) }
+
         XCTAssertEqual(screens.all.last?.finished.map(\.original), ["Uno"])
+        XCTAssertEqual(screens.all.last?.draft?.original, "Dos tres")
+        let calls = await recogniser.calls
+        XCTAssertEqual(calls, ["hear 0", "hear 1", "startOver", "hear 1", "hear 2"])
+    }
+
+    func testATranslatorThatNeverAnswersIsAskedOnce() async {
+        let translator = StuckTranslator()
+        let screens = Screens()
+        let prompter = CallPrompter(recogniser: ScriptedRecogniser(["Uno", "", "Dos", ""]), translator: translator) { screens.add($0) }
+        for number in 0 ... 3 { await prompter.take(chunk(number)) }
+
+        XCTAssertEqual(screens.all.last?.finished.map(\.original), ["Uno", "Dos"])
+        XCTAssertEqual(screens.all.last?.finished.compactMap(\.translation), [])
+        let asked = await translator.asked
+        XCTAssertEqual(asked, 1)
+        await translator.release()
+        await waitUntil("the cancellation") { await translator.cancelled == 1 }
+    }
+
+    func testATranslatorThatNeverSaysWhatItCanDoIsNotWaitedForForever() async {
+        let translator = StuckTranslator(obstacleToo: true)
+        let screens = Screens()
+        let prompter = CallPrompter(recogniser: ScriptedRecogniser([]), translator: translator) { screens.add($0) }
+        let session = Task { await prompter.run(reading: LiveAudioBacklog()) }
+        defer { session.cancel() }
+
+        await waitUntil("the reason") {
+            if case .unavailable(let reason) = screens.all.last?.status { return reason.contains("does not answer") }
+            return false
+        }
+        await translator.release()
+    }
+
+    // MARK: - Sessions
+
+    /// Turned off while a phrase waits for its translation and on again at
+    /// once: the old session used to reset the new one's recogniser and feed
+    /// it the old audio.
+    func testAStoppedSessionLeavesTheNextOneACleanRecogniser() async {
+        let recogniser = ScriptedRecogniser(["Uno", "", "Dos"])
+        let translator = StuckTranslator()
+        let old = CallPrompter(recogniser: recogniser, translator: translator) { _ in }
+        let first = LiveAudioBacklog()
+        first.push(chunk(0), capturedAt: 0)
+        first.push(chunk(1), capturedAt: 0)
+        let oldSession = Task { await old.run(reading: first) }
+        await waitUntil("the translator") { await translator.asked == 1 }
+
+        oldSession.cancel()
+        let screens = Screens()
+        let next = CallPrompter(recogniser: recogniser, translator: UppercaseTranslator()) { screens.add($0) }
+        let second = LiveAudioBacklog()
+        second.push(chunk(2), capturedAt: 0)
+        let nextSession = Task { await next.run(reading: second, after: oldSession) }
+        defer { nextSession.cancel() }
+        try? await Task.sleep(for: .milliseconds(200))
+        await translator.release()
+
+        await waitUntil("the new phrase") { screens.all.last?.draft?.original == "Dos" }
+        let calls = await recogniser.calls
+        XCTAssertEqual(calls, ["prepare", "hear 0", "startOver", "prepare", "hear 2"])
+        let cancelled = await translator.cancelled
+        XCTAssertEqual(cancelled, 1, "turning off cancels the request")
+    }
+
+    /// Less than a chunk was waiting when it was turned off: that speech is
+    /// not translated yet, so it stays for the next time.
+    func testTheTailOfAChunkIsLeftForTheNextSession() async {
+        let backlog = LiveAudioBacklog()
+        let audio = chunk(0)
+        for start in stride(from: 0, to: 17000, by: 1000) {
+            backlog.push(Array(audio[start ..< start + 1000]), capturedAt: 0)
+        }
+        let recogniser = ScriptedRecogniser(["Uno"])
+        let old = CallPrompter(recogniser: recogniser, translator: UppercaseTranslator()) { _ in }
+        let oldSession = Task { await old.run(reading: backlog) }
+        await waitUntil("the first session") { await recogniser.calls == ["prepare"] }
+        try? await Task.sleep(for: .milliseconds(300))
+        oldSession.cancel()
+
+        let screens = Screens()
+        let next = CallPrompter(recogniser: recogniser, translator: UppercaseTranslator()) { screens.add($0) }
+        let nextSession = Task { await next.run(reading: backlog, after: oldSession) }
+        defer { nextSession.cancel() }
+        backlog.push(Array(audio[17000...]), capturedAt: 0)
+        await waitUntil("the phrase") { screens.all.last?.draft?.original == "Uno" }
+    }
+
+    /// Switched off in Settings while its load waited for its turn.
+    func testAModelNoLongerWantedIsNotLoaded() async {
+        let transcriber = DictationLiveTranscriber(isWanted: { false })
+        await transcriber.prewarm(chunkSize: .ms1120)
+        let state = await transcriber.state
+        XCTAssertEqual(state, .idle)
     }
 
     // MARK: - Long phrases
@@ -182,8 +332,8 @@ final class CallTranslationTests: XCTestCase {
         ] {
             let screens = Screens()
             let prompter = CallPrompter(recogniser: recogniser, translator: translator) { screens.add($0) }
-            await prompter.start(reading: LiveAudioBacklog())
-            await waitUntil("the reason") { screens.all.last?.status == .unavailable(expected) }
+            await prompter.run(reading: LiveAudioBacklog())
+            XCTAssertEqual(screens.all.last?.status, .unavailable(expected))
         }
     }
 
@@ -195,12 +345,12 @@ final class CallTranslationTests: XCTestCase {
         let screens = Screens()
         let prompter = CallPrompter(recogniser: ScriptedRecogniser(["Hola", ""]), translator: UppercaseTranslator()) { screens.add($0) }
 
-        await prompter.start(reading: backlog)
+        let session = Task { await prompter.run(reading: backlog) }
         await waitUntil("the phrase") { screens.all.last?.finished.map(\.translation) == ["HOLA"] }
 
         // Turned off, it reads no more: the audio stays in the queue.
-        await prompter.stop()
-        try? await Task.sleep(for: .milliseconds(300))
+        session.cancel()
+        await session.value
         backlog.push(chunk(0), capturedAt: 0)
         try? await Task.sleep(for: .milliseconds(300))
         XCTAssertNotNil(backlog.pop(maxSamples: 1))

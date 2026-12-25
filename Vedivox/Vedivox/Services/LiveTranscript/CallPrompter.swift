@@ -5,8 +5,9 @@ import Foundation
 protocol CallRecognising: Sendable {
     /// Loads the model if needed. Returns why it cannot, nil when it is ready.
     func prepare(onStatus: @escaping @Sendable (String) -> Void) async -> String?
-    /// Takes one chunk and returns the whole text since the last `startOver`.
-    func hear(_ chunk: [Float]) async -> String
+    /// Takes one chunk and returns the whole text since the last `startOver`;
+    /// nil when the model failed on it.
+    func hear(_ chunk: [Float]) async -> String?
     func startOver() async
 }
 
@@ -35,7 +36,7 @@ actor CallPrompter {
             case preparing(String), listening, unavailable(String)
         }
 
-        var status: Status
+        var status: Status = .preparing("Preparing call translation…")
         var finished: [Phrase] = []
         var draft: Phrase?
     }
@@ -44,17 +45,16 @@ actor CallPrompter {
     /// chunk that brought no new words is the pause that ends a phrase.
     static let chunkSamples = DictationChunkSize.ms1120.milliseconds * 16
     private static let pollInterval: Duration = .milliseconds(100)
-    private static let translationLimit: Duration = .seconds(3)
+    private static let translatorLimit: Duration = .seconds(3)
     /// More than the panel shows; the rest of a long call is not kept.
     private static let keptPhrases = 20
 
     private let recogniser: any CallRecognising
     private let translator: any CallTranslating
     private let onScreen: @Sendable (Screen) -> Void
-    private var screen = Screen(status: .preparing("Preparing call translation…"))
-    private var loop: Task<Void, Never>?
-
-    private var pending: [Float] = []
+    private var screen = Screen()
+    /// The request the translator has not answered yet, given up on or not.
+    private var request: Task<String, any Error>?
     /// The model's text of the current phrase, and how much of it a cut inside
     /// a long phrase has already finished.
     private var heard = ""
@@ -71,37 +71,15 @@ actor CallPrompter {
         self.onScreen = onScreen
     }
 
-    func start(reading backlog: LiveAudioBacklog) {
-        guard loop == nil else { return }
-        onScreen(screen)
-        loop = Task { await run(backlog) }
-    }
-
-    /// Not waited for: the loop may be inside a model download.
-    func stop() {
-        loop?.cancel()
-    }
-
-    private func run(_ backlog: LiveAudioBacklog) async {
-        var reason = await translator.obstacle()
-        if reason == nil {
-            reason = await recogniser.prepare { [weak self] status in
-                Task { await self?.preparing(status) }
-            }
-        }
+    /// One session, until its task is cancelled. Sessions share the recogniser,
+    /// so this one waits for `previous` to end, and at its own end leaves the
+    /// recogniser without its words and audio.
+    func run(reading backlog: LiveAudioBacklog, after previous: Task<Void, Never>? = nil) async {
+        await previous?.value
         guard !Task.isCancelled else { return }
-        if let reason {
-            Log.info("Call translation: unavailable — \(reason)")
-            return show { $0.status = .unavailable(reason) }
-        }
         let before = backlog.snapshot
-        show { $0.status = .listening }
-        while !Task.isCancelled {
-            while !Task.isCancelled, let block = backlog.pop(maxSamples: Self.chunkSamples) {
-                await take(block.samples)
-            }
-            try? await Task.sleep(for: Self.pollInterval)
-        }
+        await listen(to: backlog)
+        await recogniser.startOver()
         let after = backlog.snapshot
         PerfTrace.report("call translation", String(
             format: "recognised %.1f s in %.2f s, dropped %.1f s, queue max %.1f s, "
@@ -112,29 +90,59 @@ actor CallPrompter {
         ), always: true)
     }
 
-    /// Audio in, whole chunks through the model. Internal for tests.
-    func take(_ samples: [Float]) async {
-        pending += samples
-        while !Task.isCancelled, pending.count >= Self.chunkSamples {
-            let chunk = Array(pending.prefix(Self.chunkSamples))
-            pending.removeFirst(Self.chunkSamples)
-            await take(chunk: chunk)
+    private func listen(to backlog: LiveAudioBacklog) async {
+        var reason: String?
+        do {
+            reason = try await Deadline.run(limit: Self.translatorLimit) { [translator] in await translator.obstacle() }
+        } catch {
+            reason = "macOS translation does not answer. Turn call translation off and on to try again."
+        }
+        guard !Task.isCancelled else { return }
+        if reason == nil {
+            reason = await recogniser.prepare { [weak self] status in
+                Task { await self?.preparing(status) }
+            }
+        }
+        guard !Task.isCancelled else { return }
+        if let reason { return giveUp(reason) }
+        show { $0.status = .listening }
+        while !Task.isCancelled, screen.status == .listening {
+            if let chunk = backlog.pop(exactly: Self.chunkSamples) {
+                await take(chunk)
+            } else {
+                try? await Task.sleep(for: Self.pollInterval)
+            }
         }
     }
 
-    private func take(chunk: [Float]) async {
-        let text = await hear(chunk)
-        if text == heard {
-            guard !heard.isEmpty else { return }
+    private func giveUp(_ reason: String) {
+        Log.info("Call translation: unavailable — \(reason)")
+        show { $0.status = .unavailable(reason) }
+    }
+
+    /// One whole chunk. Internal for tests.
+    func take(_ chunk: [Float]) async {
+        load.audio += Double(chunk.count) / LiveAudioBacklog.sampleRate
+        var text = await hear(chunk)
+        if text == nil || text == heard {
+            guard text == nil || !heard.isEmpty else { return }
+            var failures = text == nil ? 1 : 0
             await finish(heard.dropFirst(finishedCharacters))
             // Left running over pauses, the model now and then drops the first
             // words after one (FluidAudio issue 838); from a fresh state it does
             // not. This chunk may hold the start of the next phrase: heard again.
-            await recogniser.startOver()
+            // After an error the fresh state also frees the audio it piled up.
+            repeat {
+                guard !Task.isCancelled else { return }
+                await recogniser.startOver()
+                text = await hear(chunk)
+                if text == nil { failures += 1 }
+            } while text == nil && failures < 2
             finishedCharacters = 0
-            heard = await hear(chunk)
-        } else {
-            heard = text
+        }
+        heard = text ?? ""
+        guard text != nil else {
+            return giveUp("The speech model stopped working. Turn call translation off and on to try again.")
         }
         while let cut = CallTranslation.longPhraseCut(heard.dropFirst(finishedCharacters)) {
             await finish(heard.dropFirst(finishedCharacters).prefix(cut))
@@ -143,12 +151,10 @@ actor CallPrompter {
         await draft(heard.dropFirst(finishedCharacters))
     }
 
-    private func hear(_ chunk: [Float]) async -> String {
+    private func hear(_ chunk: [Float]) async -> String? {
         let started = ProcessInfo.processInfo.systemUptime
-        let text = await recogniser.hear(chunk)
-        load.audio += Double(chunk.count) / LiveAudioBacklog.sampleRate
-        load.model += ProcessInfo.processInfo.systemUptime - started
-        return text
+        defer { load.model += ProcessInfo.processInfo.systemUptime - started }
+        return await recogniser.hear(chunk)
     }
 
     private func draft(_ text: Substring) async {
@@ -174,6 +180,14 @@ actor CallPrompter {
     }
 
     private func translate(_ text: String) async -> String? {
+        // One request at a time: past the limit it is cancelled but may live on,
+        // and until it returns the phrases stay in the original.
+        guard !Task.isCancelled, request == nil else { return nil }
+        let request = Task { [translator] in
+            defer { self.request = nil }
+            return try await translator.translate(text)
+        }
+        self.request = request
         let started = ProcessInfo.processInfo.systemUptime
         defer {
             let seconds = ProcessInfo.processInfo.systemUptime - started
@@ -182,11 +196,16 @@ actor CallPrompter {
             load.slowest = max(load.slowest, seconds)
         }
         do {
-            return try await Deadline.run(limit: Self.translationLimit) { [translator] in
-                try await translator.translate(text)
+            return try await withTaskCancellationHandler {
+                try await Deadline.run(limit: Self.translatorLimit) { try await request.value }
+            } onCancel: {
+                request.cancel()
             }
         } catch {
-            if load.failures == 0 { Log.error("Call translation: a phrase was not translated — \(error.localizedDescription)") }
+            request.cancel()
+            // The kind only: a description could carry the text.
+            let kind = error as NSError
+            if load.failures == 0 { Log.error("Call translation: a phrase was not translated — \(kind.domain) \(kind.code)") }
             load.failures += 1
             return nil
         }
@@ -224,8 +243,8 @@ struct CallRecogniser: CallRecognising {
         return "The speech model could not be loaded. Turn call translation off and on to try again."
     }
 
-    func hear(_ chunk: [Float]) async -> String {
-        await transcriber.append(chunk)
+    func hear(_ chunk: [Float]) async -> String? {
+        guard await transcriber.append(chunk) else { return nil }
         return await transcriber.draft()
     }
 
