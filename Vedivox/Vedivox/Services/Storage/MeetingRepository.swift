@@ -210,12 +210,22 @@ struct MeetingRepository {
     }
 
     func segments(for meetingId: String) async throws -> [TranscriptSegment] {
-        try await db.reader.read { db in
-            try TranscriptSegment
-                .filter(TranscriptSegment.Columns.meetingId == meetingId)
-                .order(TranscriptSegment.Columns.startTime)
-                .fetchAll(db)
-        }
+        try await db.reader.read { try Self.segments($0, for: meetingId) }
+    }
+
+    private static func segments(_ db: Database, for meetingId: String) throws -> [TranscriptSegment] {
+        try TranscriptSegment
+            .filter(TranscriptSegment.Columns.meetingId == meetingId)
+            .order(TranscriptSegment.Columns.startTime)
+            .fetchAll(db)
+    }
+
+    /// The row as it is now, for the transaction that ends a split, trim or
+    /// merge: the copy read before the audio work is minutes old, and saving it
+    /// undid the title, description or series set meanwhile.
+    private static func current(_ db: Database, _ id: String) throws -> Meeting {
+        guard let meeting = try Meeting.fetchOne(db, key: id) else { throw SplitError.meetingNotFound }
+        return meeting
     }
 
     func saveSegments(_ segments: [TranscriptSegment]) async throws {
@@ -507,13 +517,13 @@ struct MeetingRepository {
     /// Split a meeting at a given time. Returns (meeting1, meeting2).
     /// Audio files are trimmed; originals saved as `*_presplit.m4a`.
     func splitMeeting(_ meetingId: String, atTime: Double, audioRoot: URL? = nil) async throws -> (Meeting, Meeting) {
-        guard var meeting1 = try await find(meetingId) else {
+        guard let original = try await find(meetingId) else {
             throw SplitError.meetingNotFound
         }
-        let allSegments = try await segments(for: meetingId)
-        let duration = meeting1.durationSeconds ?? allSegments.last?.endTime ?? atTime
+        let lastLineEnd = try await segments(for: meetingId).last?.endTime
+        let duration = original.durationSeconds ?? lastLineEnd ?? atTime
         // For the undo: the end of the last line is not the length of the meeting.
-        let (originalDuration, originalEnd) = (meeting1.durationSeconds, meeting1.endTime)
+        let (originalDuration, originalEnd) = (original.durationSeconds, original.endTime)
 
         let meeting2Id = UUID().uuidString
         let audioDir1 = try DatabaseManager.audioDirectory(for: meetingId, root: audioRoot)
@@ -536,7 +546,7 @@ struct MeetingRepository {
         }
         do {
             for (name, path) in [
-                ("mic", meeting1.micAudioPath), ("system", meeting1.systemAudioPath),
+                ("mic", original.micAudioPath), ("system", original.systemAudioPath),
                 ("mic_suppressed", Self.suppressedMicPath(in: audioDir1)),
             ] {
                 guard let path, fm.fileExists(atPath: path) else { continue }
@@ -551,58 +561,48 @@ struct MeetingRepository {
             discardCuts()
             throw error
         }
+        try await Self.audioReady?()
         let micPath2 = cuts.first { $0.name == "mic" }?.secondHalf.path
         let sysPath2 = cuts.first { $0.name == "system" }?.secondHalf.path
 
-        // Distribute segments
-        let seg2 = allSegments.filter { $0.startTime >= atTime }.map { seg in
-            var s = seg
-            s.id = nil
-            s.meetingId = meeting2Id
-            s.startTime -= atTime
-            s.endTime -= atTime
-            return s
-        }
-
-        // Create meeting2
-        let meeting2 = Meeting(
-            id: meeting2Id,
-            title: "\(meeting1.title) (2)",
-            startTime: meeting1.startTime.addingTimeInterval(atTime),
-            endTime: meeting1.endTime,
-            durationSeconds: duration - atTime,
-            language: meeting1.language,
-            seriesId: meeting1.seriesId,
-            source: meeting1.source,
-            micAudioPath: micPath2,
-            systemAudioPath: sysPath2,
-            status: .done,
-            diarizer: meeting1.diarizer,
-            foreignVoiceDecision: meeting1.foreignVoiceDecision
-        )
-
-        // Update meeting1
-        meeting1.endTime = meeting1.startTime.addingTimeInterval(atTime)
-        meeting1.durationSeconds = atTime
-        meeting1.micAudioPath = meeting1.micAudioPath.map { _ in audioDir1.appendingPathComponent("mic.m4a").path }
-        meeting1.systemAudioPath = meeting1.systemAudioPath.map { _ in audioDir1.appendingPathComponent("system.m4a").path }
-
         // DB writes — one transaction: with the three it used to be, a failure
         // in between left meeting2 created without its segments.
-        let m1 = meeting1
+        let meeting1: Meeting
+        let meeting2: Meeting
         do {
-            try await db.writer.write { db in
-                try m1.update(db)
+            (meeting1, meeting2) = try await db.writer.write { db in
+                var meeting1 = try Self.current(db, meetingId)
+                let meeting2 = Meeting(
+                    id: meeting2Id,
+                    title: "\(meeting1.title) (2)",
+                    startTime: meeting1.startTime.addingTimeInterval(atTime),
+                    endTime: meeting1.endTime,
+                    durationSeconds: duration - atTime,
+                    language: meeting1.language,
+                    seriesId: meeting1.seriesId,
+                    source: meeting1.source,
+                    micAudioPath: micPath2,
+                    systemAudioPath: sysPath2,
+                    status: .done,
+                    diarizer: meeting1.diarizer,
+                    foreignVoiceDecision: meeting1.foreignVoiceDecision
+                )
+                meeting1.endTime = meeting1.startTime.addingTimeInterval(atTime)
+                meeting1.durationSeconds = atTime
+                meeting1.micAudioPath = meeting1.micAudioPath.map { _ in audioDir1.appendingPathComponent("mic.m4a").path }
+                meeting1.systemAudioPath = meeting1.systemAudioPath.map { _ in audioDir1.appendingPathComponent("system.m4a").path }
+                try meeting1.update(db)
                 try meeting2.insert(db)
 
-                // Remove segments that belong to meeting2 from meeting1
-                for seg in allSegments where seg.startTime >= atTime {
+                // Segments past the split point move to meeting2, shifted.
+                for var seg in try Self.segments(db, for: meetingId) where seg.startTime >= atTime {
                     if let id = seg.id {
                         try db.execute(sql: "DELETE FROM transcript_segments WHERE id = ?", arguments: [id])
                     }
-                }
-                // Insert shifted segments for meeting2
-                for var seg in seg2 {
+                    seg.id = nil
+                    seg.meetingId = meeting2Id
+                    seg.startTime -= atTime
+                    seg.endTime -= atTime
                     try seg.insert(db)
                 }
 
@@ -637,6 +637,7 @@ struct MeetingRepository {
                 // half used to keep everyone, phantoms included.
                 try Self.reconcileMeetingSpeakers(db, meetingId: meetingId)
                 try Self.reconcileMeetingSpeakers(db, meetingId: meeting2Id)
+                return (meeting1, meeting2)
             }
         } catch {
             discardCuts()
@@ -777,7 +778,7 @@ struct MeetingRepository {
 
     /// Trim a meeting to keep only [keepFrom, keepTo]. Originals saved as `*_pretrim.m4a`.
     func trimMeeting(_ meetingId: String, keepFrom: Double, keepTo: Double, audioRoot: URL? = nil) async throws {
-        guard var meeting = try await find(meetingId) else {
+        guard let original = try await find(meetingId) else {
             throw SplitError.meetingNotFound
         }
 
@@ -797,7 +798,7 @@ struct MeetingRepository {
         }
         do {
             for (name, pathOpt) in [
-                ("mic", meeting.micAudioPath), ("system", meeting.systemAudioPath),
+                ("mic", original.micAudioPath), ("system", original.systemAudioPath),
                 ("mic_suppressed", Self.suppressedMicPath(in: audioDir)),
             ] {
                 guard let path = pathOpt, fm.fileExists(atPath: path) else { continue }
@@ -811,22 +812,14 @@ struct MeetingRepository {
             throw error
         }
 
-        let untrimmed = TrimInfo(startTime: meeting.startTime, endTime: meeting.endTime, durationSeconds: meeting.durationSeconds)
-        meeting.startTime = meeting.startTime.addingTimeInterval(keepFrom)
-        meeting.durationSeconds = keepTo - keepFrom
-        meeting.endTime = meeting.startTime.addingTimeInterval(keepTo - keepFrom)
-        meeting.micAudioPath = audioDir.appendingPathComponent("mic.m4a").path
-        if meeting.systemAudioPath != nil {
-            meeting.systemAudioPath = audioDir.appendingPathComponent("system.m4a").path
-        }
-        let updated = meeting
-
+        try await Self.audioReady?()
         // Segments, exclusion marks and the meeting row in ONE transaction — a
         // mark that drifts against its audio would silently hide the wrong
         // speech (transcript-exclusion-marks, group 2), and segments shifted
         // under an unchanged duration are no better.
+        let untrimmed: TrimInfo
         do {
-            try await db.writer.write { db in
+            untrimmed = try await db.writer.write { db in
                 try db.execute(
                     sql: "DELETE FROM transcript_segments WHERE meetingId = ? AND (endTime <= ? OR startTime >= ?)",
                     arguments: [meetingId, keepFrom, keepTo]
@@ -858,7 +851,17 @@ struct MeetingRepository {
                         """,
                     arguments: [keepFrom, keepFrom, keepTo, keepFrom, meetingId]
                 )
-                try updated.update(db)
+                var meeting = try Self.current(db, meetingId)
+                let untrimmed = TrimInfo(startTime: meeting.startTime, endTime: meeting.endTime, durationSeconds: meeting.durationSeconds)
+                meeting.startTime = meeting.startTime.addingTimeInterval(keepFrom)
+                meeting.durationSeconds = keepTo - keepFrom
+                meeting.endTime = meeting.startTime.addingTimeInterval(keepTo - keepFrom)
+                meeting.micAudioPath = audioDir.appendingPathComponent("mic.m4a").path
+                if meeting.systemAudioPath != nil {
+                    meeting.systemAudioPath = audioDir.appendingPathComponent("system.m4a").path
+                }
+                try meeting.update(db)
+                return untrimmed
             }
         } catch {
             discardCuts()
@@ -1002,7 +1005,7 @@ struct MeetingRepository {
     /// Merge two meetings into one. meeting1 = earlier, meeting2 = later (by startTime).
     /// meeting2 segments are moved into meeting1 with time shift, meeting2 is deleted.
     func mergeMeetings(_ id1: String, _ id2: String, audioRoot: URL? = nil) async throws -> Meeting {
-        guard var meeting1 = try await find(id1), let meeting2 = try await find(id2) else { throw SplitError.meetingNotFound }
+        guard let meeting1 = try await find(id1), let meeting2 = try await find(id2) else { throw SplitError.meetingNotFound }
 
         // Ensure chronological order
         let (early, late) = meeting1.startTime <= meeting2.startTime
@@ -1018,18 +1021,13 @@ struct MeetingRepository {
             Log.error("Merge \(lateId) into \(earlyId): diarizer mismatch ('\(early.diarizer ?? "nil")' vs '\(late.diarizer ?? "nil")') — merged meeting keeps '\(early.diarizer ?? "nil")'")
         }
 
-        // Re-fetch if swapped
-        if earlyId != id1 {
-            meeting1 = early
-        }
-
         let dir1 = try DatabaseManager.audioDirectory(for: earlyId, root: audioRoot)
         let dir2 = try DatabaseManager.audioDirectory(for: lateId, root: audioRoot)
         try Self.refuseWhileMergePending(dir1, dir2)
         // The join puts the later audio right after the earlier track, so the
         // shift is that track's length, not the field: a meeting a quit left
         // without durationSeconds shifted by 0, over the earlier lines.
-        let duration1 = await Self.audioSeconds(dir1.appendingPathComponent("mic.m4a")) ?? meeting1.durationSeconds ?? 0
+        let duration1 = await Self.audioSeconds(dir1.appendingPathComponent("mic.m4a")) ?? early.durationSeconds ?? 0
         let duration2 = await Self.audioSeconds(dir2.appendingPathComponent("mic.m4a")) ?? late.durationSeconds ?? 0
         let fm = FileManager.default
 
@@ -1070,6 +1068,7 @@ struct MeetingRepository {
             for (_, tmp) in joined { try? fm.removeItem(at: tmp) }
             throw error
         }
+        try await Self.audioReady?()
         // Crash-safe from here (cli-meeting-edit, finding 3): the journal names
         // the joined tracks, the database changes in one transaction — the
         // commit point — and only then the files are swapped. Whatever stops
@@ -1077,52 +1076,49 @@ struct MeetingRepository {
         // (`recoverInterruptedMerges`): no commit, the joins are dropped and
         // both meetings are as they were; a commit, the swap is finished and
         // Undo Merge is there.
-        let seg2 = try await segments(for: lateId)
-        let (lateTagIds, earlyTagIds) = try await db.reader.read { db in
-            let sql = "SELECT tagId FROM meeting_tags WHERE meetingId = ?"
-            return (try String.fetchAll(db, sql: sql, arguments: [lateId]), try String.fetchAll(db, sql: sql, arguments: [earlyId]))
-        }
-        let mergedDescription = [meeting1.description, late.description]
-            .compactMap { $0?.isEmpty == false ? $0 : nil }
-            .joined(separator: "\n\n")
-        let mergeInfo: [String: Any] = [
-            "meeting1Description": meeting1.description as Any,
-            "meeting2Description": late.description as Any,
-            "mergedDescription": mergedDescription,
-            "meeting2TagIds": lateTagIds,
-            // Undo takes back only the tags the merge brought (finding 6).
-            "meeting1TagIds": earlyTagIds,
-            "mergedId": lateId,
-            "splitTime": duration1,
-            "meeting2Title": late.title,
-            "meeting2StartTime": late.startTime.timeIntervalSince1970,
-            "meeting2EndTime": (late.endTime ?? late.startTime).timeIntervalSince1970,
-            "meeting2Duration": duration2,
-            "meeting2SeriesId": late.seriesId as Any,
-            "meeting2Language": late.language,
-            "meeting2Source": late.source.rawValue,
-            "meeting2ForeignVoiceDecision": late.foreignVoiceDecision.rawValue,
-            Self.joinedTracksKey: joined.map(\.name),
-        ]
         let pendingURL = dir1.appendingPathComponent(Self.mergePendingFile)
+        let joinedTracks = joined.map(\.name)
+        let merged: Meeting
         do {
-            try JSONSerialization.data(withJSONObject: mergeInfo, options: .prettyPrinted).write(to: pendingURL)
-        } catch {
-            for (_, tmp) in joined { try? fm.removeItem(at: tmp) }
-            throw error
-        }
-        try Self.simulateCrash(at: .journalWritten)
+            merged = try await db.writer.write { db in
+                var meeting1 = try Self.current(db, earlyId)
+                let late = try Self.current(db, lateId)
+                let seg2 = try Self.segments(db, for: lateId)
+                let tagsSQL = "SELECT tagId FROM meeting_tags WHERE meetingId = ?"
+                let mergedDescription = [meeting1.description, late.description]
+                    .compactMap { $0?.isEmpty == false ? $0 : nil }
+                    .joined(separator: "\n\n")
+                let mergeInfo: [String: Any] = [
+                    "meeting1Description": meeting1.description as Any,
+                    "meeting2Description": late.description as Any,
+                    "mergedDescription": mergedDescription,
+                    "meeting2TagIds": try String.fetchAll(db, sql: tagsSQL, arguments: [lateId]),
+                    // Undo takes back only the tags the merge brought (finding 6).
+                    "meeting1TagIds": try String.fetchAll(db, sql: tagsSQL, arguments: [earlyId]),
+                    "mergedId": lateId,
+                    "splitTime": duration1,
+                    "meeting2Title": late.title,
+                    "meeting2StartTime": late.startTime.timeIntervalSince1970,
+                    "meeting2EndTime": (late.endTime ?? late.startTime).timeIntervalSince1970,
+                    "meeting2Duration": duration2,
+                    "meeting2SeriesId": late.seriesId as Any,
+                    "meeting2Language": late.language,
+                    "meeting2Source": late.source.rawValue,
+                    "meeting2ForeignVoiceDecision": late.foreignVoiceDecision.rawValue,
+                    Self.joinedTracksKey: joinedTracks,
+                ]
+                // Inside the transaction, before the commit: the journal
+                // describes exactly the rows the merge takes.
+                try JSONSerialization.data(withJSONObject: mergeInfo, options: .prettyPrinted).write(to: pendingURL)
+                try Self.simulateCrash(at: .journalWritten)
 
-        meeting1.durationSeconds = duration1 + duration2
-        meeting1.endTime = late.endTime ?? meeting1.endTime
-        meeting1.description = mergedDescription.isEmpty ? nil : mergedDescription
-        meeting1.micAudioPath = dir1.appendingPathComponent("mic.m4a").path
-        if meeting1.systemAudioPath != nil {
-            meeting1.systemAudioPath = dir1.appendingPathComponent("system.m4a").path
-        }
-        let merged = meeting1
-        do {
-            try await db.writer.write { db in
+                meeting1.durationSeconds = duration1 + duration2
+                meeting1.endTime = late.endTime ?? meeting1.endTime
+                meeting1.description = mergedDescription.isEmpty ? nil : mergedDescription
+                meeting1.micAudioPath = dir1.appendingPathComponent("mic.m4a").path
+                if meeting1.systemAudioPath != nil {
+                    meeting1.systemAudioPath = dir1.appendingPathComponent("system.m4a").path
+                }
                 for var seg in seg2 {
                     let oldId = seg.id
                     seg.id = nil
@@ -1151,7 +1147,7 @@ struct MeetingRepository {
                           AND NOT EXISTS (SELECT 1 FROM meeting_speakers WHERE meetingId = ? AND speakerId = ?)
                         """, arguments: [earlyId, lateId, speakerId, earlyId, speakerId])
                 }
-                try merged.save(db)
+                try meeting1.update(db)
                 try db.execute(sql: "DELETE FROM meeting_speakers WHERE meetingId = ?", arguments: [lateId])
                 try db.execute(
                     sql: "INSERT OR IGNORE INTO meeting_tags (meetingId, tagId) SELECT ?, tagId FROM meeting_tags WHERE meetingId = ?",
@@ -1159,8 +1155,9 @@ struct MeetingRepository {
                 )
                 try db.execute(sql: "DELETE FROM meeting_tags WHERE meetingId = ?", arguments: [lateId])
                 _ = try Meeting.deleteOne(db, key: lateId)
+                return meeting1
             }
-        } catch {
+        } catch where !(error is SimulatedCrash) {
             // Rolled back: nothing of the merge is visible yet.
             for (_, tmp) in joined { try? fm.removeItem(at: tmp) }
             try? fm.removeItem(at: pendingURL)
@@ -1195,6 +1192,9 @@ struct MeetingRepository {
     /// Points where a test stops a merge as a crash would (cli-meeting-edit).
     enum MergeStep { case journalWritten, committed, undoCommitted }
     struct SimulatedCrash: Error {}
+    /// Runs when the audio of a split, trim, merge or undone merge is ready and
+    /// nothing is saved yet: a test edits the meeting here, as the owner would.
+    nonisolated(unsafe) static var audioReady: (() async throws -> Void)?
     nonisolated(unsafe) static var crashAt: MergeStep?
     private static func simulateCrash(at step: MergeStep) throws {
         if crashAt == step { throw SimulatedCrash() }
@@ -1283,7 +1283,7 @@ struct MeetingRepository {
 
     /// Undo merge: split back into two meetings at the original splitTime.
     func undoMerge(_ meetingId: String, audioRoot: URL? = nil) async throws {
-        guard var meeting1 = try await find(meetingId) else { throw SplitError.meetingNotFound }
+        guard let meeting1 = try await find(meetingId) else { throw SplitError.meetingNotFound }
         let dir1 = try DatabaseManager.audioDirectory(for: meetingId, root: audioRoot)
         let fm = FileManager.default
 
@@ -1333,6 +1333,7 @@ struct MeetingRepository {
             throw error
         }
 
+        try await Self.audioReady?()
         let allSegments = try await segments(for: meetingId)
         let seg2 = allSegments.filter { $0.startTime >= splitTime }
 
@@ -1356,17 +1357,11 @@ struct MeetingRepository {
                 rawValue: info["meeting2ForeignVoiceDecision"] as? String ?? ""
             ) ?? meeting1.foreignVoiceDecision
         )
-        // The first meeting's own description comes back unless it was edited
-        // since the merge.
-        if meeting1.description ?? "" == info["mergedDescription"] as? String {
-            meeting1.description = info["meeting1Description"] as? String
-        }
         let meeting2TagIds = info["meeting2TagIds"] as? [String] ?? []
         // Absent in merges made before it was recorded: their tags stay put.
         let broughtTagIds = (info["meeting1TagIds"] as? [String]).map { Set(meeting2TagIds).subtracting($0) } ?? []
-        meeting1.durationSeconds = splitTime
-        meeting1.endTime = meeting1.startTime.addingTimeInterval(splitTime)
-        let updated1 = meeting1
+        let mergedDescription = info["mergedDescription"] as? String
+        let ownDescription = info["meeting1Description"] as? String
 
         do {
             // One transaction, meeting2 first: its segments reference its row.
@@ -1425,7 +1420,15 @@ struct MeetingRepository {
                     arguments: [splitTime, meetingId, splitTime]
                 )
 
-                try updated1.update(db)
+                var meeting1 = try Self.current(db, meetingId)
+                // The first meeting's own description comes back unless it was
+                // edited since the merge.
+                if meeting1.description ?? "" == mergedDescription {
+                    meeting1.description = ownDescription
+                }
+                meeting1.durationSeconds = splitTime
+                meeting1.endTime = meeting1.startTime.addingTimeInterval(splitTime)
+                try meeting1.update(db)
             }
         } catch {
             try? fm.removeItem(at: dir2)
