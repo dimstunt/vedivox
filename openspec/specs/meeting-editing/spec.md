@@ -68,3 +68,36 @@ Deleting from the window SHALL NOT delete a meeting that is being recorded or pr
 - **WHEN** the user deletes the selection
 - **THEN** two meetings are deleted, and the one in processing stays
 - **AND** the warning names it
+
+### Requirement: An edit keeps what the user changes meanwhile
+
+Trim, Split, Merge and Undo Merge SHALL keep a title, description, series or line changed while
+their audio is being cut or joined. A meeting deleted in that time SHALL NOT come back.
+
+This requirement exists because the audio of a long meeting takes minutes, and the edit used to
+save the meeting as it had read it before.
+
+#### Scenario: A rename during a split
+
+- **GIVEN** a split is cutting the audio of a meeting
+- **WHEN** the user renames the meeting and corrects a line
+- **THEN** after the split the new title and the corrected line are there
+
+### Requirement: Reprocess, edit and delete do not run over each other
+
+Split, Trim and Merge SHALL be refused, changing nothing, for a meeting that is being recorded,
+processed or reprocessed, and their undos for one that is being reprocessed; Reprocess SHALL be
+refused for a meeting being edited. A meeting under either SHALL NOT be deleted. The refusal SHALL say that the meeting is busy, in the
+window and in the command line.
+
+#### Scenario: A trim during a reprocess
+
+- **GIVEN** a meeting is being reprocessed
+- **WHEN** the user trims it
+- **THEN** the trim is refused with a message, and the reprocess goes on
+
+#### Scenario: A deletion during a merge
+
+- **GIVEN** a merge of two meetings is running
+- **WHEN** one of them is deleted from the command line
+- **THEN** nothing is deleted, and the answer says the meeting is being edited
