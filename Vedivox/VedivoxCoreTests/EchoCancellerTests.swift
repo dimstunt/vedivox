@@ -126,10 +126,14 @@ final class EchoCancellerTests: XCTestCase {
 
     /// «Recognises» a window by naming the seconds in which something sounds.
     private static func loudSeconds(_ window: [Float]) -> [TokenGrouper.Segment] {
-        (0 ..< window.count / rate).compactMap { second in
-            power(window, Double(second) ..< Double(second + 1)) > 2e-4
-                ? .init(startTime: Double(second), endTime: Double(second + 1), text: "x", confidence: nil) : nil
+        var segments: [TokenGrouper.Segment] = []
+        for second in 0 ..< window.count / rate {
+            let start = Double(second)
+            let end = start + 1
+            guard power(window, start ..< end) > 2e-4 else { continue }
+            segments.append(TokenGrouper.Segment(startTime: start, endTime: end, text: "x", confidence: nil))
         }
+        return segments
     }
 
     /// Feeds both taps in blocks of their own sizes, the way a recording does,
