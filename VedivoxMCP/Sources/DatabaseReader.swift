@@ -93,7 +93,7 @@ package final class DatabaseReader: Sendable {
     /// Lists meetings with optional filters.
     ///
     /// - Parameters:
-    ///   - speaker: Partial speaker name match (LIKE %name%).
+    ///   - speaker: Partial match on any of a speaker's names: English, Russian or nickname.
     ///   - dateFrom: Start date filter (YYYY-MM-DD), inclusive.
     ///   - dateTo: End date filter (YYYY-MM-DD), inclusive.
     ///   - series: Partial series name match (LIKE %name%).
@@ -120,12 +120,14 @@ package final class DatabaseReader: Sendable {
             var joins = ""
 
             if let speaker, !speaker.isEmpty {
-                joins += """
-                     JOIN meeting_speakers ms ON ms.meetingId = m.id \
-                    JOIN speakers sp ON sp.id = ms.speakerId
-                    """
-                clauses.append("sp.nameEn LIKE ?")
-                arguments.append("%\(speaker)%")
+                // Matched in Swift: SQLite's LIKE ignores case only for ASCII letters.
+                let matching = try Speaker.fetchAll(db, sql: "SELECT * FROM speakers").filter {
+                    [$0.nameEn, $0.nameRu, $0.nickname].contains { $0?.localizedStandardContains(speaker) == true }
+                }
+                let ids = matching.map { _ in "?" }.joined(separator: ", ")
+                joins += " JOIN meeting_speakers ms ON ms.meetingId = m.id"
+                clauses.append("ms.speakerId IN (\(ids))")
+                arguments.append(contentsOf: matching.map { $0.id as any DatabaseValueConvertible })
             }
 
             // Meetings where ALL of the given speakers took part.
