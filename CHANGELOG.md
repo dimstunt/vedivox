@@ -3,6 +3,15 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Fixed
+
+- **What is kept out of the transcript is what was said at that moment.** Mute in Zoom or Teams, the
+  «not in the transcript» button and dictation were placed late by the time the microphone took to open
+  (seconds on AirPods) and off by any sleep of the Mac during the recording, so words said on mute could
+  show up. The length of the meeting no longer counts the sleep either.
+
 ## 0.6.1 — 2026-12-09
 
 Coming from 0.6.0, install this version by hand once (`brew upgrade --cask --greedy vedivox` or

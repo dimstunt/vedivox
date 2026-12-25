@@ -1780,11 +1780,11 @@ final class AppState {
     /// meeting's bounds if that turns up in practice.
     private func markDictation(start: Date, end: Date, text: String) {
         guard recordingVM.isRecording, let meetingId = recordingVM.currentMeetingId,
-              let meetingStart = recordingVM.recordingStartTime else { return }
+              let clock = recordingVM.recordingClock else { return }
         let mark = MeetingMark(
             meetingId: meetingId,
-            startTime: max(0, start.timeIntervalSince(meetingStart)),
-            endTime: max(0, end.timeIntervalSince(meetingStart)),
+            startTime: clock.elapsed(at: start),
+            endTime: clock.elapsed(at: end),
             track: .mic, kind: .excluded, source: .dictation,
             text: text.isEmpty ? nil : text
         )
@@ -1834,12 +1834,12 @@ final class AppState {
     /// silently does nothing is indistinguishable from a broken one, so the
     /// no-op case says so in a notification instead of staying quiet.
     func toggleExclusion() {
-        guard recordingVM.isRecording, let meetingId = recordingVM.currentMeetingId else {
+        guard recordingVM.isRecording, let meetingId = recordingVM.currentMeetingId,
+              let elapsed = recordingVM.recordingClock?.elapsed else {
             Log.info("Exclusion toggle: pressed with no active meeting recording — nothing to exclude")
             notificationService.notifyExclusionUnavailable()
             return
         }
-        let elapsed = recordingVM.recordingDuration
         Log.info("Exclusion toggle: pressed at \(String(format: "%.1f", elapsed))s, meeting \(meetingId), active=\(exclusionToggle.isActive)")
         Task {
             await exclusionToggle.toggle(meetingId: meetingId, elapsed: elapsed)

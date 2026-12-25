@@ -317,4 +317,16 @@ final class MeetingLiveTranscriptTests: XCTestCase {
                 + "queue max 30.0 s, dropped 3.0 s of 120.0 s, tap 1200 calls 48.0 ms total 2.10 ms max"
         )
     }
+
+    /// The recording was 4 s in when the input had opened: text and marks count
+    /// from its files' second zero, and so does «how long».
+    func testBeginsWhereTheRecordingIs() async {
+        let clock = TestClock()
+        let live = MeetingLiveTranscript(mic: FakeRecogniser(), system: FakeRecogniser(), clock: clock.read)
+        await live.begin(elapsed: 4)
+        clock.set(103)
+        let elapsed = await live.snapshot().elapsed
+        XCTAssertEqual(elapsed, 7, accuracy: 0.001)
+        await live.end()
+    }
 }

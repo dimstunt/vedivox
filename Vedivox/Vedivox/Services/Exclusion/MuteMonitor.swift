@@ -220,14 +220,13 @@ final class MuteMonitor {
         self.markRepo = markRepo
     }
 
-    /// `recordingStart` is the clock marks live on (`RecordingViewModel.recordingStartTime`).
-    func recordingStarted(meetingId: String, recordingStart: Date) {
+    func recordingStarted(meetingId: String, clock: RecordingClock) {
         guard task == nil, Self.isEnabled() else { return }
         let stop = OSAllocatedUnfairLock(initialState: false)
         stopRequested = stop
         task = Task.detached(priority: .utility) { [markRepo, openMute] in
             await Self.poll(
-                meetingId: meetingId, recordingStart: recordingStart, stop: stop, markRepo: markRepo, openMute: openMute
+                meetingId: meetingId, clock: clock, stop: stop, markRepo: markRepo, openMute: openMute
             )
             openMute.withLock { $0 = nil }
         }
@@ -246,7 +245,7 @@ final class MuteMonitor {
 
     private nonisolated static func poll(
         meetingId: String,
-        recordingStart: Date,
+        clock: RecordingClock,
         stop: OSAllocatedUnfairLock<Bool>,
         markRepo: MarkRepository,
         openMute: OSAllocatedUnfairLock<TimeInterval?>
@@ -262,7 +261,7 @@ final class MuteMonitor {
         while !stop.withLock({ $0 }) {
             let (state, from) = read(readers)
             if let from { source = from }
-            let elapsed = Date().timeIntervalSince(recordingStart)
+            let elapsed = clock.elapsed
             if state != last {
                 Log.info("Call mute: \(state) at \(String(format: "%.1f", elapsed))s source=\(source.rawValue) meeting=\(meetingId)")
                 last = state
