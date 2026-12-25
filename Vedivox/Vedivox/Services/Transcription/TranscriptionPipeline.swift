@@ -398,6 +398,7 @@ actor TranscriptionPipeline {
 
         let (remappedDiarization, labelToDbId) = applyMatcherResults(
             diarization,
+            track: "system",
             speakerEmbeddings: speakerEmbeddings,
             matchResults: matchResults
         )
@@ -775,6 +776,7 @@ actor TranscriptionPipeline {
 
         let (remappedDiarization, labelToDbId) = applyMatcherResults(
             diarization,
+            track: "import",
             speakerEmbeddings: speakerEmbeddings,
             matchResults: matchResults
         )
@@ -954,6 +956,7 @@ actor TranscriptionPipeline {
     /// reserved-labels wiring without a full pipeline run.
     func applyMatcherResults(
         _ segments: [DiarizationService.DiarizationSegment],
+        track: String,
         speakerEmbeddings: [String: [Float]],
         matchResults: [String: SpeakerMatcher.Resolution],
         reservedLabels: Set<String> = [],
@@ -969,6 +972,7 @@ actor TranscriptionPipeline {
             reservedLabels: reservedLabels,
             boundLabels: boundLabels
         )
+        Log.info("Two-stage: \(track) track — \(out.breakdown.summary)")
         return (segments: out.segments, labelToDbId: out.labelToDbId)
     }
 
@@ -1142,6 +1146,7 @@ actor TranscriptionPipeline {
                 let boundLabels = try await meetingRepo.speakerLabelBindings(meetingId: meetingId)
                 let (remapped, labelToDbId) = applyMatcherResults(
                     micDiarResult.segments,
+                    track: "mic",
                     speakerEmbeddings: micDiarResult.speakerEmbeddings,
                     matchResults: micMatchResults,
                     reservedLabels: reservedLabels,
