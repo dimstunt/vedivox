@@ -78,3 +78,9 @@ canonical spelling of several words SHALL stay as it is.
 Every processing and every dictation SHALL write one log line with the number of
 terms loaded, the number of unreadable lines if any, and the number of
 replacements made, not counting restored «ё».
+
+#### Scenario: A line that cannot be read
+
+- **GIVEN** the vocabulary has two terms and a line with nothing before the colon
+- **WHEN** a meeting is processed
+- **THEN** the log has a line with 2 terms, 1 unreadable line and the number of replacements
