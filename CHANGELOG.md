@@ -3,6 +3,16 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Fixed
+
+- **"Participant — keep" and "Bring back" return only the lines hidden as foreign voices.** Lines
+  hidden by mute in the call, by a dictation, by the "not in transcript" toggle or by hand stay
+  hidden, and the notice no longer counts them. Answers given in earlier versions stay as they
+  are: lines hidden then with "Background — hide" come back through the hidden-lines counter and
+  **Restore**.
+
 ## 0.6.1 — 2026-12-09
 
 Coming from 0.6.0, install this version by hand once (`brew upgrade --cask --greedy vedivox` or
