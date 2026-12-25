@@ -234,60 +234,39 @@ actor TranscriptionPipeline {
         var micStats = try AudioConverter.verify(source: micAudioURL, result: micConvertedURL)
         var attention: [String] = []
 
-        // Echo suppression: gate mic audio where system audio is active.
-        // Explicit true/false comes from the reprocess UI / MCP; nil (fresh
-        // recordings) autodetects speaker bleed via envelope correlation.
+        // Echo suppression: without headphones the call is in the microphone
+        // too. nil (fresh recordings) finds the stretches where it is and takes
+        // out the repeat; an explicit true from the reprocess UI / MCP mutes
+        // the microphone wherever the call sounds, false leaves it alone.
         let suppressedM4A = audioDir.appendingPathComponent("mic_suppressed.m4a")
         let suppressedWAV = audioDir.appendingPathComponent("mic_suppressed_16k.wav")
         var micTranscriptionURL = micConvertedURL
 
-        var preloadedMic: [Float]?
-        var preloadedSys: [Float]?
-        var applySuppression: Bool
-        if let explicit = suppressEcho {
-            applySuppression = explicit
-        } else {
+        var suppressed: [Float]?
+        if suppressEcho != false {
             do {
                 let micSamples = try AudioGate.loadSamples(from: micConvertedURL)
                 let sysSamples = try AudioGate.loadSamples(from: systemConvertedURL)
-                let detection = EchoDetector.detectSpeakerBleed(
-                    micSamples: micSamples,
-                    systemSamples: sysSamples,
-                    sampleRate: 16000
-                )
-                applySuppression = detection.isSpeakerMode
-                preloadedMic = micSamples
-                preloadedSys = sysSamples
-                Log.info("Echo autodetect: \(Int(detection.highCorrFraction * 100))% high-corr windows (\(detection.validWindows) valid) → \(detection.isSpeakerMode ? "SPEAKER, applying gate" : "headphones, no gate")")
+                suppressed = suppressEcho == true
+                    ? AudioGate.apply(micSamples: micSamples, systemSamples: sysSamples, sampleRate: 16000)
+                    : EchoCanceller.suppress(mic: micSamples, system: sysSamples)
             } catch {
-                Log.error("Echo autodetect failed, assuming headphones: \(error.localizedDescription)")
-                applySuppression = false
+                Log.error("Echo suppression failed, using original mic: \(error.localizedDescription)")
             }
         }
 
-        if applySuppression {
-            Log.info("Applying echo suppression gate")
+        if let suppressed {
             do {
-                let micSamples = try preloadedMic ?? AudioGate.loadSamples(from: micConvertedURL)
-                let sysSamples = try preloadedSys ?? AudioGate.loadSamples(from: systemConvertedURL)
-                Log.info("Gate input: mic=\(micSamples.count) samples, sys=\(sysSamples.count) samples")
+                let zeroCount = suppressed.count { $0 == 0 }
+                Log.info("Echo suppression: \(zeroCount)/\(suppressed.count) samples zeroed (\(zeroCount * 100 / max(suppressed.count, 1))%)")
 
-                let gated = AudioGate.apply(
-                    micSamples: micSamples,
-                    systemSamples: sysSamples,
-                    sampleRate: 16000
-                )
-
-                let zeroCount = gated.filter { $0 == 0.0 }.count
-                Log.info("Gate result: \(zeroCount)/\(gated.count) samples zeroed (\(gated.count > 0 ? zeroCount * 100 / gated.count : 0)%)")
-
-                try AudioGate.writeSamples(gated, to: suppressedWAV)
-                // The gate removes energy on purpose; only the duration is checked.
+                try AudioGate.writeSamples(suppressed, to: suppressedWAV)
+                // Suppression removes energy on purpose; only the duration is checked.
                 try AudioConverter.verify(source: micConvertedURL, result: suppressedWAV, requireEnergy: false)
                 micTranscriptionURL = suppressedWAV
                 // «Sounded but no transcript» must look at what is transcribed:
-                // a mic the gate emptied as a copy of the system track is not a
-                // lost track (three BlackHole loopback runs went needsAttention).
+                // a mic emptied as a copy of the system track is not a lost
+                // track (three BlackHole loopback runs went needsAttention).
                 micStats = try AudioConverter.trackStats(of: suppressedWAV)
 
                 try await AudioConverter.compressToAAC(input: suppressedWAV, output: suppressedM4A)
@@ -662,7 +641,15 @@ actor TranscriptionPipeline {
         if let mic {
             let from = mic.tail.from
             do {
-                let lines = try await transcriptionService.transcribe(mic.url).segments.map {
+                var url = mic.url
+                if let system, let cleaned = try EchoCanceller.suppress(
+                    mic: AudioGate.loadSamples(from: mic.url), from: from,
+                    system: AudioGate.loadSamples(from: system.url), from: system.tail.from
+                ) {
+                    url = mic.url.deletingLastPathComponent().appendingPathComponent("mic_suppressed_16k.wav")
+                    try AudioGate.writeSamples(cleaned, to: url)
+                }
+                let lines = try await transcriptionService.transcribe(url).segments.map {
                     LiveTailAnalysis.Line(start: from + $0.startTime, end: from + $0.endTime, text: $0.text)
                 }
                 analysis.mic = .init(from: from, to: from + mic.tail.duration, lines: lines)
