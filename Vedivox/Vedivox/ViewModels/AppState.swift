@@ -2280,7 +2280,8 @@ extension AppState {
             return .failure(message, reason: .failed)
         }
         let systemAudio = !recordingVM.systemAudioUnavailable
-        let note = systemAudio ? "" : " (microphone only: system audio unavailable)"
+        let note = (systemAudio ? "" : " (microphone only: system audio unavailable)")
+            + (recordingVM.lowSpaceWarning.map { ". \($0)" } ?? "")
         return .success(
             "Recording started: \(id)\(note)",
             data: ["meeting_id": id, "system_audio": systemAudio ? "1" : "0"]
