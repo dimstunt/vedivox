@@ -3,6 +3,14 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Fixed
+
+- **A full disk during a recording is no longer silent.** Vedivox says that the recording is not being
+  saved (a banner, the menu bar, one notification) and picks up by itself once there is space, with
+  silence in place of what was lost, so the two tracks stay in step. The meeting keeps a "!".
+
 ## 0.6.1 — 2026-12-09
 
 Coming from 0.6.0, install this version by hand once (`brew upgrade --cask --greedy vedivox` or

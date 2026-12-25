@@ -304,6 +304,8 @@ automatic database backups made before an update.
   in short pieces, and restarting the capture (Vedivox tries three times on its own) did not fix
   it. In the call app, switch the speaker to another device and back; the banner goes away about a
   minute after the sound is whole again. The meeting keeps a "!" because part of the call is lost.
+- "The recording is not being saved" during a recording: the disk is most likely full. Free up some
+  space and the recording picks up by itself; the lost part becomes silence, and the meeting keeps a "!".
 - "Updating your library…" on the first launch after an update: Vedivox copies the database into
   `~/Library/Application Support/Vedivox/backups/` (the newest three are kept), then applies the new
   version's changes. A large library takes a minute or two; meetings reappear when it is done.

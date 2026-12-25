@@ -115,6 +115,9 @@ actor SystemAudioCapture {
     /// yet. False before the first callback and with no recording.
     var heardSound: Bool { audioWriter?.heardSound ?? false }
 
+    /// Whether the running recording's frames reach the disk.
+    var writeHealth: RecordingWriteHealth { audioWriter?.writeHealth ?? RecordingWriteHealth() }
+
     /// The call audio comes through chopped and `TapChopDetector.maxRebuilds`
     /// rebuilds of the tap did not fix it: the owner is told.
     private(set) var callAudioChopped = false
@@ -802,7 +805,7 @@ actor SystemAudioCapture {
 
 // MARK: - Thread-safe audio writer (native format, no conversion)
 
-private final class SystemAudioWriter: @unchecked Sendable {
+final class SystemAudioWriter: @unchecked Sendable {
     let fileURL: URL
     let sampleRate: Double
     let channelCount: UInt32
@@ -821,8 +824,20 @@ private final class SystemAudioWriter: @unchecked Sendable {
         return info
     }()
 
-    /// Total frames written (for diagnostics).
+    /// Frames that are in the file.
     private(set) var totalFramesWritten: Int64 = 0
+    /// Frames the disk refused. The first writes that work again pay them with
+    /// silence, so what follows stays in its place.
+    private var unwritten: Int64 = 0
+    private var writeErrors = 0
+    /// Where the next frame belongs, whether or not the disk keeps up.
+    private var framePosition: Int64 { totalFramesWritten + unwritten }
+
+    var writeHealth: RecordingWriteHealth {
+        lock.lock()
+        defer { lock.unlock() }
+        return RecordingWriteHealth(failing: unwritten > 0, lostAudio: writeErrors > 0)
+    }
 
     private var callbackCount = 0
 
@@ -965,7 +980,7 @@ private final class SystemAudioWriter: @unchecked Sendable {
             if silenceFrames > 0 {
                 writeSilence(frameCount: silenceFrames)
                 Log.info("Prepended \(silenceFrames) silence frames (\(Self.seconds(silenceFrames, at: sampleRate)) sec)")
-                rateTracker.noteDiscontinuity(framePosition: totalFramesWritten)
+                rateTracker.noteDiscontinuity(framePosition: framePosition)
             }
 
         case .contiguous:
@@ -975,7 +990,7 @@ private final class SystemAudioWriter: @unchecked Sendable {
             measurement.restart()
             if fill > 0 {
                 writeSilence(frameCount: fill)
-                rateTracker.noteDiscontinuity(framePosition: totalFramesWritten)
+                rateTracker.noteDiscontinuity(framePosition: framePosition)
             }
             if fill < counted {
                 Log.warning("sampleTime jumped forward by \(counted) frames but wall clock allows only \(fill) (\(Self.seconds(fill, at: sampleRate)) sec) — counter discontinuity (device rebuild?), resynced")
@@ -987,20 +1002,19 @@ private final class SystemAudioWriter: @unchecked Sendable {
             measurement.restart()
             if fill > 0 {
                 writeSilence(frameCount: fill)
-                rateTracker.noteDiscontinuity(framePosition: totalFramesWritten)
+                rateTracker.noteDiscontinuity(framePosition: framePosition)
             }
             Log.warning("sampleTime jumped backward by \(frames) frames — counter discontinuity (device rebuild?), \(fill) silence frames by wall clock, resynced")
         }
 
         // Write the actual audio data (in native tap format — no conversion)
         if inputFrames > 0 {
-            try? file.write(from: buffer)
-            totalFramesWritten += Int64(inputFrames)
+            if payUnwritten() { write(buffer) } else { unwritten += Int64(inputFrames) }
             let peak = SystemAudioCapture.peak(inputData)
             peakSinceLine = max(peakSinceLine, peak)
             if !heard, peak > 0 {
                 heard = true
-                Log.info("System track: first sound after \(String(format: "%.1f", Double(totalFramesWritten) / sampleRate)) sec")
+                Log.info("System track: first sound after \(String(format: "%.1f", Double(framePosition) / sampleRate)) sec")
             }
             if peak == 0 {
                 zeroRunFrames += inputFrames
@@ -1028,7 +1042,7 @@ private final class SystemAudioWriter: @unchecked Sendable {
         // frames-per-wall-second and record segment boundaries for correction.
         if let newSegment = rateTracker.addCallback(
             hostNanos: Self.hostTimeNanos(hostTime),
-            framePosition: totalFramesWritten
+            framePosition: framePosition
         ) {
             let fileSeconds = Double(newSegment.startFrame) / sampleRate
             Log.warning(
@@ -1065,19 +1079,38 @@ private final class SystemAudioWriter: @unchecked Sendable {
 
     /// Write silence in the tap's native format.
     private func writeSilence(frameCount: Int) {
-        let chunkSize = 4096
-        var remaining = frameCount
-        while remaining > 0 {
-            let count = AVAudioFrameCount(min(remaining, chunkSize))
+        unwritten += Int64(frameCount)
+        payUnwritten()
+    }
+
+    /// Fills everything owed with silence; false while the disk refuses.
+    @discardableResult
+    private func payUnwritten() -> Bool {
+        while unwritten > 0 {
+            let count = AVAudioFrameCount(min(unwritten, 4096))
             guard let silenceBuffer = AVAudioPCMBuffer(
                 pcmFormat: tapFormat,
                 frameCapacity: count
-            ) else { break }
+            ) else { return false }
             silenceBuffer.frameLength = count
             // Zero-initialized memory = silence
-            try? file.write(from: silenceBuffer)
-            totalFramesWritten += Int64(count)
-            remaining -= Int(count)
+            unwritten -= Int64(count)
+            guard write(silenceBuffer) else { return false }
         }
+        return true
+    }
+
+    /// A write that fails (a full disk) may still have put in a part of its frames.
+    @discardableResult
+    private func write(_ buffer: AVAudioPCMBuffer) -> Bool {
+        let (written, failure) = file.writeCounting(buffer)
+        totalFramesWritten += written
+        guard let failure else { return true }
+        unwritten += Int64(buffer.frameLength) - written
+        writeErrors += 1
+        if writeErrors <= 5 || writeErrors % 1000 == 0 {
+            Log.error("System track write error #\(writeErrors): \(failure)")
+        }
+        return false
     }
 }

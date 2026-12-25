@@ -29,6 +29,10 @@ final class RecordingViewModel {
     var systemAudioChopped = false
     /// The chop warning was up at some point: the meeting gets its «!».
     @ObservationIgnored private var choppedCallSeen = false
+    /// The disk refuses the audio (full, most likely): banner, menu bar line,
+    /// one notification per recording.
+    var audioNotSaved = false
+    @ObservationIgnored private var notSavedNotified = false
 
     private let audioSession: any AudioSessionProtocol
     private let meetingRepo: MeetingRepository
@@ -168,6 +172,8 @@ final class RecordingViewModel {
         let choppedCall = choppedCallSeen
         appState.menuBarController.setStatusLine(nil)
 
+        // Asked before the captures go: they take the answer with them.
+        let lostAudio = await audioSession.writeHealth().lostAudio
         let result = await audioSession.stopRecording()
         let endTime = Date()
         // Off the stop path: processing must not wait for the live model to
@@ -232,7 +238,8 @@ final class RecordingViewModel {
                         systemAudioURL: result.systemAudioURL,
                         justRecorded: true,
                         silentCallTrack: silentCall,
-                        choppedCallAudio: choppedCall
+                        choppedCallAudio: choppedCall,
+                        lostAudio: lostAudio
                     )
                 }
                 await MainActor.run {
@@ -281,6 +288,8 @@ final class RecordingViewModel {
         silentCallTrack = SilentCallTrack()
         systemAudioChopped = false
         choppedCallSeen = false
+        audioNotSaved = false
+        notSavedNotified = false
         recordingStartTime = nil
     }
 
@@ -295,6 +304,7 @@ final class RecordingViewModel {
                 if let appState, Int(self.recordingDuration) % 5 == 0 {
                     self.checkCallTrack(appState: appState)
                     self.checkChoppedCall(appState: appState)
+                    self.checkWrites(appState: appState)
                 }
             }
         }
@@ -336,6 +346,18 @@ final class RecordingViewModel {
             guard chopped, !choppedCallSeen else { return }
             choppedCallSeen = true
             appState.notificationService.notifyCallAudioChopped()
+        }
+    }
+
+    private func checkWrites(appState: AppState) {
+        Task {
+            let failing = await audioSession.writeHealth().failing
+            guard state == .recording, failing != audioNotSaved else { return }
+            audioNotSaved = failing
+            appState.menuBarController.setStatusLine(failing ? RecordingWriteHealth.menuLine : nil)
+            guard failing, !notSavedNotified else { return }
+            notSavedNotified = true
+            appState.notificationService.notifyAudioNotSaved()
         }
     }
 

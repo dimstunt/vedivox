@@ -26,6 +26,7 @@ final class MeetingStatusReasonTests: XCTestCase {
     func testSilentCallTrackReasonHasATooltip() {
         XCTAssertEqual(MeetingStatusReason.systemSilentDuringCall.rawValue, SilentCallTrack.attention)
         XCTAssertEqual(MeetingStatusReason.systemChopped.rawValue, TapChopDetector.attention)
+        XCTAssertEqual(MeetingStatusReason.audioNotWritten.rawValue, RecordingWriteHealth.attention)
     }
 
     func testSeveralReasonsAreListedInOrderWithoutRepeats() {

@@ -31,6 +31,11 @@ actor AudioSessionManager: AudioSessionProtocol {
         await systemCapture.callAudioChopped
     }
 
+    func writeHealth() async -> RecordingWriteHealth {
+        let (mic, system) = (await micCapture.writeHealth, await systemCapture.writeHealth)
+        return RecordingWriteHealth(failing: mic.failing || system.failing, lostAudio: mic.lostAudio || system.lostAudio)
+    }
+
     /// Start recording mic (and optionally system) audio.
     /// Both tracks pad from one start anchor taken after the permission
     /// dialogs, so they line up whichever delivers frames first.

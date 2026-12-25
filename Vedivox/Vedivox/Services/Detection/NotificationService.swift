@@ -261,6 +261,11 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         post(title: TapChopDetector.bannerTitle, body: TapChopDetector.bannerMessage, id: "call-audio-chopped")
     }
 
+    /// The disk refuses the recording: the window may be closed.
+    func notifyAudioNotSaved() {
+        post(title: RecordingWriteHealth.bannerTitle, body: RecordingWriteHealth.bannerMessage, id: "audio-not-saved")
+    }
+
     private func post(title: String, body: String, id: String) {
         let content = UNMutableNotificationContent()
         content.title = title
