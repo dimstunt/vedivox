@@ -74,11 +74,15 @@ final class CallTranslationTests: XCTestCase {
     /// Answers nothing until released, not even to a cancellation.
     private actor StuckTranslator: CallTranslating {
         private let obstacleToo: Bool
+        private let failsFirst: Bool
         private var waiting: [CheckedContinuation<Void, Never>] = []
         private(set) var asked = 0
         private(set) var cancelled = 0
 
-        init(obstacleToo: Bool = false) { self.obstacleToo = obstacleToo }
+        init(obstacleToo: Bool = false, failsFirst: Bool = false) {
+            self.obstacleToo = obstacleToo
+            self.failsFirst = failsFirst
+        }
 
         func obstacle() async -> String? {
             if obstacleToo { await withCheckedContinuation { waiting.append($0) } }
@@ -87,6 +91,7 @@ final class CallTranslationTests: XCTestCase {
 
         func translate(_ text: String) async throws -> String {
             asked += 1
+            if failsFirst, asked == 1 { throw CancellationError() }
             await withCheckedContinuation { waiting.append($0) }
             if Task.isCancelled { cancelled += 1 }
             return text
@@ -227,18 +232,18 @@ final class CallTranslationTests: XCTestCase {
 
     // MARK: - Sessions
 
-    /// Turned off while a phrase waits for its translation and on again at
-    /// once: the old session used to reset the new one's recogniser and feed
+    /// Turned off while a finished phrase waits for its translation, the draft
+    /// having had none, and on again at once: the old session used to reset the new one's recogniser and feed
     /// it the old audio.
     func testAStoppedSessionLeavesTheNextOneACleanRecogniser() async {
         let recogniser = ScriptedRecogniser(["Uno", "", "Dos"])
-        let translator = StuckTranslator()
+        let translator = StuckTranslator(failsFirst: true)
         let old = CallPrompter(recogniser: recogniser, translator: translator) { _ in }
         let first = LiveAudioBacklog()
         first.push(chunk(0), capturedAt: 0)
         first.push(chunk(1), capturedAt: 0)
         let oldSession = Task { await old.run(reading: first) }
-        await waitUntil("the translator") { await translator.asked == 1 }
+        await waitUntil("the finished phrase") { await translator.asked == 2 }
 
         oldSession.cancel()
         let screens = Screens()
@@ -252,7 +257,7 @@ final class CallTranslationTests: XCTestCase {
 
         await waitUntil("the new phrase") { screens.all.last?.draft?.original == "Dos" }
         let calls = await recogniser.calls
-        XCTAssertEqual(calls, ["prepare", "hear 0", "startOver", "prepare", "hear 2"])
+        XCTAssertEqual(calls, ["prepare", "hear 0", "hear 1", "startOver", "prepare", "hear 2"])
         let cancelled = await translator.cancelled
         XCTAssertEqual(cancelled, 1, "turning off cancels the request")
     }
