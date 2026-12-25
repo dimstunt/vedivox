@@ -39,7 +39,10 @@ final class RecordingViewModel {
     }
 
     private var timer: Timer?
-    private var isStopping = false
+    private(set) var isStopping = false
+    /// A start is on its way: the input may take seconds to open.
+    @ObservationIgnored private var isStarting = false
+    @ObservationIgnored private var stopWaitingForStart: CheckedContinuation<Void, Never>?
     private(set) var recordingStartTime: Date?
     /// Live text of the recording in progress; nil
     /// outside a recording and when `liveTranscriptEnabled` is off.
@@ -79,6 +82,12 @@ final class RecordingViewModel {
         // `vedivox record start` at once) must see .recording, or both start the
         // same capture and each gets its own meeting.
         state = .recording
+        isStarting = true
+        defer {
+            isStarting = false
+            stopWaitingForStart?.resume()
+            stopWaitingForStart = nil
+        }
         await audioSession.reset() // Ensure audio session is .idle before starting
 
         let meetingId = UUID().uuidString
@@ -158,6 +167,13 @@ final class RecordingViewModel {
         guard state == .recording, !isStopping else { return false }
         isStopping = true
         defer { isStopping = false }
+        // Stop pressed while the input is still opening: the start cannot be
+        // interrupted. Stopping under it left «Recording» over no capture.
+        // One waiter at most: `isStopping` turns the others away.
+        if isStarting {
+            await withCheckedContinuation { stopWaitingForStart = $0 }
+            guard state == .recording else { return false }
+        }
         if automatic { lastAutoStopAt = Date() } else { lastManualStopAt = Date() }
 
         appState.notificationService.cancelMeetingEndedReminders()

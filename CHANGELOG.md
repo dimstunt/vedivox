@@ -3,6 +3,13 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Fixed
+
+- **Stop pressed while the microphone is still opening works.** The recording used to look alive, with
+  the timer running and nothing being recorded. Now it stops as soon as the microphone has opened.
+
 ## 0.6.1 — 2026-12-09
 
 Coming from 0.6.0, install this version by hand once (`brew upgrade --cask --greedy vedivox` or
