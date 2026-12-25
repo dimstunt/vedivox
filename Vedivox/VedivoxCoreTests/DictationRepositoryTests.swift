@@ -69,6 +69,15 @@ final class DictationRepositoryTests: XCTestCase {
         XCTAssertEqual(total, 1)
     }
 
+    func testSilentInputIsKept() async throws {
+        var record = try await store("quiet", text: "")
+        record.silentInput = "Desk Mic"
+        try await repo.save(record)
+
+        let fetched = try await repo.find("quiet")
+        XCTAssertEqual(fetched?.silentInput, "Desk Mic")
+    }
+
     /// Storing must move the clip out of the temp directory, not copy it —
     /// otherwise every dictation leaves a second copy behind.
     func testStoringMovesTheClip() throws {

@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import Foundation
 
@@ -280,6 +281,8 @@ enum AudioConverter {
         let duration: Double
         /// RMS of the loudest channel, so speech in one channel of six still counts.
         let rmsDBFS: Float
+        /// The loudest sample of any channel.
+        var peakDBFS: Float = -.infinity
 
         var sounded: Bool { rmsDBFS > AudioConverter.speechFloorDBFS }
     }
@@ -296,16 +299,38 @@ enum AudioConverter {
         file.framePosition = start
         var acc = [Float](repeating: 0, count: channels)
         var frames = 0
+        var peak: Float = 0
         while file.framePosition < end {
             try file.read(into: buffer, frameCount: min(capacity, AVAudioFrameCount(end - file.framePosition)))
             guard buffer.frameLength > 0 else { break }
             let rms = channelRMS(buffer)
             let n = Float(buffer.frameLength)
-            for c in 0 ..< channels { acc[c] += rms[c] * rms[c] * n }
+            for c in 0 ..< channels {
+                acc[c] += rms[c] * rms[c] * n
+                guard let data = buffer.floatChannelData else { continue }
+                var channelPeak: Float = 0
+                vDSP_maxmgv(data[c], vDSP_Stride(buffer.stride), &channelPeak, vDSP_Length(buffer.frameLength))
+                peak = max(peak, channelPeak)
+            }
             frames += Int(buffer.frameLength)
         }
         let loudest = frames > 0 ? (acc.max() ?? 0) / Float(frames) : 0
-        return TrackStats(duration: Double(end - start) / format.sampleRate, rmsDBFS: dBFS(loudest.squareRoot()))
+        return TrackStats(
+            duration: Double(end - start) / format.sampleRate, rmsDBFS: dBFS(loudest.squareRoot()), peakDBFS: dBFS(peak)
+        )
+    }
+
+    /// Stats of the loudest second. `speechFloorDBFS` tells speech from room
+    /// noise while somebody speaks; over a whole clip the pauses around one
+    /// short phrase pull its RMS under the floor.
+    static func loudestSecond(of url: URL) throws -> TrackStats {
+        let whole = try trackStats(of: url)
+        guard whole.duration > 1 else { return whole }
+        // The last window ends with the file: a few leftover milliseconds with
+        // a key click in them would read as loud.
+        return try stride(from: 0, to: whole.duration, by: 1)
+            .map { try trackStats(of: url, from: min($0, whole.duration - 1), seconds: 1) }
+            .max { $0.rmsDBFS < $1.rmsDBFS } ?? whole
     }
 
     enum AudioIntegrityError: Error, LocalizedError {

@@ -17,6 +17,9 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   Aliases of 2–3 letters match only as whole words, exactly as written; words in a phrase follow
   the same rules as single ones. Such lines in an existing file did nothing before and start to
   apply. The log says how many terms were loaded and how many replacements they made.
+- **An empty dictation says why**: when the microphone was almost silent, the notification and
+  the Dictations list name it and suggest checking it; otherwise they say «Speech not
+  recognized». The log names the input device at every start and gives the levels of an empty clip.
 - **A call with no calendar event is named after its window**: the topic in the
   Zoom call window, the title of the Microsoft Teams one (both need the Accessibility permission) or
   of the Google Meet or Telemost tab becomes the recording's title, instead of just "Zoom". A title with no name in it,
