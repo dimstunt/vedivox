@@ -86,6 +86,14 @@ final class ModelLoadGuardTests: XCTestCase {
         XCTAssertEqual(loadGuard.begin(.liveDictation, variant: "1120ms"), .withoutNeuralEngine)
     }
 
+    /// The death of the one model there was used to cost each variant its files.
+    func testADeathBeforeTheUpdateIsAnsweredOnce() {
+        for _ in 0 ... 1 { _ = loadGuard.begin(.liveDictation) }
+        XCTAssertEqual(loadGuard.begin(.liveDictation, variant: "2240ms"), .redownload)
+        loadGuard.end(.liveDictation, variant: "2240ms", succeeded: true)
+        XCTAssertEqual(loadGuard.begin(.liveDictation, variant: "1120ms"), .normal)
+    }
+
     /// Quit during a long first load: the app terminates normally and drops the marks.
     func testQuitIsNotACrash() {
         _ = loadGuard.begin(.transcription)

@@ -60,8 +60,13 @@ struct ModelLoadGuard {
     func begin(_ stage: ModelLoadStage, variant: String? = nil) -> Plan {
         let key = Self.key(stage, variant)
         return update { entries in
-            // Before variants a stage had one count: each starts from it.
             var entry = entries[key] ?? entries[stage.rawValue] ?? Entry()
+            // Before variants a stage had one count. The first to load takes it
+            // (dictation, whose it was, goes first at launch), so one death is
+            // not answered twice; only «no Neural Engine» holds for them all.
+            if entries[key] == nil, Plan.rung(entry.crashes) != .withoutNeuralEngine {
+                entries[stage.rawValue] = nil
+            }
             let plan: Plan
             if entry.loading {
                 entry.crashes += 1
