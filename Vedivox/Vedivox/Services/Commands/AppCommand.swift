@@ -73,6 +73,8 @@ enum AppCommandName {
     // the app is the only writer: an external process that edits the database
     // directly bypasses the app's state, which is why the UI had to be nudged
     // by a separate notification to notice its own data changing.
+    /// A confirmed record without a voice (`vedivox speaker create`).
+    static let createSpeaker = "create_speaker"
     static let updateSpeaker = "update_speaker"
     static let mergeSpeakers = "merge_speakers"
     static let detachMeetings = "detach_meetings"

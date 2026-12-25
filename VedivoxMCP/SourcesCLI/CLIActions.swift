@@ -141,6 +141,38 @@ enum CLIActionCore {
         return try send(AppCommandRequest(command: AppCommandName.reprocessMeeting, params: params))
     }
 
+    /// `name` is the main name (nameEn). With `--name-en` given it is the name
+    /// in the other script, so it goes to nameRu unless that is given too.
+    static func speakerCreate(
+        name: String, nameRu: String?, nameEn: String?, nickname: String?, json: Bool
+    ) throws -> String {
+        let main = nameEn ?? name
+        let russian = nameRu ?? (name == main ? nil : name)
+        guard [main, russian, nickname].contains(name) else {
+            throw CLIFailure(code: 64, message: "“\(name)” is in none of --name-en, --name-ru and --nickname: which one is it?")
+        }
+        var params = ["name_en": main]
+        if let russian { params["name_ru"] = russian }
+        if let nickname { params["nickname"] = nickname }
+        let response = try CLIRuntime.sendCommand(
+            AppCommandRequest(command: AppCommandName.createSpeaker, params: params)
+        )
+        if let failure = cliFailure(from: response) { throw failure }
+        return json ? try cliJSON(["id": response.data?["speaker_id"]]) : response.message
+    }
+
+    static func speakerSet(speakerId: String, nameRu: String?, nameEn: String?, nickname: String?) throws -> String {
+        var params: [String: String] = [:]
+        if let nameRu { params["name_ru"] = nameRu }
+        if let nameEn { params["name_en"] = nameEn }
+        if let nickname { params["nickname"] = nickname }
+        guard !params.isEmpty else {
+            throw CLIFailure(code: 64, message: "nothing to change: pass --name-ru, --name-en or --nickname")
+        }
+        params["speaker_id"] = speakerId
+        return try send(AppCommandRequest(command: AppCommandName.updateSpeaker, params: params))
+    }
+
     static func speakerRename(speakerId: String, name: String, confirmed: Bool) throws -> String {
         var params = ["speaker_id": speakerId, "name": name]
         // The app only confirms and rebuilds the canonical when asked (AppState.commandUpdateSpeaker).
@@ -533,7 +565,7 @@ struct SpeakerCmd: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "speaker",
         abstract: "Speaker data changes (run through the app).",
-        subcommands: [Rename.self, Merge.self, Detach.self, Delete.self]
+        subcommands: [Create.self, SetNames.self, Rename.self, Merge.self, Detach.self, Delete.self]
     )
 
     struct Rename: ParsableCommand {
@@ -587,6 +619,44 @@ struct SpeakerCmd: ParsableCommand {
 }
 
 extension SpeakerCmd {
+    struct Create: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "create",
+            abstract: "Create a confirmed speaker without a voice; a name another speaker has is refused with their id."
+        )
+
+        @Argument(help: "Name. With --name-en it is stored as the Russian name, unless --name-ru is given too.")
+        var name: String
+        @Option(help: "Name in Russian; shown in the app instead of the others.") var nameRu: String?
+        @Option(help: "Name in English (default: the name).") var nameEn: String?
+        @Option(help: "Nickname.") var nickname: String?
+        @Flag(help: "Machine output: {\"id\": …}.") var json = false
+
+        func run() throws {
+            try executeCore {
+                try CLIActionCore.speakerCreate(name: name, nameRu: nameRu, nameEn: nameEn, nickname: nickname, json: json)
+            }
+        }
+    }
+
+    struct SetNames: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "set",
+            abstract: "Change the names of a speaker one by one; names not given stay as they are."
+        )
+
+        @Argument(help: "Speaker id.") var speakerId: String
+        @Option(help: "Name in Russian, shown in the app instead of the others; empty clears it.") var nameRu: String?
+        @Option(help: "Name in English, the label on the lines; cannot be empty.") var nameEn: String?
+        @Option(help: "Nickname; empty clears it.") var nickname: String?
+
+        func run() throws {
+            try executeCore {
+                try CLIActionCore.speakerSet(speakerId: speakerId, nameRu: nameRu, nameEn: nameEn, nickname: nickname)
+            }
+        }
+    }
+
     struct Delete: ParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "delete",
