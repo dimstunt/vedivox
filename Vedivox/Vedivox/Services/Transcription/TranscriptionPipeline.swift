@@ -96,9 +96,9 @@ actor TranscriptionPipeline {
         // Read on every pass, so an edit reaches the next processing without
         // a relaunch; the file is a few KB.
         let vocabulary = TermNormalizer.loadVocabulary()
-        return TermNormalizer
-            .normalize(result.text, vocabulary: vocabulary)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let (text, replacements) = TermNormalizer.rewrite(result.text, vocabulary: vocabulary)
+        Log.info(TermNormalizer.summary(vocabulary: vocabulary, replacements: replacements))
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Process a recorded meeting: transcribe mic + system audio, diarize with enrollment, merge, save.
