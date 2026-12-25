@@ -5,20 +5,18 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ## Unreleased
 
+### Added
+
+- **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
+  not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
+  name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
+
 ### Changed
 
 - **A call with no calendar event is named after its window**: the meeting's name in the title of
   the Zoom or Microsoft Teams call window (needs the Accessibility permission) or of the Google Meet
   or Telemost tab becomes the recording's title, instead of just "Zoom". A title with no name in it,
   such as a room code, leaves the app's name as before.
-
-## Unreleased
-
-### Added
-
-- **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
-  not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
-  name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
 
 ### Fixed
 
