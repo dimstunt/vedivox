@@ -73,6 +73,42 @@ struct DatabaseReaderTests {
         #expect(meetings[0].id == m1)
     }
 
+    @Test("finds a speaker by any name in any case", arguments: ["Иван", "иван", "ИВАН", "ivan", "Капитан", "капитан"])
+    func testListMeetingsFilterBySpeakerAnyName(query: String) throws {
+        let db = try makeTestDB()
+        let wanted = try insertMeeting(db: db, title: "With Ivan", status: "done")
+        let other = try insertMeeting(db: db, title: "Without Ivan", status: "done")
+        let ivan = try insertSpeaker(db: db, name: "Ivan Example", nickname: "Капитан", nameRu: "Иван Примеров")
+        let bob = try insertSpeaker(db: db, name: "Bob")
+        try insertMeetingSpeaker(db: db, meetingId: wanted, speakerId: ivan)
+        try insertMeetingSpeaker(db: db, meetingId: other, speakerId: bob)
+
+        let meetings = try db.listMeetings(speaker: query, dateFrom: nil, dateTo: nil, series: nil, limit: 10, sort: "newest")
+        #expect(meetings.map(\.id) == [wanted])
+    }
+
+    @Test("a meeting with two matching speakers is listed once")
+    func testListMeetingsFilterBySpeakerTwoMatches() throws {
+        let db = try makeTestDB()
+        let id = try insertMeeting(db: db, title: "Two Ivans", status: "done")
+        for surname in ["Примеров", "Образцов"] {
+            let speaker = try insertSpeaker(db: db, name: "Ivan", nameRu: "Иван \(surname)")
+            try insertMeetingSpeaker(db: db, meetingId: id, speakerId: speaker)
+        }
+
+        let meetings = try db.listMeetings(speaker: "иван", dateFrom: nil, dateTo: nil, series: nil, limit: 10, sort: "newest")
+        #expect(meetings.map(\.id) == [id])
+    }
+
+    @Test("a name nobody has finds no meetings")
+    func testListMeetingsFilterByUnknownSpeaker() throws {
+        let db = try makeTestDB()
+        let id = try insertMeeting(db: db, status: "done")
+        try insertMeetingSpeaker(db: db, meetingId: id, speakerId: try insertSpeaker(db: db, name: "Bob"))
+
+        #expect(try db.listMeetings(speaker: "Иван", dateFrom: nil, dateTo: nil, series: nil, limit: 10, sort: "newest").isEmpty)
+    }
+
     @Test("filters by date range")
     func testListMeetingsFilterByDate() throws {
         let db = try makeTestDB()

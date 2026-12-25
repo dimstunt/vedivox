@@ -60,7 +60,7 @@ struct List: ParsableCommand {
     @Option(help: "Filter by series name (partial match).")
     var series: String?
 
-    @Option(help: "Filter by speaker name (partial match).")
+    @Option(help: "Filter by speaker name: English, Russian or nickname (partial match, any case).")
     var speaker: String?
 
     @Option(help: "Max results.")
