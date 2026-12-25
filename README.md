@@ -3,7 +3,12 @@
 [![test](https://github.com/dimstunt/vedivox/actions/workflows/test.yml/badge.svg)](https://github.com/dimstunt/vedivox/actions/workflows/test.yml)
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
-A macOS meeting recorder that transcribes and tells speakers apart on your Mac.
+**Muted? It stays out of the transcript.**
+
+Vedivox is a free, open-source meeting recorder for macOS. It transcribes on your Mac, tells
+speakers apart by voice, and leaves out what you and the people around you say while you are
+muted in Zoom or Microsoft Teams. Claude Code and other MCP clients can search your meetings,
+follow a call live, and fix speakers for you.
 
 If Vedivox helps you, a ⭐ helps others find it.
 
@@ -17,6 +22,12 @@ what. Voices it has met before are recognized by name in later meetings. It
 also types dictation into any app (press a hotkey, speak, press it again), imports existing recordings, and
 exposes everything through a command line and an MCP server, so an assistant
 such as Claude Code can search and summarize your meetings.
+
+What is left out is only hidden: the audio stays on your Mac, and you can bring any line back.
+Reading the mute needs the Accessibility permission and works in the Zoom app and the new
+Microsoft Teams app (in English or Russian), not in a browser tab. In other calls Vedivox
+cannot see the mute and goes by voice: once you have recorded yours, it hides the other voices on
+your microphone after the call; the live text still shows them.
 
 Status: pre-1.0, built for one person's daily use and shared as is. Database
 migrations may still break backward compatibility between versions.

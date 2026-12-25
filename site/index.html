@@ -3,21 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Vedivox — meeting recorder for Mac, transcribed on-device</title>
-<meta name="description" content="Vedivox records your calls, transcribes them on your Mac and labels who said what. Free software, macOS 14.4+ on Apple Silicon, 25 European languages.">
+<title>Vedivox — meeting recorder for Mac with on-device transcription</title>
+<meta name="description" content="Free, open-source meeting recorder for macOS. Transcribes on your Mac, labels who said what, and leaves out what you say while muted in Zoom or Teams.">
+<link rel="canonical" href="https://vedivox.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://vedivox.com/">
-<meta property="og:title" content="Vedivox">
-<meta property="og:description" content="Your meetings stay on your Mac. Your own assistant can work with them.">
+<meta property="og:site_name" content="Vedivox">
+<meta property="og:title" content="Muted? It stays out of the transcript.">
+<meta property="og:description" content="A free meeting recorder that transcribes on your Mac and leaves out what you say while muted in Zoom or Teams. Your own assistant can work with the rest.">
 <meta property="og:image" content="https://vedivox.com/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Vedivox. Your meetings stay on your Mac. Your own assistant can work with them.">
+<meta property="og:image:alt" content="Vedivox. Muted? It stays out of the transcript.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Vedivox",
+  "description": "Meeting recorder for macOS that transcribes on your Mac, labels who said what, and leaves out what you say while muted in Zoom or Microsoft Teams.",
+  "url": "https://vedivox.com/",
+  "image": "https://vedivox.com/assets/og.png",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "macOS 14.4 or later",
+  "processorRequirements": "Apple Silicon",
+  "downloadUrl": "https://github.com/dimstunt/vedivox/releases/latest",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Dmitrii Cherkashin", "url": "https://dimstunt.de" }
+}
+</script>
 <style>
 /* Layout: every section spans one 68rem column; text sits left, its companion (screenshot, card, list) right, and stacks on a phone. Palette and type come from the app (Ink palette, SF Pro / SF Mono). */
 :root {
@@ -130,7 +150,7 @@ code, kbd { font-family: var(--mono); font-size: 0.88em; }
 .hero { display: grid; gap: clamp(2rem, 1.5rem + 2vw, 3rem); }
 .hero-text { display: grid; gap: 1.25rem; }
 .hero h1 { font-size: var(--step-3); line-height: 1.04; letter-spacing: -0.035em; font-weight: 700; }
-.hero h1 span { display: block; color: var(--fg-2); }
+.hero h1 span { display: block; }
 .lede { font-size: var(--step-1); line-height: 1.45; color: var(--fg-2); max-inline-size: 40ch; }
 .status-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; }
 .cta { padding: 0.55rem 1.1rem; border-radius: 0.6rem; background: var(--accent); color: var(--ink); font-weight: 600; text-decoration: none; }
@@ -169,6 +189,13 @@ section h2 { font-size: var(--step-2); line-height: 1.12; letter-spacing: -0.025
 .split > .text { flex: 1 1 28rem; display: grid; gap: 1.25rem; }
 .split > .side { flex: 1.3 1 26rem; display: grid; gap: 1.5rem; }
 .split.top-aligned { align-items: start; }
+
+/* What was said against what is kept: a transcript with the muted line struck out */
+.lines { gap: 1.1rem; }
+.lines p { display: grid; gap: 0.1rem; }
+.lines strong { font-size: var(--step--1); font-weight: 600; }
+.lines .off { padding-inline-start: 0.9rem; border-inline-start: 3px solid var(--rec); color: var(--fg-2); }
+.lines .note { color: var(--fg-2); font-size: var(--step--1); }
 
 /* You and the call: the sign with one stroke lit, as a legend */
 .tracks { display: grid; gap: 1.5rem; padding: 0; list-style: none; }
@@ -231,8 +258,8 @@ footer a { display: inline-block; padding-block: 0.4rem; }
 
 <div class="hero">
   <div class="hero-text">
-    <h1>Your meetings stay on your Mac. <span>Your own assistant can work with them.</span></h1>
-    <p class="lede">Vedivox records your calls, transcribes them and works out who said what, all on your Mac. Claude Code or any other MCP client can then search them, follow a call while it is still going and write the summary. No account, no cloud, no bot in the call.</p>
+    <h1>Muted? <span>It stays out of the transcript.</span></h1>
+    <p class="lede">Vedivox records and transcribes your meetings on your Mac. While you are muted in Zoom or Microsoft Teams, what you and the people around you say is left out.</p>
     <div class="status-line">
       <a class="cta" href="#get">Get Vedivox</a>
       <ul class="facts">
@@ -250,11 +277,30 @@ footer a { display: inline-block; padding-block: 0.4rem; }
   </figure>
 </div>
 
+<section id="mute" aria-labelledby="mute-h">
+  <div class="split">
+    <div class="text">
+      <h2 id="mute-h">What you say on mute is left out</h2>
+      <p>While you are muted in Zoom or Microsoft Teams, everything your microphone picks up stays out of the transcript, whoever says it. The people on the call stay in.</p>
+      <p>In other calls Vedivox cannot see the mute and goes by voice. Record yours once, and after each call it hides the other voices on your microphone. The live text during the call still shows them.</p>
+      <p class="muted">Hidden is not deleted: the audio stays on your Mac, and you can bring any line back.</p>
+      <p class="muted">Reading the mute needs the Accessibility permission. It works in the Zoom app and in the new Teams app in English or Russian, not in a browser tab.</p>
+    </div>
+    <div class="card side lines" role="img" aria-label="An example transcript: Clara speaks, a line you said on mute is struck out, then Clara and you go on">
+      <p><strong>Clara Meyer</strong><span>So the release moves to Thursday.</span></p>
+      <p class="off"><strong>You, on mute</strong><s>Can you pick up the kids at five?</s></p>
+      <p><strong>Clara Meyer</strong><span>Can you send the new plan today?</span></p>
+      <p><strong>You</strong><span>Yes, right after this call.</span></p>
+      <p class="note">Example on made-up meeting data. The struck-out line is not in the transcript.</p>
+    </div>
+  </div>
+</section>
+
 <section id="privacy" aria-labelledby="privacy-h">
   <div class="split top-aligned">
     <div class="text">
-      <h2 id="privacy-h">Vedivox sends your meetings nowhere</h2>
-      <p>Recording, transcription and speaker recognition run on the Mac’s Neural Engine. Audio, transcripts, voice profiles and the database stay in <code>~/Library/Application Support/Vedivox/</code>.</p>
+      <h2 id="privacy-h">Your meetings stay on your Mac</h2>
+      <p>Vedivox sends them nowhere. Recording, transcription and speaker recognition run on the Mac’s Neural Engine. Audio, transcripts, voice profiles and the database stay in <code>~/Library/Application Support/Vedivox/</code>.</p>
       <p>There is no account, no telemetry, no analytics and no crash reporting. Vedivox calls no cloud or AI service, and nothing in it listens on the network. It records what your Mac plays and hears, so no bot joins the call.</p>
       <p class="muted">The app is not sandboxed, so this is a property of the code, not something macOS enforces. The <a href="https://github.com/dimstunt/vedivox">source is on GitHub</a>.</p>
       <p class="muted">In many places, recording a conversation needs the consent of everyone in it. Vedivox does not tell the other people that it is recording. Asking them is up to you.</p>
@@ -263,7 +309,7 @@ footer a { display: inline-block; padding-block: 0.4rem; }
       <h3>What does touch the network</h3>
       <ul>
         <li>On first launch the speech models, about 1.2&nbsp;GB, are downloaded once from Hugging Face. After that Vedivox works offline.</li>
-        <li>Once a day it asks GitHub whether a newer version is out. Nothing about you is sent, and you can turn it off in Settings.</li>
+        <li>Once a day it reads its update feed on vedivox.com to see whether a newer version is out. Nothing about you is sent, and you can turn it off in Settings. An update downloads from GitHub only when you click Install.</li>
         <li>Importing from a link runs <code>yt-dlp</code>, which you install yourself and which contacts the video site.</li>
         <li>Whatever your assistant reads through <code>vedivox</code> goes to the model that assistant uses. That is your choice of assistant, not Vedivox.</li>
       </ul>
@@ -274,8 +320,8 @@ footer a { display: inline-block; padding-block: 0.4rem; }
 <section id="assistant" aria-labelledby="assistant-h">
   <div class="split">
     <div class="text">
-      <h2 id="assistant-h">Ask your assistant what was just said</h2>
-      <p>While a meeting records, Vedivox keeps a live text of it. The <code>vedivox</code> command gives your assistant that text and every past meeting: it can answer a question mid-call, find what someone said last month, rename a speaker or write a meeting’s title and description.</p>
+      <h2 id="assistant-h">Your own assistant can work with your meetings</h2>
+      <p>While a meeting records, Vedivox keeps a live text of it. The <code>vedivox</code> command gives Claude Code, or whatever assistant you use, that text and every past meeting: it can answer a question mid-call, find what someone said last month, rename a speaker or write a meeting’s title and description.</p>
       <p class="muted">Vedivox itself calls no language model, so without an assistant there are transcripts but no summaries. The release zip includes three Claude Code skills, <code>/vedivox</code>, <code>/vedivox-live</code> and <code>/vedivox-enrich</code>, and other MCP clients can use the <code>vedivox-mcp</code> server.</p>
     </div>
     <div class="chat side" role="img" aria-label="An example in Claude Code: the user asks what Clara just asked, the assistant runs vedivox live and answers">
@@ -371,7 +417,7 @@ footer a { display: inline-block; padding-block: 0.4rem; }
       <div><dt>Permissions it asks for</dt><dd><ul>
         <li>Microphone, on the first recording.</li>
         <li>Screen &amp; System Audio Recording, to hear the other side of a call.</li>
-        <li>Optional: Accessibility for typing dictated text, Calendar to link meetings to events, Automation to notice a call in a browser tab.</li>
+        <li>Optional: Accessibility to see when you are muted in Zoom or Teams and to type dictated text, Calendar to link meetings to events, Automation to notice a call in a browser tab.</li>
       </ul></dd></div>
       <div><dt>Removing it</dt><dd>Your library and the speech models are in <code>~/Library/Application Support/Vedivox/</code>. Delete it by hand.</dd></div>
       <div><dt>Built on</dt><dd>FluidAudio, NVIDIA’s Parakeet speech model, and the pyannote and WeSpeaker speaker models.</dd></div>
