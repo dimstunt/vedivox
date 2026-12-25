@@ -718,6 +718,28 @@ struct SpeakerRepository {
         return speaker
     }
 
+    enum CreateError: Error, Equatable {
+        case refused(SpeakerProfileCheck)
+    }
+
+    /// A person the user named before any voice of theirs was found: confirmed
+    /// at once, so the orphan cleanup keeps a record no meeting refers to.
+    /// Throws `refused` when the names fail the profile editor's own check.
+    func createConfirmedSpeaker(nameEn: String, nameRu: String?, nickname: String?) async throws -> Speaker {
+        try await db.writer.write { db in
+            let verdict = SpeakerProfileCheck.check(
+                nameEn: nameEn, nickname: nickname ?? "", nameRu: nameRu ?? "",
+                speakerId: "", others: try Speaker.fetchAll(db)
+            )
+            guard verdict == .ok else { throw CreateError.refused(verdict) }
+            var speaker = try Self.create(db, name: nameEn, isMe: false)
+            speaker.applyNames(["name": nameEn, "name_ru": nameRu ?? "", "nickname": nickname ?? ""])
+            speaker.isConfirmed = true
+            try speaker.update(db)
+            return speaker
+        }
+    }
+
     // MARK: - Persistent Hue
 
     func updateHue(_ speakerId: String, hue: Double) async throws {
