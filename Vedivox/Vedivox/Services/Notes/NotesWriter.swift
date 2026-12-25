@@ -54,8 +54,14 @@ struct NotesWriter {
         if ForeignVoicePolicy.isQuestionOpen(meeting.foreignVoiceDecision, foreign: foreign, setting: foreignVoices) {
             return .waits
         }
+        // «Hide without asking», chosen after the meeting was processed, has not
+        // hidden anything in it yet.
+        let unhidden = meeting.foreignVoiceDecision == .undecided && foreignVoices == .hideSilently
+            ? Set(foreign.compactMap(\.id)) : []
 
-        let prompt = NotesPrompt(meeting: meeting, segments: segments)
+        let prompt = NotesPrompt(
+            meeting: meeting, segments: segments.filter { !($0.id.map(unhidden.contains) ?? false) }
+        )
         guard !prompt.blockStarts.isEmpty else { throw NotesFailure.noSpeech }
         guard prompt.text.count <= NotesPrompt.maxCharacters else { throw NotesFailure.tooLong }
         let reply = try NotesReply(json: await ask(prompt), prompt: prompt, meetingId: meetingId)

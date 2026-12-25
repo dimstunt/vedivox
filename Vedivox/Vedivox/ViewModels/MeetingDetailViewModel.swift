@@ -693,8 +693,11 @@ final class MeetingDetailViewModel {
         segments.filter { $0.id.map(selectedSegmentIds.contains) ?? false }
     }
 
-    private func applyMarks(kind: MarkKind, to targets: [TranscriptSegment]) async {
-        guard let meetingId = meeting?.id, !targets.isEmpty else { return }
+    /// False when the marks were not stored or the transcript did not follow them.
+    @discardableResult
+    private func applyMarks(kind: MarkKind, to targets: [TranscriptSegment]) async -> Bool {
+        guard let meetingId = meeting?.id else { return false }
+        guard !targets.isEmpty else { return true }
         do {
             for interval in ForeignVoicePolicy.coalescedIntervals(of: targets) {
                 try await markRepo.add(MeetingMark(
@@ -708,8 +711,10 @@ final class MeetingDetailViewModel {
             }
             try await markRepo.reprojectAndRecalc(meetingId: meetingId)
             try await reloadSegments(of: meetingId)
+            return true
         } catch {
             Log.error("Failed to apply \(kind.rawValue) marks: \(error)")
+            return false
         }
     }
 
@@ -741,22 +746,27 @@ final class MeetingDetailViewModel {
 
     /// «Фон»: hide every foreign mic stretch behind exclusion marks.
     func hideForeignVoices() async {
-        await excludeSegments(foreignMicSegments.filter { !$0.isExcluded })
-        await recordForeignVoiceDecision(.hidden)
+        guard let meetingId = meeting?.id,
+              // Not hidden: the question stays open, and the meeting is not sent to an agent.
+              await applyMarks(kind: .excluded, to: foreignMicSegments.filter { !$0.isExcluded })
+        else { return }
+        await recordForeignVoiceDecision(.hidden, meetingId: meetingId)
     }
 
     /// «Участник»: bring foreign speech back (the default may have hidden it
     /// already) and stop asking. Takes effect immediately — no reprocess.
     func keepForeignVoices() async {
-        await includeSegments(foreignMicSegments.filter(\.isExcluded))
-        await recordForeignVoiceDecision(.kept)
+        guard let meetingId = meeting?.id,
+              await applyMarks(kind: .included, to: foreignMicSegments.filter(\.isExcluded))
+        else { return }
+        await recordForeignVoiceDecision(.kept, meetingId: meetingId)
     }
 
-    private func recordForeignVoiceDecision(_ decision: ForeignVoiceDecision) async {
-        guard let meetingId = meeting?.id else { return }
+    /// `meetingId`: the meeting the answer was given for; another may be open by now.
+    private func recordForeignVoiceDecision(_ decision: ForeignVoiceDecision, meetingId: String) async {
         do {
             try await meetingRepo.updateForeignVoiceDecision(meetingId, decision)
-            meeting?.foreignVoiceDecision = decision
+            if meeting?.id == meetingId { meeting?.foreignVoiceDecision = decision }
         } catch {
             Log.error("Failed to record foreign-voice decision: \(error)")
         }

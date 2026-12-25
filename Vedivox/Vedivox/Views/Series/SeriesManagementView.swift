@@ -519,7 +519,8 @@ private struct SeriesEditorSheet: View {
     @State private var retroApply = false
     @State private var saveError: String?
     @State private var saving = false
-    @State private var neverSend = false
+    /// Nil until read: an unknown value is neither shown as «off» nor saved.
+    @State private var neverSend: Bool?
     /// Series-less meetings the rule would take now.
     @State private var retroCount: Int?
 
@@ -613,8 +614,11 @@ private struct SeriesEditorSheet: View {
                 if !isNew, NotesAgent.current != .off {
                     GridRow {
                         label("Summaries")
-                        Toggle("Never send these meetings to Codex", isOn: $neverSend)
-                            .vedivoxFont(.caption)
+                        Toggle("Never send these meetings to Codex", isOn: Binding(
+                            get: { neverSend ?? false }, set: { neverSend = $0 }
+                        ))
+                        .disabled(neverSend == nil)
+                        .vedivoxFont(.caption)
                     }
                 }
             }
@@ -640,7 +644,7 @@ private struct SeriesEditorSheet: View {
                     saving = true
                     Task {
                         // First: a series being closed to the agent must not wait for the rest.
-                        if !isNew {
+                        if !isNew, let neverSend {
                             do { try await appState.setNeverSend(neverSend, seriesId: updated.id) } catch {
                                 saveError = "Not saved: \(error.localizedDescription)"
                                 saving = false
@@ -666,7 +670,12 @@ private struct SeriesEditorSheet: View {
         }
         .padding(VedivoxSpace.xxxl)
         .frame(width: 460)
-        .task { neverSend = await (try? NotesWriter().seriesNeverSend(series.id)) ?? false }
+        .task {
+            guard !isNew else { return }
+            do { neverSend = try await NotesWriter().seriesNeverSend(series.id) } catch {
+                saveError = "“Never send” could not be read: \(error.localizedDescription)"
+            }
+        }
         .onAppear {
             name = series.name
             icon = series.icon ?? "link"

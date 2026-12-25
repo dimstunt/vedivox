@@ -190,6 +190,21 @@ final class NotesWriterTests: XCTestCase {
         XCTAssertNotNil(description)
     }
 
+    /// The setting changed after processing: nothing was hidden in this meeting.
+    func testHideWithoutAskingKeepsForeignVoicesOut() async throws {
+        try await meeting()
+        try await repo.saveSegments([
+            makeSegment(meetingId: "m1", speakerId: "guest", speakerLabel: "Bob", startTime: 10, endTime: 12, text: "BACKGROUND"),
+        ])
+        _ = try await writer.write(meetingId: "m1", manual: false, foreignVoices: .hideSilently) { prompt in
+            XCTAssertFalse(prompt.text.contains("BACKGROUND"))
+            XCTAssertTrue(prompt.text.contains("Picnic?"))
+            return Self.answer()
+        }
+        let description = try await repo.find("m1")?.description
+        XCTAssertNotNil(description)
+    }
+
     func testIncompleteMeetingOnlyByHand() async throws {
         try await meeting("m1", status: .needsAttention)
         try await assertNotSent("m1")
