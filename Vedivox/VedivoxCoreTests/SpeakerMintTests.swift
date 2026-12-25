@@ -76,6 +76,7 @@ final class SpeakerMintTests: XCTestCase {
         )]
         let out = await pipeline.applyMatcherResults(
             segs,
+            track: "system",
             speakerEmbeddings: ["1": [0, 0, 0, 1]],
             matchResults: ["1": .unmatched(reason: .emptyPool)],
             reservedLabels: ["speaker_1", "speaker_2", "me"]

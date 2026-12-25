@@ -55,6 +55,8 @@ package struct SearchRow: Encodable {
 package struct SpeakerRow: Encodable {
     package var id: String
     package var name: String
+    /// The same value as `name`, under the name `speaker set` gives the field.
+    package var nameEn: String
     package var nameRu: String?
     package var nickname: String?
     package var isMe: Bool
@@ -318,6 +320,7 @@ package enum CLICommands {
             SpeakerRow(
                 id: entry.speaker.id,
                 name: entry.speaker.nameEn,
+                nameEn: entry.speaker.nameEn,
                 nameRu: entry.speaker.nameRu,
                 nickname: entry.speaker.nickname,
                 isMe: entry.speaker.isMe,
