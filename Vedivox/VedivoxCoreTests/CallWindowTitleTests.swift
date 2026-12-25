@@ -22,6 +22,26 @@ final class CallWindowTitleTests: XCTestCase {
         }
     }
 
+    func testZoomsTopicWithoutGeneralTextsAndPersonalRooms() {
+        XCTAssertEqual(CallWindowTitle.zoomTopic("Garden Planning"), "Garden Planning")
+        XCTAssertEqual(CallWindowTitle.zoomTopic("План сада"), "План сада")
+        for text in ["", "Zoom Meeting", "Meeting info", "Meeting information", "123 4567 8901", "Alice Example's Personal Meeting Room"] {
+            XCTAssertNil(CallWindowTitle.zoomTopic(text), text)
+        }
+    }
+
+    func testZoomIsAskedOnEveryPollForFiveMinutesAndOthersOnceMore() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        func retry(_ app: String, after seconds: TimeInterval) -> TimeInterval? {
+            MeetingDetector.titleRetry(appId: app, detectedAt: start, now: start + seconds)?.timeIntervalSince(start)
+        }
+        XCTAssertEqual(retry("us.zoom.xos", after: 1), 1)
+        XCTAssertEqual(retry("us.zoom.xos", after: 299), 299)
+        XCTAssertNil(retry("us.zoom.xos", after: 300))
+        XCTAssertEqual(retry("com.microsoft.teams2", after: 0), 30)
+        XCTAssertNil(retry("com.microsoft.teams2", after: 31))
+    }
+
     // MARK: - Teams
 
     func testTeamsTakesTheNameWithoutItsSuffixAndAccount() {

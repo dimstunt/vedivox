@@ -13,9 +13,9 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Changed
 
-- **A call with no calendar event is named after its window**: the meeting's name in the title of
-  the Zoom or Microsoft Teams call window (needs the Accessibility permission) or of the Google Meet
-  or Telemost tab becomes the recording's title, instead of just "Zoom". A title with no name in it,
+- **A call with no calendar event is named after its window**: the topic in the
+  Zoom call window, the title of the Microsoft Teams one (both need the Accessibility permission) or
+  of the Google Meet or Telemost tab becomes the recording's title, instead of just "Zoom". A title with no name in it,
   such as a room code, leaves the app's name as before.
 
 ### Fixed

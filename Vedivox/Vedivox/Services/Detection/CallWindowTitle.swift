@@ -34,8 +34,16 @@ enum CallWindowTitle {
         "действия", "чат", "календарь", "звонки", "команды", "файлы",
     ]
 
-    /// Only `X - Zoom Meeting`: Zoom's chats, panels and main window
-    /// (`Zoom - <kind of account>`) carry no such suffix. `suffixes` hold it in every language.
+    /// The topic shown in the top bar of a Zoom call. A personal room's is
+    /// dropped: it names the room's owner, the same for every call in it.
+    static func zoomTopic(_ text: String) -> String? {
+        let topic = clean(text)
+        let isPersonalRoom = ["personal meeting room", "персональной конференции"].contains(where: topic.lowercased().contains)
+        return isPersonalRoom || topic.lowercased() == "zoom meeting" ? nil : usable(topic)
+    }
+
+    /// `X - Zoom Meeting`; Zoom 7.2 titles the window "Zoom Meeting" alone.
+    /// `suffixes` hold those words in every language.
     static func zoom(_ titles: [String], suffixes: Set<String>) -> String? {
         let suffixes = Set(suffixes.map { $0.lowercased() })
         return titles.lazy.compactMap { title -> String? in
@@ -81,7 +89,7 @@ enum CallWindowTitle {
     }
 
     private static let generic: Set<String> = [
-        "meeting", "new meeting", "call", "waiting room", "join meeting", "untitled",
+        "meeting", "new meeting", "meeting info", "meeting information", "call", "waiting room", "join meeting", "untitled",
         "встреча", "новая встреча", "собрание", "конференция", "звонок", "видеовстреча", "зал ожидания", "без названия",
     ]
 }
@@ -100,8 +108,7 @@ enum CallWindowReader {
         else { return nil }
         switch appId {
         case ZoomMuteReader.bundleId:
-            let titles = TeamsMuteReader.windows(pid: app.processIdentifier).compactMap { TeamsMuteReader.read($0)?.info.title }
-            return CallWindowTitle.zoom(titles, suffixes: ZoomMenuTitles.load(appURL: app.bundleURL).meetingWindow)
+            return zoom(app)
         case TeamsMuteReader.bundleId:
             // A Teams that has just started shows its tree only after this, to the second look.
             TeamsMuteReader.exposeWebContent(pid: app.processIdentifier)
@@ -115,5 +122,23 @@ enum CallWindowReader {
         default:
             return nil
         }
+    }
+
+    /// Checked in a live call (Zoom 7.2.5): the topic is a button in the top bar,
+    /// which is in the tree only while the bar shows, for a few seconds after the
+    /// mouse moves. Until the call's audio is joined the button says something else.
+    private static func zoom(_ app: NSRunningApplication) -> String? {
+        let windows = TeamsMuteReader.windows(pid: app.processIdentifier).lazy.compactMap(TeamsMuteReader.read)
+        guard let window = windows.first(where: { $0.info.identifier == "zm.meeting.window.main" }) else { return nil }
+        // Zoom's translations take a quarter of a second to load: only for a title that may hold a name.
+        if let title = window.info.title, title.contains(" - "),
+           let name = CallWindowTitle.zoom([title], suffixes: ZoomMenuTitles.load(appURL: app.bundleURL).meetingWindow) {
+            return name
+        }
+        let button = window.children.lazy.compactMap { TeamsMuteReader.read($0)?.info }
+            .first { $0.identifier == "MeetingTopBarInfoButton" }
+        // The mute item has a known state only once the audio is joined.
+        guard let topic = button?.description.flatMap(CallWindowTitle.zoomTopic), ZoomMuteReader().read() != .unknown else { return nil }
+        return topic
     }
 }

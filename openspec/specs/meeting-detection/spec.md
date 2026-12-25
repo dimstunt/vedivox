@@ -74,17 +74,20 @@ recognition for it.
 
 A detected meeting SHALL be titled after its matching calendar event. Only when
 no event matches, the title SHALL be the meeting's name taken from the title of
-the Zoom or Microsoft Teams window the call runs in, or of the Google Meet or
-Telemost tab, without the service's own words around it. The app's name SHALL
+the Zoom or Microsoft Teams window the call runs in, from the topic in the top
+bar of the Zoom window, or from the title of the Google Meet or Telemost tab, without the service's own words around it. The app's name SHALL
 stay when the title holds no meeting name (empty, the app's or service's name, a
-section of the app, a generic word such as "Meeting", a room code or an address),
+section of the app, a generic word such as "Meeting", a room code or an address,
+a Zoom personal meeting room),
 when it is not clear which window or tab the call is in, and when the permission
 to read it is missing; Vedivox SHALL NOT ask for a permission for this.
 Calls in other apps SHALL keep the app's name: a messenger's window is
 named after the other person.
 
 The title SHALL be read when the call is detected and, if that gave no name,
-once more about 30 seconds later. The second look SHALL rename only a recording
+once more about 30 seconds later. In Zoom, which shows the topic only while its
+top bar is visible, it SHALL instead be looked for on every poll during the first
+5 minutes, and only once the call's audio is joined. A later look SHALL rename only a recording
 of this call that still carries the app's name: never a title from the calendar
 or one the user edited. A name from a window SHALL match series rules like any
 other title. Titles SHALL NOT leave the Mac.
@@ -115,6 +118,18 @@ and every recording was then called "Zoom".
 - **GIVEN** a recording started from a detected Teams call is titled "Microsoft Teams"
 - **WHEN** 30 seconds later the call window carries the meeting's name
 - **THEN** the recording gets that name, unless the user has changed the title meanwhile
+
+#### Scenario: Zoom shows its top bar
+
+- **GIVEN** a recording started from a detected Zoom call is titled "Zoom"
+- **WHEN** the user moves the mouse over the call two minutes later and the top bar shows the topic "Garden Planning"
+- **THEN** the recording is titled "Garden Planning"
+
+#### Scenario: A personal meeting room
+
+- **GIVEN** no calendar event matches, and the top bar of the Zoom call names a personal meeting room
+- **WHEN** the call is detected and recorded
+- **THEN** the recording is titled "Zoom"
 
 ### Requirement: Calls in Telegram, WhatsApp, FaceTime and Phone are detected
 

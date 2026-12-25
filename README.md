@@ -199,7 +199,7 @@ The exceptions, so the claim stays honest:
   you share it.
 - Calendar access uses the local macOS calendar store. Reading the browser's
   tabs (to notice a Google Meet or Yandex Telemost call, and to name it) happens locally through
-  Apple Events, and so does reading a Zoom or Teams call window's title, through Accessibility.
+  Apple Events, and so does reading the meeting's name in a Zoom or Teams call window, through Accessibility.
 - The app is not sandboxed, so all of the above is a property of the code, not
   something macOS enforces.
 

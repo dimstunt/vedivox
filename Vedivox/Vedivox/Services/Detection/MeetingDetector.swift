@@ -41,7 +41,14 @@ actor MeetingDetector {
     private var lastEndedAt: Date?
     /// When to look at the window once more: at detection it can still be the join screen.
     private var titleRetryAt: Date?
-    private static let titleRetryDelay: TimeInterval = 30
+
+    /// When to look again after a look that gave no name. Zoom shows the topic only
+    /// while its top bar does, so it is asked on every poll for five minutes.
+    static func titleRetry(appId: String, detectedAt: Date, now: Date) -> Date? {
+        let since = now.timeIntervalSince(detectedAt)
+        if appId == ZoomMuteReader.bundleId { return since < 300 ? now : nil }
+        return since < 30 ? detectedAt.addingTimeInterval(30) : nil
+    }
 
     /// Callbacks fired on MainActor when detection state changes.
     private var onMeetingDetected: (@MainActor @Sendable (DetectedMeetingInfo) -> Void)?
@@ -256,18 +263,20 @@ actor MeetingDetector {
                     windowTitle: title
                 )
                 currentDetection = detection
-                titleRetryAt = calEvent == nil && title == nil ? Date().addingTimeInterval(Self.titleRetryDelay) : nil
+                titleRetryAt = calEvent == nil && title == nil
+                    ? Self.titleRetry(appId: app.bundleId, detectedAt: detection.detectedAt, now: Date()) : nil
                 Log.info("Meeting detected: \(app.bundleId) (\(calEvent?.title ?? "no calendar event\(title == nil ? "" : ", named by its window")"))")
                 if let callback = onMeetingDetected {
                     await callback(detection)
                 }
             } else if let retryAt = titleRetryAt, Date() >= retryAt, currentDetection?.appBundleId == app.bundleId {
-                titleRetryAt = nil
                 let title = await Self.windowTitle(app.bundleId, browser: app.browser, within: 3)
-                guard !Task.isCancelled, let title, var detection = currentDetection else { return }
+                guard !Task.isCancelled, var detection = currentDetection else { return }
+                titleRetryAt = title == nil ? Self.titleRetry(appId: app.bundleId, detectedAt: detection.detectedAt, now: Date()) : nil
+                guard let title else { return }
                 detection.windowTitle = title
                 currentDetection = detection
-                Log.info("Meeting named by its window on the second look: \(app.bundleId)")
+                Log.info("Meeting named by its window on a later look: \(app.bundleId)")
                 await onMeetingTitled?(detection)
             }
         } else if currentDetection != nil {
