@@ -11,6 +11,13 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
   name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
 
+### Changed
+
+- **A call with no calendar event is named after its window**: the topic in the
+  Zoom call window, the title of the Microsoft Teams one (both need the Accessibility permission) or
+  of the Google Meet or Telemost tab becomes the recording's title, instead of just "Zoom". A title with no name in it,
+  such as a room code, leaves the app's name as before.
+
 ### Fixed
 
 - **Calls without headphones: the other side's words no longer come back as yours in the live
@@ -27,6 +34,13 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **`vedivox list --speaker` finds a person by any of their names**: Russian, English or the
   nickname, in any letter case. It used to look at the English name only. The same goes for
   `list_meetings` in the MCP server.
+- **Settings and the guide name the right languages for reading the mute**: Zoom in any interface
+  language, Microsoft Teams in English or Russian. They still said English only.
+- **"Participant — keep" and "Bring back" return only the lines hidden as foreign voices.** Lines
+  hidden by mute in the call, by a dictation, by the "not in transcript" toggle or by hand stay
+  hidden, and the notice no longer counts them. Answers given in earlier versions stay as they
+  are: lines hidden then with "Background — hide" come back through the hidden-lines counter and
+  **Restore**.
 
 ## 0.6.1 — 2026-12-09
 
