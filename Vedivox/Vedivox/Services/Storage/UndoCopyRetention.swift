@@ -17,8 +17,10 @@ enum UndoCopyRetention {
     private static let kinds: [(info: String?, copies: [String])] = [
         ("split_info.json", MeetingRepository.trackNames.map { "\($0)_presplit.m4a" }),
         ("merge_info.json", MeetingRepository.trackNames.map { "\($0)_premerge.m4a" }),
-        // `canUndoTrim` looks at mic_pretrim, so it goes first; trim_info.json goes with the copies.
-        (nil, MeetingRepository.trackNames.map { "\($0)_pretrim.m4a" } + [MeetingRepository.trimInfoFile]),
+        // The record first: alone, next to trimmed audio, it would offer an undo of
+        // the times without the sound. Its own date is of the last trim's write, so
+        // the age still comes from the tracks.
+        (nil, [MeetingRepository.trimInfoFile] + MeetingRepository.trackNames.map { "\($0)_pretrim.m4a" }),
     ]
 
     /// Returns how many files were removed.

@@ -239,6 +239,30 @@ final class AudioIntegrityTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: m4a.path))
     }
 
+    /// A header that names less audio than the file holds: the reader, the
+    /// compressor and `verify` all stop at the same place, so the short copy
+    /// passed as good and the only whole recording was deleted.
+    func testCompressAndReplaceKeepsAWavLongerThanItsHeaderSays() async throws {
+        let wav = tempDir.appendingPathComponent("short-header.wav")
+        try writeWAV(seconds: 2, rate: 48000, amplitudes: [0.5], to: wav)
+        let handle = try FileHandle(forUpdating: wav)
+        let head = try XCTUnwrap(try handle.read(upToCount: 8192))
+        let dataTag = try XCTUnwrap(head.range(of: Data("data".utf8)))
+        try handle.seek(toOffset: UInt64(dataTag.lowerBound + 4))
+        try handle.write(contentsOf: Self.le(48000 * 4))
+        try handle.close()
+        XCTAssertEqual(try AVAudioFile(forReading: wav).length, 48000, "the fixture must read as half of itself")
+        let m4a = tempDir.appendingPathComponent("short-header.m4a")
+
+        do {
+            try await AudioConverter.compressAndReplace(wav: wav, m4a: m4a)
+            XCTFail("half of the recording must not count as all of it")
+        } catch AudioConverter.AudioIntegrityError.sourceTruncated {}
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: wav.path), "the recording survives")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: m4a.path))
+    }
+
     // MARK: - 6a. Import: a multichannel file through the extraction step
 
     /// An imported file is extracted to mic.wav before anything else, and that
@@ -345,6 +369,8 @@ final class AudioIntegrityTests: XCTestCase {
 
         let head = try FileHandle(forReadingFrom: wav).read(upToCount: 8) ?? Data()
         XCTAssertEqual(head.suffix(4), Self.le(.max), "sizes past 32 bits are clamped, not wrapped")
+        let frames = try AVAudioFile(forReading: wav).length
+        XCTAssertEqual(frames, ((5 << 30) - 4096) / 4, "the audio past 4 GiB is read too")
     }
 
     static func peak(_ buffer: AVAudioPCMBuffer, channel: Int) -> Float {

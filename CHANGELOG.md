@@ -31,6 +31,15 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **A virtual microphone fed by an app that the call capture also hears** (OBS with monitoring into
   BlackHole, for example) no longer moves your words to the other side: the copy is taken out of
   the call track, not your voice out of the microphone.
+- **A recording longer than about three hours survives a crash whole.** Past 4 GB the recovery used
+  to read only the first part, then delete the original. Now the whole recording is transcribed, and an
+  original that could not be read to its end is always kept.
+- **Splitting, trimming or merging keeps what you change meanwhile.** A title, description, series or
+  line of transcript edited while the audio was being cut or joined used to be put back to what it was.
+- **A meeting being reprocessed is no longer split, trimmed, merged or deleted under the reprocess**,
+  and one being split, trimmed or merged is not deleted. Vedivox says it is busy instead.
+- **Undo Trim brings the hidden intervals back**, those in the cut-off parts included. They used to stay
+  where the trim had moved them, so after the undo other words were hidden than before.
 - **`vedivox list --speaker` finds a person by any of their names**: Russian, English or the
   nickname, in any letter case. It used to look at the English name only. The same goes for
   `list_meetings` in the MCP server.
