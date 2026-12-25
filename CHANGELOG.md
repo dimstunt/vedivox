@@ -13,6 +13,9 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Changed
 
+- **An empty dictation says why**: when the microphone was almost silent, the notification and
+  the Dictations list name it and suggest checking it; otherwise they say «Speech not
+  recognized». The log names the input device at every start and gives the levels of an empty clip.
 - **A call with no calendar event is named after its window**: the topic in the
   Zoom call window, the title of the Microsoft Teams one (both need the Accessibility permission) or
   of the Google Meet or Telemost tab becomes the recording's title, instead of just "Zoom". A title with no name in it,

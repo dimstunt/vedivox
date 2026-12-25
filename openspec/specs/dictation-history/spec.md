@@ -112,7 +112,7 @@ This requirement exists because "nothing recognized" was otherwise indistinguish
 
 - **WHEN** a recording of sufficient length produced no text
 - **THEN** an entry without text, with time, duration and audio, appears in the history
-- **AND** the list shows that it has no text
+- **AND** the list shows that it has no text, and names the input device when it was almost silent
 - **AND** re-recognition is available for it
 
 #### Scenario: Recognition ended with an error
