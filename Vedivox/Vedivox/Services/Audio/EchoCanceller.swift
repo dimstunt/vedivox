@@ -26,11 +26,43 @@ enum EchoCanceller {
     private static let echoReduction: Float = 2 // 3 dB
     private static let minEchoFrames = 3
 
+    /// Which track holds the other's copy, without it: the microphone after a
+    /// call through the speakers, the system track when the microphone is a
+    /// virtual device whose app the system capture hears as well. Muting the
+    /// microphone there would leave the owner's words to the other side (#10).
+    static func clean(
+        mic: [Float], from micStart: TimeInterval = 0, system: [Float], from systemStart: TimeInterval = 0
+    ) -> (mic: [Float]?, system: [Float]?) {
+        let reference = aligned(mic, by: Int(((micStart - systemStart) * Double(rate)).rounded()), count: system.count)
+        if isCopy(system, of: reference) {
+            Log.info("Echo: the system track carries a copy of the microphone, taking it out of the system track")
+            return (nil, suppress(mic: system, system: reference, gatingTheRest: false))
+        }
+        return (suppress(mic: mic, from: micStart, system: system, from: systemStart), nil)
+    }
+
+    /// Sound from the speakers reaches the microphone later than the system
+    /// track (26–53 ms in real recordings) and smeared by the room. A digital
+    /// copy of the microphone comes to the system track after the microphone,
+    /// as one sharp tap of about the same loudness. The loudness matters: a
+    /// headset leaking the call into its microphone 50 dB down is as sharp.
+    private static func isCopy(_ system: [Float], of mic: [Float]) -> Bool {
+        let paths = stride(from: 0, to: system.count, by: core).compactMap { start in
+            autoreleasepool {
+                let stretch = start ..< min(start + core, system.count)
+                return stretch.count < length ? nil : echoEstimate(mic: system[stretch], system: mic[stretch])?.path
+            }
+        }
+        let copies = paths.count { $0.lag > -0.005 && $0.sharpness > 0.6 && (0.1 ... 10).contains($0.gain) }
+        return copies * 2 > paths.count
+    }
+
     /// The microphone without the other side's repeat, or nil when there is
     /// none and the track is to be used as recorded. `micStart` and
     /// `systemStart` are the moments the two tracks begin at.
     static func suppress(
-        mic: [Float], from micStart: TimeInterval = 0, system: [Float], from systemStart: TimeInterval = 0
+        mic: [Float], from micStart: TimeInterval = 0, system: [Float], from systemStart: TimeInterval = 0,
+        gatingTheRest: Bool = true
     ) -> [Float]? {
         let system = aligned(system, by: Int(((systemStart - micStart) * Double(rate)).rounded()), count: mic.count)
         var result = mic
@@ -56,14 +88,15 @@ enum EchoCanceller {
             micSamples: untouched.flatMap { mic[$0] }, systemSamples: untouched.flatMap { system[$0] },
             config: .init(highCorrFraction: 0.5)
         )
-        if left.isSpeakerMode {
+        let gates = gatingTheRest && left.isSpeakerMode
+        if gates {
             let gated = AudioGate.apply(micSamples: mic, systemSamples: system, sampleRate: Double(rate))
             for stretch in untouched { result.replaceSubrange(stretch, with: gated[stretch]) }
         } else if untouched.reduce(0, { $0 + $1.count }) == mic.count {
             return nil
         }
         let seconds = (mic.count - untouched.reduce(0) { $0 + $1.count }) / rate
-        Log.info("Echo: subtracted in \(seconds) s of \(mic.count / rate) s, \(left.isSpeakerMode ? "the rest gated" : "none in the rest")")
+        Log.info("Echo: subtracted in \(seconds) s of \(mic.count / rate) s, \(gates ? "the rest gated" : "none in the rest")")
         return result
     }
 
@@ -71,7 +104,7 @@ enum EchoCanceller {
     /// nothing of the microphone. The slices are as long as each other.
     static func subtract(system: ArraySlice<Float>, from mic: ArraySlice<Float>) -> [Float]? {
         guard mic.count >= length, system.contains(where: { $0 != 0 }),
-              let echo = echoEstimate(mic: mic, system: system) else { return nil }
+              let echo = echoEstimate(mic: mic, system: system)?.samples else { return nil }
         let rest = vDSP.subtract(Array(mic), echo)
         return muteWhereOnlyEcho(rest, echo: echo)
     }
@@ -98,11 +131,20 @@ enum EchoCanceller {
         }
     }
 
+    /// The way from the reference to the track that repeats it.
+    private struct Path {
+        /// Seconds the repeat comes after the reference.
+        let lag: Double
+        /// Share of the response within a millisecond of its peak.
+        let sharpness: Float
+        let gain: Float
+    }
+
     /// What of `mic` is `system` through a fixed filter (least squares per
     /// frequency over the stretch). Every frame is fitted without itself and
     /// its neighbours, and the second pass only on frames where the first one
     /// found echo: the owner's voice and the part in headphones do not blur it.
-    private static func echoEstimate(mic: ArraySlice<Float>, system: ArraySlice<Float>) -> [Float]? {
+    private static func echoEstimate(mic: ArraySlice<Float>, system: ArraySlice<Float>) -> (samples: [Float], path: Path)? {
         guard let setup = vDSP_create_fftsetup(log2Length, FFTRadix(kFFTRadix2)) else { return nil }
         defer { vDSP_destroy_fftsetup(setup) }
         let window = (0 ..< length).map { Float(sin(Double.pi * Double($0) / Double(length))) }
@@ -125,6 +167,7 @@ enum EchoCanceller {
         var echo = Frames(count)
         var hot = [Bool](repeating: true, count: count)
         var reduction = [Float](repeating: 1, count: count)
+        var filter = Frames(1)
         for _ in 0 ..< 2 {
             /// Sums over the frames in use, without those around `skipped`.
             func sum(_ values: [Float], total: [Float]?, skipping skipped: Int?) -> [Float] {
@@ -149,6 +192,11 @@ enum EchoCanceller {
                 re: sum(cross.re, total: nil, skipping: nil), im: sum(cross.im, total: nil, skipping: nil),
                 power: sum(power, total: nil, skipping: nil)
             )
+            for bin in band {
+                let scale = 1 / (totals.power[bin] + 1e-2)
+                filter.re[bin] = totals.re[bin] * scale
+                filter.im[bin] = totals.im[bin] * scale
+            }
             for frame in 0 ..< count {
                 let re = sum(cross.re, total: totals.re, skipping: frame)
                 let im = sum(cross.im, total: totals.im, skipping: frame)
@@ -172,7 +220,33 @@ enum EchoCanceller {
             guard hot.count(where: { $0 }) >= minEchoFrames else { return nil }
         }
         // Where subtracting would add sound, there is nothing to subtract.
-        return signal(echo, keeping: reduction.map { $0 > 1 }, count: mic.count, window: window, setup: setup)
+        let samples = signal(echo, keeping: reduction.map { $0 > 1 }, count: mic.count, window: window, setup: setup)
+        return (samples, path(of: filter, band: band, setup: setup))
+    }
+
+    private static func path(of filter: Frames, band: Range<Int>, setup: FFTSetup) -> Path {
+        var total: Float = 0
+        for bin in band { total += filter.re[bin] * filter.re[bin] + filter.im[bin] * filter.im[bin] }
+        let gain = (total / Float(band.count)).squareRoot()
+        var filter = filter
+        var response = [Float](repeating: 0, count: length)
+        filter.re.withUnsafeMutableBufferPointer { re in
+            filter.im.withUnsafeMutableBufferPointer { im in
+                var split = DSPSplitComplex(realp: re.baseAddress!, imagp: im.baseAddress!)
+                vDSP_fft_zrip(setup, &split, 1, log2Length, FFTDirection(kFFTDirection_Inverse))
+                response.withUnsafeMutableBytes {
+                    vDSP_ztoc(&split, 1, $0.bindMemory(to: DSPComplex.self).baseAddress!, 2, vDSP_Length(hop))
+                }
+            }
+        }
+        let power = response.map { $0 * $0 }
+        let peak = power.indices.max { power[$0] < power[$1] } ?? 0
+        var near: Float = 0
+        for offset in -rate / 1000 ... rate / 1000 { near += power[(peak + offset + length) % length] }
+        return Path(
+            lag: Double(peak < hop ? peak : peak - length) / Double(rate),
+            sharpness: near / max(power.reduce(0, +), .leastNormalMagnitude), gain: gain
+        )
     }
 
     private static func spectra(

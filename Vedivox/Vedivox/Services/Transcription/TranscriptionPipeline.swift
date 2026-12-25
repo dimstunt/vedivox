@@ -226,7 +226,7 @@ actor TranscriptionPipeline {
         let audioDir = try DatabaseManager.audioDirectory(for: meetingId, root: audioRoot)
         let systemConvertedURL = audioDir.appendingPathComponent("system_16k.wav")
         try await AudioConverter.convertTo16kHzMonoWAV(input: systemAudioURL, output: systemConvertedURL)
-        let systemStats = try AudioConverter.verify(source: systemAudioURL, result: systemConvertedURL)
+        var systemStats = try AudioConverter.verify(source: systemAudioURL, result: systemConvertedURL)
         if justRecorded, systemStats.sounded { PermissionFacts.noteSystemAudioHeard() }
 
         let micConvertedURL = audioDir.appendingPathComponent("mic_16k.wav")
@@ -247,9 +247,17 @@ actor TranscriptionPipeline {
             do {
                 let micSamples = try AudioGate.loadSamples(from: micConvertedURL)
                 let sysSamples = try AudioGate.loadSamples(from: systemConvertedURL)
-                suppressed = suppressEcho == true
-                    ? AudioGate.apply(micSamples: micSamples, systemSamples: sysSamples, sampleRate: 16000)
-                    : EchoCanceller.suppress(mic: micSamples, system: sysSamples)
+                if suppressEcho == true {
+                    suppressed = AudioGate.apply(micSamples: micSamples, systemSamples: sysSamples, sampleRate: 16000)
+                } else {
+                    let cleaned = EchoCanceller.clean(mic: micSamples, system: sysSamples)
+                    suppressed = cleaned.mic
+                    if let system = cleaned.system {
+                        // The recognition file, not the recording.
+                        try AudioGate.writeSamples(system, to: systemConvertedURL)
+                        systemStats = try AudioConverter.trackStats(of: systemConvertedURL)
+                    }
+                }
             } catch {
                 Log.error("Echo suppression failed, using original mic: \(error.localizedDescription)")
             }
@@ -620,6 +628,20 @@ actor TranscriptionPipeline {
         let started = Date()
         try await warmUp()
 
+        if let mic, let system {
+            do {
+                let cleaned = EchoCanceller.clean(
+                    mic: try AudioGate.loadSamples(from: mic.url), from: mic.tail.from,
+                    system: try AudioGate.loadSamples(from: system.url), from: system.tail.from
+                )
+                // The tails are this pass's own copies.
+                if let samples = cleaned.mic { try AudioGate.writeSamples(samples, to: mic.url) }
+                if let samples = cleaned.system { try AudioGate.writeSamples(samples, to: system.url) }
+            } catch {
+                Log.error("Live tail: echo not suppressed — \(error.localizedDescription)")
+            }
+        }
+
         var analysis = LiveTailAnalysis()
         if let system {
             do {
@@ -641,15 +663,7 @@ actor TranscriptionPipeline {
         if let mic {
             let from = mic.tail.from
             do {
-                var url = mic.url
-                if let system, let cleaned = try EchoCanceller.suppress(
-                    mic: AudioGate.loadSamples(from: mic.url), from: from,
-                    system: AudioGate.loadSamples(from: system.url), from: system.tail.from
-                ) {
-                    url = mic.url.deletingLastPathComponent().appendingPathComponent("mic_suppressed_16k.wav")
-                    try AudioGate.writeSamples(cleaned, to: url)
-                }
-                let lines = try await transcriptionService.transcribe(url).segments.map {
+                let lines = try await transcriptionService.transcribe(mic.url).segments.map {
                     LiveTailAnalysis.Line(start: from + $0.startTime, end: from + $0.endTime, text: $0.text)
                 }
                 analysis.mic = .init(from: from, to: from + mic.tail.duration, lines: lines)

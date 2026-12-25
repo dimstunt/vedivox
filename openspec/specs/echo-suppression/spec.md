@@ -49,6 +49,19 @@ This requirement exists because people take headphones off and put them on in th
 - **WHEN** the owner puts the headphones on
 - **THEN** the microphone audio after the switch is recognised as recorded
 
+### Requirement: A copy of the microphone is taken out of the system track
+
+When the system track carries a digital copy of the microphone (a virtual microphone fed by an app that the system capture also hears), the system SHALL take the copy out of the system track and leave the microphone as recorded, in the processing after a recording and in precise passes. Quick live text MAY attribute the owner's words to the other side until the next precise pass.
+
+This requirement exists because in that setup the microphone is the owner. Clearing it as if it were an echo leaves the owner's words only on the other side's track.
+
+#### Scenario: A virtual microphone fed by a captured app
+
+- **GIVEN** the microphone is a virtual device and the app that feeds it is also heard by the system capture
+- **WHEN** the recording is processed
+- **THEN** the owner's words are in the transcript once, as the owner's
+- **AND** the other side's words stay the other side's
+
 ### Requirement: The owner can overrule the search for echo
 
 Reprocessing SHALL accept an explicit choice: on mutes the microphone wherever the call sounds, in the whole recording; off leaves the microphone as recorded.

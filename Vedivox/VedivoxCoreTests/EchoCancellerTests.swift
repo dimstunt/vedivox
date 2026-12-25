@@ -122,14 +122,64 @@ final class EchoCancellerTests: XCTestCase {
         XCTAssertEqual(Array(result[(22 * Self.rate)...]), Array(mic[(22 * Self.rate)...]))
     }
 
+    // MARK: A virtual microphone the system capture hears too
+
+    /// The owner's voice through an app: 20 ms later, a little quieter.
+    private static func loopback(of mic: [Float]) -> [Float] {
+        let late = [Float](repeating: 0, count: 320)
+        let quieter: [Float] = mic.dropLast(320).map { $0 * 0.7 }
+        return late + quieter
+    }
+
+    func testACopyOfTheMicrophoneIsTakenOutOfTheSystemTrack() throws {
+        let mic = Self.sum(Self.owner, Self.room(Self.owner.count))
+        let system = Self.sum(Self.system, Self.loopback(of: mic))
+
+        let result = EchoCanceller.clean(mic: mic, system: system)
+
+        XCTAssertNil(result.mic, "the microphone is the owner, not the repeat")
+        let cleaned = try XCTUnwrap(result.system)
+        XCTAssertGreaterThan(Self.drop(cleaned, from: system, 22.2 ..< 24.8), 20)
+        XCTAssertLessThan(Self.error(cleaned, against: Self.system, 27 ..< 31), -15)
+        XCTAssertLessThan(Self.error(cleaned, against: Self.system, 32.5 ..< 35.5), -8)
+    }
+
+    func testTheSameSignalOnBothTracksStaysOnTheMicrophone() throws {
+        let mic = Self.sum(Self.owner, Self.room(Self.owner.count))
+        let result = EchoCanceller.clean(mic: mic, system: mic)
+        XCTAssertNil(result.mic)
+        XCTAssertGreaterThan(Self.drop(try XCTUnwrap(result.system), from: mic, 22.2 ..< 24.8), 20)
+    }
+
+    func testSpeakersAndHeadphonesAreNotTakenForACopy() {
+        let echo = Self.echo(of: Self.system)
+        let speakers = EchoCanceller.clean(mic: Self.sum(echo, Self.owner, Self.room(echo.count)), system: Self.system)
+        XCTAssertNotNil(speakers.mic)
+        XCTAssertNil(speakers.system)
+
+        let headphones = EchoCanceller.clean(mic: Self.sum(Self.owner, Self.room(echo.count)), system: Self.system)
+        XCTAssertNil(headphones.mic)
+        XCTAssertNil(headphones.system)
+    }
+
+    /// A headset whose microphone picks its own wire up: sharp, but faint.
+    func testAFaintLeakOfTheCallIsNotTakenForACopy() {
+        let leak = [Float](Self.system.dropFirst(320)) + [Float](repeating: 0, count: 320)
+        XCTAssertNil(EchoCanceller.clean(mic: leak.map { $0 * 0.002 }, system: Self.system).system)
+    }
+
     // MARK: Live text
 
     /// «Recognises» a window by naming the seconds in which something sounds.
     private static func loudSeconds(_ window: [Float]) -> [TokenGrouper.Segment] {
-        (0 ..< window.count / rate).compactMap { second in
-            power(window, Double(second) ..< Double(second + 1)) > 2e-4
-                ? .init(startTime: Double(second), endTime: Double(second + 1), text: "x", confidence: nil) : nil
+        var segments: [TokenGrouper.Segment] = []
+        for second in 0 ..< window.count / rate {
+            let start = Double(second)
+            let end = start + 1
+            guard power(window, start ..< end) > 2e-4 else { continue }
+            segments.append(TokenGrouper.Segment(startTime: start, endTime: end, text: "x", confidence: nil))
         }
+        return segments
     }
 
     /// Feeds both taps in blocks of their own sizes, the way a recording does,
