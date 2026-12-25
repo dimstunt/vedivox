@@ -436,6 +436,7 @@ enum AudioConverter {
     /// against it (design § решение 6). On a mismatch the copy is removed, the
     /// WAV stays, and the error is thrown.
     static func compressAndReplace(wav: URL, m4a: URL) async throws {
+        try requireReadToTheEnd(wav)
         try await compressToAAC(input: wav, output: m4a)
         do {
             try verify(source: wav, result: m4a)
@@ -446,12 +447,49 @@ enum AudioConverter {
         try? FileManager.default.removeItem(at: wav)
     }
 
+    /// Throws when `wav` holds more audio than its header lets a reader see.
+    /// `verify` cannot tell: both sides of it stop at the same place. Our
+    /// writers put nothing after the audio, so it runs to the end of the file.
+    private static func requireReadToTheEnd(_ wav: URL) throws {
+        let handle = try FileHandle(forReadingFrom: wav)
+        defer { try? handle.close() }
+        let fileSize = try handle.seekToEnd()
+        try handle.seek(toOffset: 0)
+        let head = try handle.read(upToCount: 64 * 1024) ?? Data()
+        let audioStart = UInt64(try dataChunkOffset(in: head) + 8)
+        let file = try AVAudioFile(forReading: wav)
+        let frameBytes = UInt64(file.fileFormat.streamDescription.pointee.mBytesPerFrame)
+        guard fileSize >= audioStart, frameBytes > 0 else { throw AudioConverterError.noDataChunk }
+        let onDisk = AVAudioFramePosition((fileSize - audioStart) / frameBytes)
+        guard file.length >= onDisk else {
+            throw AudioIntegrityError.sourceTruncated(read: file.length, expected: onDisk)
+        }
+    }
+
+    private static func littleEndian32(_ head: Data, at offset: Int) -> UInt32 {
+        head.subdata(in: offset ..< offset + 4).withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self)) }
+    }
+
+    /// Walks the chunks to the audio — a byte search would also stop at
+    /// "data" inside another chunk's text.
+    private static func dataChunkOffset(in head: Data) throws -> Int {
+        var offset = 12
+        while offset + 8 <= head.count, head.subdata(in: offset ..< offset + 4) != Data("data".utf8) {
+            let chunkSize = Int(littleEndian32(head, at: offset + 4))
+            offset += 8 + chunkSize + chunkSize % 2
+        }
+        guard offset + 8 <= head.count else {
+            throw AudioConverterError.noDataChunk
+        }
+        return offset
+    }
+
     /// Repairs a WAV file whose header was not finalized (e.g., app crash during recording).
     /// AVAudioEngine writes RIFF/data sizes as 0 or pre-allocated values when starting;
     /// on normal stop it rewrites them. A crash leaves them wrong.
     /// Returns true if the file was repaired, false if it was already valid.
     ///
-    /// Patches eight bytes in place: the file can be several GB, and it is the
+    /// Patches the header in place: the file can be several GB, and it is the
     /// only copy of the recording — rewriting it whole would cut it short if
     /// the rewrite itself were interrupted.
     @discardableResult
@@ -470,34 +508,35 @@ enum AudioConverter {
         guard head.prefix(4) == Data("RIFF".utf8) else {
             throw AudioConverterError.notAWAVFile
         }
-        func size(at offset: Int) -> UInt32 {
-            head.subdata(in: offset ..< offset + 4).withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self)) }
-        }
-
         // A RIFF size that matches the file means the writer finished: leave
         // the file alone, whatever follows its audio (metadata chunks).
-        let currentRiffSize = size(at: 4)
+        let currentRiffSize = littleEndian32(head, at: 4)
         let expectedRiffSize = UInt32(clamping: fileSize - 8)
-        guard currentRiffSize != expectedRiffSize else { return false }
+        let oversized = fileSize - 8 > UInt64(UInt32.max)
+        guard oversized || currentRiffSize != expectedRiffSize else { return false }
 
-        // Walk the chunks to the audio — a byte search would also stop at
-        // "data" inside another chunk's text.
-        var offset = 12
-        while offset + 8 <= head.count, head.subdata(in: offset ..< offset + 4) != Data("data".utf8) {
-            let chunkSize = Int(size(at: offset + 4))
-            offset += 8 + chunkSize + chunkSize % 2
-        }
-        guard offset + 8 <= head.count else {
-            throw AudioConverterError.noDataChunk
-        }
-        let currentDataSize = size(at: offset + 4)
-        // WAV sizes are 32-bit: past 4 GiB the header can only say "the maximum".
-        let expectedDataSize = UInt32(clamping: fileSize - UInt64(offset + 8))
+        let offset = try dataChunkOffset(in: head)
+        let currentDataSize = littleEndian32(head, at: offset + 4)
+        let dataSize = fileSize - UInt64(offset + 8)
+        let expectedDataSize = UInt32(clamping: dataSize)
+        func bytes<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
 
-        try handle.seek(toOffset: 4)
-        try handle.write(contentsOf: withUnsafeBytes(of: expectedRiffSize.littleEndian) { Data($0) })
+        // The RIFF size goes last: it is what says "repaired", and a repair cut
+        // off before it must run again.
         try handle.seek(toOffset: UInt64(offset + 4))
-        try handle.write(contentsOf: withUnsafeBytes(of: expectedDataSize.littleEndian) { Data($0) })
+        try handle.write(contentsOf: bytes(expectedDataSize))
+        try handle.seek(toOffset: 0)
+        // WAV sizes are 32-bit, so past 4 GiB a reader would stop there. The
+        // file becomes what AVAudioFile makes of one that long when it closes
+        // it: BW64, with 64-bit sizes in the JUNK chunk reserved for them.
+        let reserved = Data("JUNK".utf8) + bytes(UInt32(28))
+        if oversized, head.subdata(in: 12 ..< 20) == reserved {
+            let frameBytes = try AVAudioFile(forReading: url).fileFormat.streamDescription.pointee.mBytesPerFrame
+            try handle.write(contentsOf: Data("BW64".utf8) + bytes(UInt32.max) + Data("WAVEds64".utf8) + bytes(UInt32(28))
+                + bytes(fileSize - 8) + bytes(dataSize) + bytes(dataSize / UInt64(max(frameBytes, 1))) + bytes(UInt32(0)))
+        } else {
+            try handle.write(contentsOf: Data("RIFF".utf8) + bytes(expectedRiffSize))
+        }
 
         Log.info("Fixed \(url.lastPathComponent): RIFF \(currentRiffSize)→\(expectedRiffSize), data \(currentDataSize)→\(expectedDataSize)")
 
