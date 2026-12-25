@@ -79,7 +79,7 @@ Defaults** brings everything back.
   the eye button → Restore to Transcript. The other way round, mic speech while you are not
   muted is never hidden as a foreign voice — it went into the call. The new Microsoft Teams
   app works the same way, experimentally: Vedivox reads the mic button of the call toolbar
-  ("Mute mic" / "Unmute mic", English interface). Not browser calls, not Slack huddles. Off in
+  ("Mute mic" / "Unmute mic", with Teams in English or Russian). Not browser calls, not Slack huddles. Off in
   **Settings → Transcript → Hide speech while muted in Zoom or Teams**. If Teams mute is
   misread, run `vedivox mute-debug` during the call, once muted and once not, and send the output.
 - **Live transcript** — while a recording runs, `vedivox live` in a terminal prints what has been
@@ -132,6 +132,12 @@ Defaults** brings everything back.
   FaceTime and Phone share one toggle: macOS runs both through the same system service.
   A call in an app is noticed the moment it takes the mic; one that starts while Vedivox
   dictates or records, and one in a browser tab, within 5 s.
+  A meeting is named after its calendar event; without one, after the call's window in Zoom and
+  Microsoft Teams (needs the Accessibility permission) or its Google Meet or Telemost tab, when
+  the title there holds a name. Vedivox looks when it notices the call and once more half a minute
+  later. Zoom shows the topic only while its top bar is visible, so there Vedivox keeps looking for
+  the first five minutes: move the mouse over the call. A personal meeting room gives no name. Vedivox
+  never changes a title you edited. Otherwise the title is the app's name.
   **When a meeting starts** — a notification (default) or start recording on its own; a
   recording you stopped by hand blocks the auto start for 10 minutes, so a call that drops
   out and comes back does not restart it. **When a meeting ends** — a reminder to stop
