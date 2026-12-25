@@ -20,6 +20,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Fixed
 
+- **What is kept out of the transcript is what was said at that moment.** Mute in Zoom or Teams, the
+  «not in the transcript» button and dictation were placed late by the time the microphone took to open
+  (seconds on AirPods) and off by any sleep of the Mac during the recording, so words said on mute could
+  show up. The length of the meeting no longer counts the sleep either.
 - **Calls without headphones: the other side's words no longer come back as yours in the live
   transcript.** The microphone hears the speakers, and that repeat is now subtracted from it.
 - **What you say over the other side stays in the transcript.** Echo suppression used to mute the

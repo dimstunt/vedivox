@@ -40,7 +40,8 @@ final class RecordingViewModel {
 
     private var timer: Timer?
     private var isStopping = false
-    private(set) var recordingStartTime: Date?
+    /// The clock of the running recording's files: marks and live text sit on it.
+    private(set) var recordingClock: RecordingClock?
     /// Live text of the recording in progress; nil
     /// outside a recording and when `liveTranscriptEnabled` is off.
     @ObservationIgnored private(set) var liveTranscript: MeetingLiveTranscript?
@@ -92,6 +93,7 @@ final class RecordingViewModel {
         await audioSession.setLiveSinks(mic: live?.micSink, system: live?.systemSink)
         do {
             let (micURL, systemURL) = try await audioSession.startRecording(meetingId: meetingId)
+            let clock = RecordingClock(startHostTime: await audioSession.recordingAnchor())
 
             var seriesId: String?
             if let calendarEvent {
@@ -117,16 +119,15 @@ final class RecordingViewModel {
             // systemAudioEnabled is always true (Phase 2), so a nil systemURL
             // here means the tap failed — usually a missing permission.
             self.systemAudioUnavailable = (systemURL == nil)
-            let recordingStart = Date()
-            self.recordingStartTime = recordingStart
-            // Same instant as the marks' clock, so exclusion hides the right speech.
+            self.recordingClock = clock
             self.liveTranscript = live
             // Precise passes read the tails of the files this recording writes.
             await live?.setRefiner { [pipeline = appState.pipeline] tail in
                 await pipeline.refineLiveTail(mic: micURL, system: systemURL, last: tail)
             }
-            await live?.begin()
-            appState.muteMonitor.recordingStarted(meetingId: meetingId, recordingStart: recordingStart)
+            // The same second zero as the marks', so exclusion hides the right speech.
+            await live?.begin(elapsed: clock.elapsed)
+            appState.muteMonitor.recordingStarted(meetingId: meetingId, clock: clock)
 
             await appState.loadMeetings()
             appState.selectedMeetingId = meetingId
@@ -163,8 +164,8 @@ final class RecordingViewModel {
 
         appState.notificationService.cancelMeetingEndedReminders()
         stopTimer()
-        let startTime = recordingStartTime
-        recordingStartTime = nil
+        let clock = recordingClock
+        recordingClock = nil
         let silentCall = silentCallTrack.warning
         let choppedCall = choppedCallSeen
         appState.menuBarController.setStatusLine(nil)
@@ -179,7 +180,7 @@ final class RecordingViewModel {
             Task { await live.end() }
         }
         await audioSession.setLiveSinks(mic: nil, system: nil)
-        let duration = startTime.map { endTime.timeIntervalSince($0) } ?? 0
+        let duration = clock?.elapsed ?? 0
 
         guard let meetingId = currentMeetingId else { return true }
 
@@ -282,7 +283,7 @@ final class RecordingViewModel {
         silentCallTrack = SilentCallTrack()
         systemAudioChopped = false
         choppedCallSeen = false
-        recordingStartTime = nil
+        recordingClock = nil
     }
 
     // MARK: - Timer
@@ -290,8 +291,8 @@ final class RecordingViewModel {
     private func startTimer(appState: AppState) {
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self, weak appState] _ in
             Task { @MainActor in
-                guard let self, let start = self.recordingStartTime else { return }
-                self.recordingDuration = Date().timeIntervalSince(start)
+                guard let self, let clock = self.recordingClock else { return }
+                self.recordingDuration = clock.elapsed
                 appState?.menuBarController.updateState(.recording(duration: self.recordingDuration))
                 if let appState, Int(self.recordingDuration) % 5 == 0 {
                     self.checkCallTrack(appState: appState)

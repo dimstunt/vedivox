@@ -29,7 +29,11 @@ final class MeetingLiveTranscriptTests: XCTestCase {
             prepared = true
         }
 
-        func removeEcho(of call: LiveEchoReference, origin: TimeInterval) async {}
+        private(set) var echoOrigin: TimeInterval?
+
+        func removeEcho(of call: LiveEchoReference, origin: TimeInterval) async {
+            echoOrigin = origin
+        }
 
         func append(_ samples: [Float], endingAt elapsed: TimeInterval) async -> [LivePiece] {
             received.append(contentsOf: samples)
@@ -318,5 +322,23 @@ final class MeetingLiveTranscriptTests: XCTestCase {
             "recognised 117.0 s in 4.50 s (26x realtime), lag max 0.42 s, "
                 + "queue max 30.0 s, dropped 3.0 s of 120.0 s, tap 1200 calls 48.0 ms total 2.10 ms max"
         )
+    }
+
+    /// The recording was 4 s in when the input had opened: text and marks count
+    /// from its files' second zero, and so does «how long».
+    /// Echo is subtracted on the same zero, or the call would be looked for in the wrong seconds.
+    func testBeginsWhereTheRecordingIs() async throws {
+        let clock = TestClock()
+        let mic = FakeRecogniser()
+        let live = MeetingLiveTranscript(mic: mic, system: FakeRecogniser(), clock: clock.read)
+        let opened = clock.read()
+        await live.begin(elapsed: 4)
+        for _ in 0 ..< 200 where await mic.echoOrigin == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let echoOrigin = await mic.echoOrigin
+        XCTAssertEqual(try XCTUnwrap(echoOrigin), opened - 4, accuracy: 0.001)
+        clock.set(103)
+        let elapsed = await live.snapshot().elapsed
+        XCTAssertEqual(elapsed, 7, accuracy: 0.001)
+        await live.end()
     }
 }

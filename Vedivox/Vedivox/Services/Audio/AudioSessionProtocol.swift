@@ -20,6 +20,8 @@ protocol AudioSessionProtocol: Actor {
     func setLiveSinks(mic: LiveAudioSink?, system: LiveAudioSink?) async
     func startRecording(meetingId: String) async throws -> (micURL: URL, systemURL: URL?)
     func stopRecording() async -> RecordingResult
+    /// Second zero of the running recording's files, in host ticks.
+    func recordingAnchor() async -> UInt64
     func reset() async
     /// When the mic of the running recording last heard speech, nil before any.
     nonisolated var lastMicSpeechAt: Date? { get }
@@ -33,6 +35,7 @@ protocol AudioSessionProtocol: Actor {
 
 extension AudioSessionProtocol {
     nonisolated var lastMicSpeechAt: Date? { nil }
+    func recordingAnchor() async -> UInt64 { mach_absolute_time() }
     func systemHeardSound() async -> Bool { true }
     func systemCallAudioChopped() async -> Bool { false }
 }
