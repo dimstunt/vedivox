@@ -520,6 +520,7 @@ struct MeetingRepository {
         guard let original = try await find(meetingId) else {
             throw SplitError.meetingNotFound
         }
+        guard !original.status.isInProgress else { throw SplitError.meetingBusy }
         let lastLineEnd = try await segments(for: meetingId).last?.endTime
         let duration = original.durationSeconds ?? lastLineEnd ?? atTime
         // For the undo: the end of the last line is not the length of the meeting.
@@ -781,6 +782,7 @@ struct MeetingRepository {
         guard let original = try await find(meetingId) else {
             throw SplitError.meetingNotFound
         }
+        guard !original.status.isInProgress else { throw SplitError.meetingBusy }
 
         let audioDir = try DatabaseManager.audioDirectory(for: meetingId, root: audioRoot)
         try Self.refuseWhileMergePending(audioDir)

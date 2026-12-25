@@ -12,6 +12,8 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   original that could not be read to its end is always kept.
 - **Splitting, trimming or merging keeps what you change meanwhile.** A title, description, series or
   line of transcript edited while the audio was being cut or joined used to be put back to what it was.
+- **A meeting being reprocessed is no longer split, trimmed, merged or deleted under the reprocess**,
+  and one being split, trimmed or merged is not deleted. Vedivox says it is busy instead.
 
 ## 0.6.1 — 2026-12-09
 

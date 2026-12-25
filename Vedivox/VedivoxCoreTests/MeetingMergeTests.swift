@@ -109,6 +109,24 @@ final class MeetingMergeTests: XCTestCase {
         }
     }
 
+    /// Merge refused a meeting still being recorded or processed; split and trim cut it.
+    func testSplitAndTrimRefuseAMeetingStillInProgress() async throws {
+        let a = try await makeRecorded("A", start: 1000)
+        try await meetings.updateStatus(a.id, status: .transcribing)
+        for edit in [
+            { try await self.meetings.trimMeeting(a.id, keepFrom: 1, keepTo: 2, audioRoot: self.root) },
+            { _ = try await self.meetings.splitMeeting(a.id, atTime: 1, audioRoot: self.root) },
+        ] as [() async throws -> Void] {
+            do {
+                try await edit()
+                XCTFail("expected a refusal")
+            } catch MeetingRepository.SplitError.meetingBusy {}
+        }
+        let stored = try await meetings.find(a.id)
+        XCTAssertEqual(stored?.durationSeconds, 3)
+        XCTAssertEqual(try seconds(of: "mic.m4a", in: a.id), 3, accuracy: 0.3)
+    }
+
     private func editWhenAudioIsReady(_ id: String, _ more: @escaping () async throws -> Void = {}) async throws {
         let series = MeetingSeries(name: "Weekly")
         _ = try await SeriesRepository(db: db).createOrReuse(series)
