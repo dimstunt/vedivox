@@ -29,9 +29,11 @@ hides the first signal.
 This is a deliberate trade-off: a process running as you can already read your files,
 including Vedivox's data directory, so a stricter socket would mostly add friction for scripts.
 
-## Titles and summaries through Codex
+## Titles and summaries through codex or claude
 
-Off until you agree to it in Settings → Meetings. Vedivox starts `codex app-server` without a
+Off until you agree to it in Settings → Meetings, for each of the two separately.
+
+**Codex.** Vedivox starts `codex app-server` without a
 shell, in an empty temporary folder, with only `PATH`, `HOME`, `USER`, `TMPDIR` and `CODEX_HOME`
 set, and asks for an ephemeral thread with `isolatedDynamicTools`: no tools, no MCP servers, no
 `AGENTS.md`, skills or other instructions of yours. The transcript is sent only after Codex
@@ -39,12 +41,29 @@ confirms that mode; a version that does not know it is refused, and so is a thre
 to do anything but answer. This was checked on Codex 0.180.0 against a local stand-in for the
 service, which recorded the whole request and answered with tool calls; none ran.
 
+**Claude Code.** Vedivox starts `claude -p` the same way (`CLAUDE_CONFIG_DIR` instead of
+`CODEX_HOME`), with the transcript on standard input and `--safe-mode`, `--tools ""`,
+`--strict-mcp-config`, `--setting-sources ""`, `--permission-prompts none` and
+`--no-session-persistence`: no tools but the one that returns the answer, no MCP servers, hooks,
+`CLAUDE.md`, skills or settings of yours, and no session file. Claude Code expands `@path` in a
+text into that file's content even without tools, so Vedivox turns that off
+(`CLAUDE_CODE_DISABLE_ATTACHMENTS`) and also breaks up every `@` before sending. There is no
+confirmation to wait for here: a version that does not know one of the flags quits before it
+sends anything, and an answer from a run that lists any other tool or an MCP server is thrown
+away. This was checked on Claude Code 2.1.358 against the same kind of stand-in,
+with a hook, an MCP server, a skill, an agent and a `CLAUDE.md` set as traps. Settings and hooks an
+administrator manages on the Mac still apply.
+
 The answer is data too. Vedivox checks its shape, drops items that point to no line, removes
 control characters, escapes Markdown and links, builds the timecodes itself, and writes only the
 title and description of that one meeting. What a transcript can still do is mislead the model
 about what was said, so a generated description is marked as such.
 
-Vedivox never sees your Codex login. What OpenAI does with the text is set by your account there.
+With an API key, `claude` gets the key in its environment for that one run; Vedivox keeps it in
+your login Keychain, not in its settings or logs, and refuses an answer when `claude` reports that
+it used another login. The isolation was checked with both ways to sign in.
+
+Vedivox never sees the login you made in `codex` or `claude`, and does not open one. What OpenAI or Anthropic does with the text is set by your account there.
 
 ## What is in scope
 
@@ -60,8 +79,8 @@ Vedivox runs on your Mac and is not sandboxed, so these are the surfaces that ma
   and `ffmpeg`; argument injection or files written outside the intended place.
 - **The `vedivox://` and `vox://` URL schemes** — what a web page or another app can make
   Vedivox do.
-- **Titles and summaries through Codex** (off by default) — Vedivox runs the `codex` command you
-  installed and gives it a transcript with the speakers' names, which is other people's text.
+- **Titles and summaries through `codex` or `claude`** (off by default) — Vedivox runs the `codex` or
+  `claude` command you installed and gives it a transcript with the speakers' names, which is other people's text.
   Anything that lets that text run a command, read a file or change another meeting; sends hidden lines or a meeting marked
   "Never send"; or replaces a title or description the user wrote (see below).
 - **The update check** — the one request to the GitHub API, and how its answer is shown.

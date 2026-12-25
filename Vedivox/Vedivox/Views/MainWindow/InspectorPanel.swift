@@ -62,7 +62,7 @@ private struct DescriptionInspectorSection: View {
             } else {
                 preview
             }
-            if NotesAgent(rawValue: notesAgent) == .codex, let meeting = viewModel.meeting {
+            if NotesAgent(rawValue: notesAgent) ?? .off != .off, let meeting = viewModel.meeting {
                 NotesStatusRow(meeting: meeting)
             }
         }
@@ -145,7 +145,7 @@ private struct NotesStatusRow: View {
         VStack(alignment: .leading, spacing: VedivoxSpace.s) {
             if !keptOut { status }
             Toggle(
-                state.seriesNeverSend ? "Never sent to Codex: its series is kept out" : "Never send this meeting to Codex",
+                state.seriesNeverSend ? "Never sent to an AI agent: its series is kept out" : "Never send this meeting to an AI agent",
                 isOn: Binding(
                     get: { keptOut },
                     set: { value in
@@ -180,16 +180,16 @@ private struct NotesStatusRow: View {
             line("Writing the title and summary…", "Cancel", spinner: true) { queue.cancel(id) }
         } else if queue.pending.contains(where: { $0.meetingId == id }) {
             if let stopped = queue.stopped {
-                line("Not written: \(stopped.message).", "Retry") { appState.writeNotes(id) }
+                line("Not written: \(stopped.message()).", "Retry") { appState.writeNotes(id) }
             } else if queue.waiting.contains(id) {
                 line("The summary waits until the question about other voices is settled.", "Cancel") { queue.cancel(id) }
             } else {
                 line("Waiting to write the title and summary.", "Cancel") { queue.cancel(id) }
             }
         } else if let failure = queue.failures[id] {
-            line("Not written: \(failure.message).", "Retry") { appState.writeNotes(id) }
+            line("Not written: \(failure.message()).", "Retry") { appState.writeNotes(id) }
         } else if state.isGenerated {
-            line("Written by Codex from the transcript; it can be wrong.", "Write Again") { appState.writeNotes(id) }
+            line("Written by an AI agent from the transcript; it can be wrong.", "Write Again") { appState.writeNotes(id) }
         } else if (meeting.description ?? "").isEmpty, !meeting.status.isInProgress, meeting.status != .error {
             Button("Write Title and Summary") { appState.writeNotes(id) }
                 .buttonStyle(.vedivoxLink)

@@ -144,12 +144,12 @@ final class CodexAgentTests: XCTestCase {
 
     func testLocatesTheChosenPathThenTheUsualPlaces() throws {
         let executable = try codex("")
-        XCTAssertEqual(CodexAgent.locate(chosen: executable.path, home: folder), executable)
-        XCTAssertNil(CodexAgent.locate(chosen: "/missing/codex", home: folder), "a wrong choice is reported, not replaced")
+        XCTAssertEqual(NotesAgent.codex.locate(chosen: executable.path, home: folder), executable)
+        XCTAssertNil(NotesAgent.codex.locate(chosen: "/missing/codex", home: folder), "a wrong choice is reported, not replaced")
 
         let bin = folder.appendingPathComponent(".local/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: executable, to: bin.appendingPathComponent("codex"))
-        XCTAssertEqual(CodexAgent.locate(chosen: nil, home: folder)?.path, bin.appendingPathComponent("codex").path)
+        XCTAssertEqual(NotesAgent.codex.locate(chosen: nil, home: folder)?.path, bin.appendingPathComponent("codex").path)
     }
 }

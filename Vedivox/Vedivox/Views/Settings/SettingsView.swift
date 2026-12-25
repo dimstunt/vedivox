@@ -595,22 +595,20 @@ private struct CalendarGroup: View {
 // MARK: - Meetings
 
 /// Title and summary through the user's own agent. Nothing is sent before the
-/// consent alert is accepted.
+/// consent alert is accepted, for each agent anew: another company gets the text.
 private struct NotesGroup: View {
     @Environment(AppState.self) private var appState
     @AppStorage(NotesAgent.defaultsKey) private var agent = NotesAgent.off
-    @AppStorage(CodexAgent.pathKey) private var chosenPath = ""
+    @State private var asked = NotesAgent.codex
     @State private var asksConsent = false
-    @State private var checking = false
-    @State private var checkResult: String?
 
     var body: some View {
         SettingsGroup(title: "Title and summary") {
             SettingsRow(
                 label: "Write them after each new meeting",
                 caption: agent == .off
-                    ? "The Codex command line you have installed can write a title, a summary, decisions and action items. Off: nothing leaves this Mac."
-                    : "Codex sends the transcript of each new meeting, speakers' names included, to OpenAI. Keep a meeting out in its Description panel, a series in Series Settings. Your own text is never replaced."
+                    ? "The codex or claude command you have installed can write a title, a summary, decisions and action items. Off: nothing leaves this Mac."
+                    : "\(agent.name) sends the transcript of each new meeting, speakers' names included, to \(agent.company). Keep a meeting out in its Description panel, a series in Series Settings. Your own text is never replaced."
             ) {
                 VedivoxPicker(selection: Binding(
                     get: { agent },
@@ -618,48 +616,140 @@ private struct NotesGroup: View {
                         if value == .off {
                             agent = .off
                             appState.notes.clear()
-                        } else if agent == .off {
+                        } else if value != agent {
+                            asked = value
                             asksConsent = true
                         }
                     }
-                ), options: [(NotesAgent.off, "Off"), (NotesAgent.codex, "Codex")])
-                    .frame(width: 220)
+                ), options: [NotesAgent.off, .codex, .claude].map { ($0, $0 == .off ? "Off" : $0.name) })
+                    .frame(width: 260)
             }
-            if agent == .codex {
-                let found = CodexAgent.locate(chosen: chosenPath)
-                SettingsRow(label: "Codex command", caption: found?.path ?? NotesFailure.notInstalled.message) {
-                    HStack(spacing: VedivoxSpace.s) {
-                        if !chosenPath.isEmpty {
-                            Button("Find Automatically") { chosenPath = "" }
-                        }
-                        Button("Choose…") { choose() }
-                    }
-                }
-                SettingsRow(label: "Check", caption: checkResult ?? "Asks Codex about a made-up meeting") {
-                    Button(checking ? "Checking…" : "Check") { Task { await check() } }
-                        .disabled(checking || found == nil)
-                }
+            if agent != .off {
+                NotesAgentRows(agent: agent).id(agent)
             }
         }
-        .alert("Send transcripts to OpenAI?", isPresented: $asksConsent) {
-            Button("Send Every New Meeting") { agent = .codex }
+        .alert("Send transcripts to \(asked.company)?", isPresented: $asksConsent) {
+            Button("Send Every New Meeting") {
+                agent = asked
+                // Whatever stopped the queue was about the other agent.
+                appState.notes.resume()
+                appState.runNotes()
+            }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("""
-                After each new meeting Vedivox runs your Codex and gives it the transcript. OpenAI receives the text of the \
-                meeting together with the speakers' names, under your account. It counts toward your plan's limits and \
-                is kept as your account's data settings say. It is also what the other people said: make sure you may \
-                share it.
+                After each new meeting Vedivox runs your \(asked.name) and gives it the transcript. \(asked.company) receives \
+                the text of the meeting together with the speakers' names, under your account. It counts toward your limits or \
+                bill there and is kept as your account's data settings say. It is also what the other people said: make sure \
+                you may share it.
 
                 Not sent: audio, voice profiles, calendar, titles, hidden lines, and anything marked “Never send”. \
                 Lines you hide later have already been sent.
                 """)
         }
     }
+}
+
+/// Where the chosen agent is, and whether it answers.
+private struct NotesAgentRows: View {
+    let agent: NotesAgent
+    @Environment(AppState.self) private var appState
+    @AppStorage private var chosenPath: String
+    @AppStorage(ClaudeAgent.Access.defaultsKey) private var access = ClaudeAgent.Access.apiKey
+    @State private var asksAccess = false
+    @State private var key = ""
+    @State private var hasKey = false
+    @State private var keyError: String?
+    @State private var checking = false
+    @State private var checkResult: String?
+
+    init(agent: NotesAgent) {
+        self.agent = agent
+        _chosenPath = AppStorage(wrappedValue: "", agent.pathKey)
+    }
+
+    var body: some View {
+        let found = agent.locate(chosen: chosenPath)
+        if agent == .claude { claudeRows }
+        SettingsRow(label: "Command", caption: found?.path ?? NotesFailure.notInstalled.message(agent)) {
+            HStack(spacing: VedivoxSpace.s) {
+                if !chosenPath.isEmpty {
+                    Button("Find Automatically") { chosenPath = "" }
+                }
+                Button("Choose…") { choose() }
+            }
+        }
+        SettingsRow(label: "Check", caption: checkResult ?? "Asks \(agent.name) about a made-up meeting") {
+            Button(checking ? "Checking…" : "Check") { Task { await check() } }
+                .disabled(checking || found == nil)
+        }
+    }
+
+    @ViewBuilder
+    private var claudeRows: some View {
+        SettingsRow(
+            label: "Account",
+            caption: access == .apiKey
+                ? "Your Anthropic API key, billed to your Anthropic account. claude gets it only while it writes."
+                : "The login you made in claude yourself. With a subscription: Anthropic does not expressly allow it in other apps and may restrict it, and summaries use up its limit. An API key has no such risk."
+        ) {
+            VedivoxPicker(selection: Binding(
+                get: { access },
+                set: { value in
+                    if value == .ownSignIn, access != value { asksAccess = true } else { access = value }
+                }
+            ), options: [(ClaudeAgent.Access.apiKey, "API key"), (.ownSignIn, "Login in claude")])
+                .frame(width: 260)
+        }
+        .alert("Use the login you made in claude?", isPresented: $asksAccess) {
+            Button("Use My Login") {
+                access = .ownSignIn
+                resume()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("""
+                If it is a Claude subscription: Anthropic does not expressly allow subscriptions in other apps and may \
+                restrict yours. Summaries use up the limit of your subscription. An API key has no such risk.
+                """)
+        }
+        if access == .apiKey {
+            SettingsRow(label: "API key", caption: keyError ?? (hasKey ? "Stored in the Keychain" : "Not set. It is stored in the Keychain.")) {
+                HStack(spacing: VedivoxSpace.s) {
+                    if hasKey {
+                        Button("Remove") { store("") }
+                    } else {
+                        SecureField("sk-ant-…", text: $key).frame(width: 180)
+                        Button("Save") { store(key.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                            .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .onAppear { hasKey = AnthropicKey.load() != nil }
+        }
+    }
+
+    private func store(_ value: String) {
+        guard AnthropicKey.save(value) else {
+            keyError = "The Keychain did not accept the change"
+            return
+        }
+        keyError = nil
+        key = ""
+        hasKey = !value.isEmpty
+        checkResult = nil
+        if hasKey { resume() }
+    }
+
+    /// Whatever stopped the queue is gone.
+    private func resume() {
+        appState.notes.resume()
+        appState.runNotes()
+    }
 
     private func choose() {
         let panel = NSOpenPanel()
-        panel.message = "Choose the codex command"
+        panel.message = "Choose the \(agent.rawValue) command"
         panel.showsHiddenFiles = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         chosenPath = url.path
@@ -667,7 +757,7 @@ private struct NotesGroup: View {
     }
 
     private func check() async {
-        guard let codex = CodexAgent.locate(chosen: chosenPath) else { return }
+        guard let executable = agent.locate(chosen: chosenPath) else { return }
         checking = true
         defer { checking = false }
         let prompt = NotesPrompt(meeting: Meeting(title: "", durationSeconds: 60), segments: [
@@ -677,13 +767,11 @@ private struct NotesGroup: View {
                               text: "Yes, Saturday at noon. I will bring lemonade."),
         ])
         do {
-            let reply = try NotesReply(json: await CodexAgent.ask(prompt, executable: codex), prompt: prompt, meetingId: "")
-            checkResult = "Works. Codex answered: \(reply.title)"
-            // Whatever stopped the queue is gone.
-            appState.notes.resume()
-            appState.runNotes()
+            let reply = try NotesReply(json: await agent.ask(prompt, executable: executable), prompt: prompt, meetingId: "")
+            checkResult = "Works. \(agent.name) answered: \(reply.title)"
+            resume()
         } catch {
-            checkResult = (error as? NotesFailure ?? .badAnswer).message
+            checkResult = (error as? NotesFailure ?? .badAnswer).message(agent)
         }
     }
 }
