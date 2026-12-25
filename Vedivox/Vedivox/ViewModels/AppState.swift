@@ -1150,9 +1150,10 @@ final class AppState {
     private func writeNotes(_ item: NotesQueue.Item) async throws -> NotesWriter.Outcome {
         // Released by «This is me»: what was hidden shows until the reprocess.
         guard !ownerChangeReprocess.pending.contains(item.meetingId) else { return .waits }
-        guard let codex = CodexAgent.locate() else { throw NotesFailure.notInstalled }
+        let agent = NotesAgent.current
+        guard let executable = agent.locate() else { throw NotesFailure.notInstalled }
         let outcome = try await NotesWriter().write(meetingId: item.meetingId, manual: item.manual) { @Sendable prompt in
-            try await CodexAgent.ask(prompt, executable: codex)
+            try await agent.ask(prompt, executable: executable)
         }
         if outcome == .done {
             await loadMeetings()
