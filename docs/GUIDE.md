@@ -91,7 +91,8 @@ Defaults** brings everything back.
   confirmed speaker recognised by voice, `Speaker N` for a voice without one. `vedivox live
   --precise` does that re-reading now and answers a few seconds later. It is all preliminary,
   held in memory until the recording stops and never saved; what you hid with ⌃⇧⌘1 or said while muted in Zoom or Teams is not in it. With headphones off,
-  the call also reaches your microphone and shows up twice. The same text is in the window of
+  the call also reaches your microphone; that repeat is taken out, and what you say over the other
+  side stays. The same text is in the window of
   the meeting being recorded: it follows the speaker, stops following once you scroll up to
   read, and resumes when you scroll back to the end. Off in
   **Settings → Recording → Live transcript while recording** (applies from the next recording).

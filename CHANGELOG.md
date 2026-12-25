@@ -15,6 +15,20 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   On this Mac only, nothing saved. Off until allowed in **Settings → Recording → Call
   translation**; Spanish into Russian by default. Needs macOS 26 and the macOS language packs.
 
+### Fixed
+
+- **Calls without headphones: the other side's words no longer come back as yours in the live
+  transcript.** The microphone hears the speakers, and that repeat is now subtracted from it.
+- **What you say over the other side stays in the transcript.** Echo suppression used to mute the
+  microphone whenever the call sounded; now it takes out only the repeat. To apply it to an older
+  meeting, reprocess it with Speaker echo on Auto.
+- **Taking headphones off or putting them on during a call** is noticed: echo is looked for
+  stretch by stretch instead of once for the whole recording, and the part in headphones stays
+  as recorded.
+- **A virtual microphone fed by an app that the call capture also hears** (OBS with monitoring into
+  BlackHole, for example) no longer moves your words to the other side: the copy is taken out of
+  the call track, not your voice out of the microphone.
+
 ## 0.6.1 — 2026-12-09
 
 Coming from 0.6.0, install this version by hand once (`brew upgrade --cask --greedy vedivox` or

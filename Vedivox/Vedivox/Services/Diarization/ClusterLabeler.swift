@@ -92,6 +92,29 @@ struct ClusterLabeler {
         /// Every enrolled-speaker label encountered, so downstream code can
         /// link segments without re-querying.
         let labelToDbId: [String: String]
+        let breakdown: Breakdown
+    }
+
+    /// Where the track's diarized speech went, before the Stage-2.5 rescue
+    /// (#12). Diarization seconds: overlapping voices count twice.
+    struct Breakdown: Equatable {
+        var clusters = 0
+        /// Clusters the pool rejected that were too small for a persona.
+        var belowFloor = 0
+        var floorSeconds = 0.0
+        var totalSeconds = 0.0
+        /// Speech of below-floor clusters given to a similar cluster.
+        var foldedSeconds = 0.0
+        /// All speech labeled UNKNOWN: below-floor clusters, leftovers of split
+        /// clusters and clusters without a centroid.
+        var unknownSeconds = 0.0
+
+        var summary: String {
+            String(
+                format: "%d clusters, %d below the %.1fs mass floor; of %.1fs speech %.1fs folded into a neighbour, %.1fs UNKNOWN",
+                clusters, belowFloor, floorSeconds, totalSeconds, foldedSeconds, unknownSeconds
+            )
+        }
     }
 
     let config: Config
@@ -229,6 +252,7 @@ struct ClusterLabeler {
         // track, else UNKNOWN. Targets are snapshotted before any micro-cluster
         // is labeled so junk can't chain onto other junk's UNKNOWN label.
         let foldTargets = idToDisplayName
+        var foldedSeconds = 0.0
         for clusterId in microClusters {
             let mass = clusterMass[clusterId] ?? 0
             // Best pool candidate, so a lost micro-cluster's near miss is visible in the log.
@@ -240,6 +264,7 @@ struct ClusterLabeler {
                 speakerEmbeddings: speakerEmbeddings
             ) {
                 idToDisplayName[clusterId] = label
+                foldedSeconds += mass
                 Log.info("Two-stage: cluster \(clusterId) micro (mass \(String(format: "%.1f", mass))s) folded into \(label) (centroid sim \(String(format: "%.3f", sim))\(pool))")
             } else {
                 idToDisplayName[clusterId] = "UNKNOWN"
@@ -272,7 +297,15 @@ struct ClusterLabeler {
                 embedding: seg.embedding
             )
         }
-        return Output(segments: remapped, labelToDbId: book.bindings)
+        let breakdown = Breakdown(
+            clusters: clusterMass.count,
+            belowFloor: microClusters.count,
+            floorSeconds: massFloor,
+            totalSeconds: trackMass,
+            foldedSeconds: foldedSeconds,
+            unknownSeconds: remapped.reduce(0) { $0 + ($1.speaker == "UNKNOWN" ? max(0, $1.end - $1.start) : 0) }
+        )
+        return Output(segments: remapped, labelToDbId: book.bindings, breakdown: breakdown)
     }
 
     /// Best fold target for a micro-cluster: highest centroid similarity among

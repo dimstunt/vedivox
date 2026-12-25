@@ -49,6 +49,8 @@ actor MeetingLiveTranscript {
     /// own, filled from the recording start because a tap takes its sink only
     /// then. Turning translation on mid-call finds the last half-minute here.
     nonisolated let callBacklog: LiveAudioBacklog
+    /// What the call played: without headphones the microphone hears it too.
+    private let call = LiveEchoReference()
 
     /// The loop's period. Text comes a window at a time anyway, and a wake-up
     /// per tap buffer (~100 a second on the system track) would be work for
@@ -100,9 +102,9 @@ actor MeetingLiveTranscript {
     ) {
         let backlogs = (mic: LiveAudioBacklog(capacity: capacity), system: LiveAudioBacklog(capacity: capacity))
         micSink = Self.sink(into: backlogs.mic, clock: clock)
-        let call = LiveAudioBacklog(capacity: capacity)
-        callBacklog = call
-        systemSink = Self.sink(into: backlogs.system, alsoInto: call, clock: clock)
+        let translation = LiveAudioBacklog(capacity: capacity)
+        callBacklog = translation
+        systemSink = Self.sink(into: backlogs.system, translation: translation, call: call, clock: clock)
         streams = [
             Stream(track: .mic, backlog: backlogs.mic, recogniser: mic),
             Stream(track: .system, backlog: backlogs.system, recogniser: system),
@@ -112,14 +114,15 @@ actor MeetingLiveTranscript {
     }
 
     private static func sink(
-        into backlog: LiveAudioBacklog, alsoInto second: LiveAudioBacklog? = nil,
+        into backlog: LiveAudioBacklog, translation: LiveAudioBacklog? = nil, call: LiveEchoReference? = nil,
         clock: @escaping @Sendable () -> TimeInterval
     ) -> LiveAudioSink {
         LiveAudioSink(
-            onSamples: { samples in
+            onSamples: {
                 let now = clock()
-                backlog.push(samples, capturedAt: now)
-                second?.push(samples, capturedAt: now)
+                backlog.push($0, capturedAt: now)
+                translation?.push($0, capturedAt: now)
+                call?.push($0, capturedAt: now)
             },
             onFeedDuration: { backlog.noteFeed(seconds: $0) }
         )
@@ -134,7 +137,9 @@ actor MeetingLiveTranscript {
         for recogniser in streams.map(\.recogniser) {
             Task { await recogniser.prepare() }
         }
+        let (mic, call) = (streams[0].recogniser, call)
         feedLoop = Task { [weak self] in
+            await mic.removeEcho(of: call, origin: now)
             while !Task.isCancelled {
                 guard await self?.drain() != nil else { return }
                 try? await Task.sleep(for: Self.pollInterval)

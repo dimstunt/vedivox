@@ -29,6 +29,8 @@ final class MeetingLiveTranscriptTests: XCTestCase {
             prepared = true
         }
 
+        func removeEcho(of call: LiveEchoReference, origin: TimeInterval) async {}
+
         func append(_ samples: [Float], endingAt elapsed: TimeInterval) async -> [LivePiece] {
             received.append(contentsOf: samples)
             appendSizes.append(samples.count)
