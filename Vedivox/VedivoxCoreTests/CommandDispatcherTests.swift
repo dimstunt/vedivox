@@ -48,6 +48,12 @@ final class CommandDispatcherTests: XCTestCase {
         var meetingUpdate: (id: String, fields: [String: String])?
         var seriesCreate: (name: String, calendarSeriesId: String?)?
 
+        var speakerCreate: (nameEn: String, nameRu: String?, nickname: String?)?
+        func commandCreateSpeaker(nameEn: String, nameRu: String?, nickname: String?) async -> AppCommandResponse {
+            speakerCreate = (nameEn, nameRu, nickname)
+            return answer
+        }
+
         func commandUpdateSpeaker(id: String, fields: [String: String]) async -> AppCommandResponse {
             speakerUpdate = (id, fields)
             return answer
@@ -403,6 +409,18 @@ final class CommandDispatcherTests: XCTestCase {
     }
 
     // MARK: - Data Changes
+
+    func testCreateSpeakerNeedsAName() async {
+        let executor = FakeExecutor()
+        let refused = await dispatch(AppCommandName.createSpeaker, ["name_en": " ", "name_ru": "Алиса"], executor: executor)
+        XCTAssertEqual(refused.reason, AppCommandResponse.Reason.invalidParameters.rawValue)
+        XCTAssertNil(executor.speakerCreate)
+
+        _ = await dispatch(AppCommandName.createSpeaker, ["name_en": "Alice", "name_ru": "Алиса"], executor: executor)
+        XCTAssertEqual(executor.speakerCreate?.nameEn, "Alice")
+        XCTAssertEqual(executor.speakerCreate?.nameRu, "Алиса")
+        XCTAssertNil(executor.speakerCreate?.nickname)
+    }
 
     /// Absent means "leave alone", present and empty means "clear". A
     /// dispatcher that dropped empty values would make it impossible to erase a

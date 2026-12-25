@@ -564,7 +564,7 @@ final class ScreenSnapshotTests: XCTestCase {
             ("SPK-CLARA", "Clara Meyer", 0, 14, "Let’s move the launch to Thursday and keep the beta list as is."),
             ("SPK-DANIEL", "Daniel Sherwood", 14, 31, "Thursday works. I’ll ping the beta group today so nobody is surprised."),
             ("SPK-MARK", "Mark Levin", 31, 44, "Then the release notes go out on Wednesday evening, right after the freeze."),
-            (nil, "Speaker 5", 44, 49, "Pizza is here."),
+            (nil, "Speaker 5", 44, 49, "I can proofread the notes before they go out."),
             ("SPK-NORA", "Nora Bellini", 49, 70, "One more thing: the onboarding copy still says the old price. I can fix it before Thursday."),
             ("SPK-CLARA", "Clara Meyer", 70, 82, "Great, then we are done for today."),
         ]
