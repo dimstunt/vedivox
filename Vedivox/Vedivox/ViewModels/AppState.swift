@@ -258,6 +258,9 @@ final class AppState {
     /// Recording-time «не в транскрипт» toggle (transcript-exclusion-marks, D6).
     let exclusionToggle = ExclusionToggle()
 
+    /// Live translation of the other side of the call being recorded.
+    @ObservationIgnored let callTranslation = CallTranslationController()
+
     /// Hides mic speech said while muted in Zoom (zoom-mute-exclusion).
     let muteMonitor = MuteMonitor()
 
@@ -1542,7 +1545,17 @@ final class AppState {
     /// Loads dictation's live-text model ahead of the first dictation, shown
     /// in the same banner as the warm-up.
     func prewarmLiveDraft() {
-        dictationController.prewarmLiveDraft(onProgress: modelReportSink)
+        let dictation = dictationController.prewarmLiveDraft(onProgress: modelReportSink)
+        callTranslation.prewarm(after: dictation, onProgress: modelReportSink)
+    }
+
+    /// The setting was switched in Settings.
+    func callTranslationAllowed(_ allowed: Bool) {
+        if allowed {
+            callTranslation.prewarm(onProgress: modelReportSink)
+        } else {
+            stopCallTranslation()
+        }
     }
 
     private func followModelReports() {
@@ -1791,6 +1804,13 @@ final class AppState {
             Log.info("Exclusion toggle: no hotkey assigned")
         }
 
+        menuBarController.onToggleCallTranslation = { [weak self] in
+            self?.toggleCallTranslation()
+        }
+        KeyboardShortcuts.onKeyUp(for: .toggleCallTranslation) { [weak self] in
+            self?.toggleCallTranslation()
+        }
+
         KeyboardShortcuts.onKeyUp(for: .toggleRecording) { [weak self] in
             self?.toggleRecording()
         }
@@ -1870,6 +1890,26 @@ final class AppState {
             await exclusionToggle.toggle(meetingId: meetingId, elapsed: elapsed)
             menuBarController.setExcluding(exclusionToggle.isActive)
         }
+    }
+
+    /// Turns the translation of the running call on or off. Outside a recording
+    /// there is no call to hear, and the key says so, as the exclusion one does.
+    func toggleCallTranslation() {
+        if callTranslation.isOn { return stopCallTranslation() }
+        // Not at the first instant of a recording either: its tracks are not known yet.
+        guard recordingVM.isRecording, recordingVM.recordingStartTime != nil else {
+            notificationService.notifyCallTranslationUnavailable()
+            return
+        }
+        callTranslation.start(
+            live: recordingVM.liveTranscript, systemTrack: !recordingVM.systemAudioUnavailable, onProgress: modelReportSink
+        )
+        menuBarController.setTranslatingCall(true)
+    }
+
+    func stopCallTranslation() {
+        callTranslation.stop()
+        menuBarController.setTranslatingCall(false)
     }
 
     /// Finish first-launch onboarding: persist the detection choice, mark

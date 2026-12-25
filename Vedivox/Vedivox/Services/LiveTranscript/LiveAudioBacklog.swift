@@ -61,6 +61,9 @@ final class LiveAudioBacklog: @unchecked Sendable {
             release(head)
             head += 1
         }
+        // Nobody may be reading: call translation fills its queue from the
+        // recording start, on or off.
+        compact()
         stats.maxPendingSamples = max(stats.maxPendingSamples, pendingSamples)
     }
 
@@ -79,14 +82,43 @@ final class LiveAudioBacklog: @unchecked Sendable {
             head += 1
         }
         pendingSamples -= samples.count
+        compact()
+        return Block(samples: samples, capturedAt: capturedAt)
+    }
+
+    /// Exactly the `count` oldest samples; nil, with nothing taken, until that
+    /// many are waiting. What a reader leaves is there for the next one.
+    func pop(exactly count: Int) -> [Float]? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard pendingSamples >= count else { return nil }
+        var samples: [Float] = []
+        samples.reserveCapacity(count)
+        while samples.count < count {
+            let batch = batches[head]
+            let missing = count - samples.count
+            samples.append(contentsOf: batch.samples.prefix(missing))
+            if batch.samples.count > missing {
+                batches[head] = Block(samples: Array(batch.samples.dropFirst(missing)), capturedAt: batch.capturedAt)
+            } else {
+                release(head)
+                head += 1
+            }
+        }
+        pendingSamples -= count
+        compact()
+        return samples
+    }
+
+    private func compact() {
         if head == batches.count {
             batches.removeAll(keepingCapacity: true)
-            head = 0
         } else if head >= 512 {
             batches.removeFirst(head)
-            head = 0
+        } else {
+            return
         }
-        return Block(samples: samples, capturedAt: capturedAt)
+        head = 0
     }
 
     /// One tap callback took `seconds` to convert and queue its buffer.

@@ -39,6 +39,17 @@ actor DictationLiveTranscriber {
     private var loadedChunkSize: DictationChunkSize?
     private var vocabulary: TermNormalizer.Vocabulary?
     private var loading: Task<Void, Never>?
+    /// Loads of all instances, one at a time: dictation and call translation
+    /// keep one each, on one model folder and one crash-guard stage.
+    private static let loads = LoadQueue()
+    /// Asked when a load's turn comes: it may have waited out a long download
+    /// and be wanted no more.
+    private let isWanted: @Sendable () -> Bool
+
+    init(isWanted: @escaping @Sendable () -> Bool = { true }) {
+        self.isWanted = isWanted
+    }
+
     /// Counts what actually reached the model this dictation. Without it,
     /// «no live text» is indistinguishable between «audio never arrived» and
     /// «the model heard it and produced nothing».
@@ -52,14 +63,14 @@ actor DictationLiveTranscriber {
     /// `vDSP_maxvi`). The chain keeps at most one model call in flight.
     private var chain: Task<Void, Never>?
 
-    private func serialized(_ body: @escaping @Sendable () async -> Void) async {
+    private func serialized<T: Sendable>(_ body: @escaping @Sendable () async -> T) async -> T {
         let previous = chain
         let task = Task {
             await previous?.value
-            await body()
+            return await body()
         }
-        chain = task
-        await task.value
+        chain = Task { _ = await task.value }
+        return await task.value
     }
 
     /// Prepares the model for `chunkSize`, downloading it if needed.
@@ -68,17 +79,20 @@ actor DictationLiveTranscriber {
     /// variant is loaded. Changing the chunk size drops the old model and
     /// fetches another — each variant is a separate 640 MB download.
     /// `onProgress` reports a load this call starts, for the launch banner.
+    /// `language` is the model's hint (`es-ES`) when the speech is known to be
+    /// in one; the owner's vocabulary, written for dictation, is then left out.
     func prepare(
         chunkSize: DictationChunkSize,
+        language: String? = nil,
         onState: @escaping @Sendable (State) -> Void,
         onProgress: (@Sendable (ModelLoadProgress) -> Void)? = nil
     ) async {
         // Per dictation, so a vocabulary edit applies without a relaunch.
-        vocabulary = TermNormalizer.loadVocabulary()
+        vocabulary = language == nil ? TermNormalizer.loadVocabulary() : nil
         if loadedChunkSize == chunkSize, let manager {
             // Clear the previous dictation's tokens before anything is fed in,
             // or this draft opens with the last one's words.
-            await serialized { await manager.reset() }
+            await startOver(manager, language: language)
             set(.ready, notify: onState)
             return
         }
@@ -90,7 +104,7 @@ actor DictationLiveTranscriber {
         if let loading {
             set(state, notify: onState)
             await loading.value
-            if let manager { await serialized { await manager.reset() } }
+            if let manager { await startOver(manager, language: language) }
             set(state, notify: onState)
             return
         }
@@ -99,11 +113,32 @@ actor DictationLiveTranscriber {
         loadedChunkSize = nil
 
         let task = Task { [chunkSize] in
-            await self.load(chunkSize: chunkSize, onState: onState, onProgress: onProgress)
+            await Self.loads.run { await self.load(chunkSize: chunkSize, onState: onState, onProgress: onProgress) }
         }
         loading = task
         await task.value
         loading = nil
+        if let manager, language != nil { await startOver(manager, language: language) }
+    }
+
+    /// Loads the model ahead of its use. Unlike `prepare` it leaves a loaded
+    /// model alone: a call may be going through it.
+    func prewarm(chunkSize: DictationChunkSize, onProgress: (@Sendable (ModelLoadProgress) -> Void)? = nil) async {
+        guard loadedChunkSize != chunkSize, loading == nil else { return }
+        await prepare(chunkSize: chunkSize, onState: { _ in }, onProgress: onProgress)
+    }
+
+    private func startOver(_ manager: StreamingNemotronMultilingualAsrManager, language: String?) async {
+        await serialized {
+            if let language { await manager.setLanguage(language) }
+            await manager.reset()
+        }
+    }
+
+    /// Drops the text and the audio heard so far, keeping the language.
+    func startOver() async {
+        guard let manager else { return }
+        await startOver(manager, language: nil)
     }
 
     private func load(
@@ -111,11 +146,14 @@ actor DictationLiveTranscriber {
         onState: @escaping @Sendable (State) -> Void,
         onProgress: (@Sendable (ModelLoadProgress) -> Void)?
     ) async {
+        guard isWanted() else { return set(.idle, notify: onState) }
         set(.downloading(fraction: nil), notify: onState)
         ModelPins.apply()
         do {
             let revision = ModelPins.revisions[Repo.nemotronMultilingual.remotePath]
-            let manager = try await ModelStore.load(.liveDictation, onProgress: onProgress) { plan, report in
+            // Where `downloadVariant` puts it in the model's folder.
+            let variant = "\(StreamingNemotronMultilingualAsrManager.languageDirectory(for: "auto"))/\(chunkSize.milliseconds)ms"
+            let manager = try await ModelStore.load(.liveDictation, variant: variant, onProgress: onProgress) { plan, report in
                 if let revision { ModelStore.dropIfOtherRevision(.liveDictation, revision: revision) }
                 let directory = try await StreamingNemotronMultilingualAsrManager.downloadVariant(
                     languageCode: "auto",
@@ -149,17 +187,21 @@ actor DictationLiveTranscriber {
     }
 
     /// Feeds 16 kHz mono samples. Errors are swallowed on purpose: a failing
-    /// draft must not disturb a recording that is going fine.
-    func append(_ samples: [Float]) async {
-        guard let manager, case .ready = state else { return }
-        await serialized {
+    /// draft must not disturb a recording that is going fine. False when the
+    /// model did not take them; it then keeps them and tries again next time.
+    @discardableResult
+    func append(_ samples: [Float]) async -> Bool {
+        guard let manager, case .ready = state else { return false }
+        return await serialized {
             do {
                 _ = try await manager.process(samples: samples)
                 // Counted inside the chain, so `endDictation` sees every chunk
                 // queued before it and none of the next dictation's.
                 await self.noteFed(samples.count)
+                return true
             } catch {
                 Log.error("Live transcript: chunk dropped — \(error.localizedDescription)")
+                return false
             }
         }
     }
@@ -209,5 +251,19 @@ actor DictationLiveTranscriber {
     private func set(_ newState: State, notify: @escaping @Sendable (State) -> Void) {
         state = newState
         notify(newState)
+    }
+}
+
+private actor LoadQueue {
+    private var last: Task<Void, Never>?
+
+    func run(_ body: @escaping @Sendable () async -> Void) async {
+        let previous = last
+        let task = Task {
+            await previous?.value
+            await body()
+        }
+        last = task
+        await task.value
     }
 }

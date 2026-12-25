@@ -139,6 +139,20 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().add(request)
     }
 
+    /// The translation key was pressed with no recording running.
+    func notifyCallTranslationUnavailable() {
+        let content = UNMutableNotificationContent()
+        content.title = "No recording to translate"
+        content.body = "Call translation listens to a recording in progress — start one first"
+
+        let request = UNNotificationRequest(
+            identifier: "call-translation-unavailable-\(UUID().uuidString)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request)
+    }
+
     /// The «не в транскрипт» toggle auto-expired: the user must learn the mic
     /// is back in the transcript, or the forgotten-off failure mode silently
     /// inverts into its opposite (transcript-exclusion-marks, risk M3).

@@ -10,6 +10,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
   not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
   name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
+- **Call translation**: while a call is recorded, **Translate the Call** in the menu bar shows what
+  the other side says in your language, 1–2 seconds behind the voice, in a panel above all windows.
+  On this Mac only, nothing saved. Off until allowed in **Settings → Recording → Call
+  translation**; Spanish into Russian by default. Needs macOS 26 and the macOS language packs.
 
 ### Changed
 

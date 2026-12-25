@@ -54,10 +54,14 @@ struct ModelLoadGuard {
     /// The loads run concurrently (dictation's model next to the others).
     private static let lock = NSLock()
 
-    /// Marks `stage` as loading and says how to load it.
-    func begin(_ stage: ModelLoadStage) -> Plan {
-        update { entries in
-            var entry = entries[stage.rawValue] ?? Entry()
+    /// Marks `stage` as loading and says how to load it. A stage with several
+    /// models on disk counts each `variant` apart, or one that loads well
+    /// would reset the count of one that crashes.
+    func begin(_ stage: ModelLoadStage, variant: String? = nil) -> Plan {
+        let key = Self.key(stage, variant)
+        return update { entries in
+            // Before variants a stage had one count: each starts from it.
+            var entry = entries[key] ?? entries[stage.rawValue] ?? Entry()
             let plan: Plan
             if entry.loading {
                 entry.crashes += 1
@@ -68,7 +72,7 @@ struct ModelLoadGuard {
                 plan = Plan.rung(entry.crashes) == .withoutNeuralEngine ? .withoutNeuralEngine : .normal
             }
             entry.loading = true
-            entries[stage.rawValue] = entry
+            entries[key] = entry
             return plan
         }
     }
@@ -76,13 +80,18 @@ struct ModelLoadGuard {
     /// The load came back, with or without the model. A load that worked
     /// resets the count, except off the Neural Engine: back on it, it dies
     /// again.
-    func end(_ stage: ModelLoadStage, succeeded: Bool) {
+    func end(_ stage: ModelLoadStage, variant: String? = nil, succeeded: Bool) {
+        let key = Self.key(stage, variant)
         update { entries in
-            var entry = entries[stage.rawValue] ?? Entry()
+            var entry = entries[key] ?? Entry()
             entry.loading = false
             if succeeded, Plan.rung(entry.crashes) != .withoutNeuralEngine { entry.crashes = 0 }
-            entries[stage.rawValue] = entry
+            entries[key] = entry
         }
+    }
+
+    private static func key(_ stage: ModelLoadStage, _ variant: String?) -> String {
+        variant.map { "\(stage.rawValue)/\($0)" } ?? stage.rawValue
     }
 
     /// A normal termination: whatever was loading did not crash.

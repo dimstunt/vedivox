@@ -94,6 +94,25 @@ final class MeetingLiveTranscriptTests: XCTestCase {
         await live.end()
     }
 
+    /// Call translation may be turned on mid-recording, and a tap takes its
+    /// sink only when it starts: the queue fills from the start, on or off.
+    func testTheCallTrackIsAlsoKeptForCallTranslation() async {
+        let system = FakeRecogniser()
+        let live = MeetingLiveTranscript(mic: FakeRecogniser(), system: system, capacity: 16000)
+        await live.begin()
+
+        feed(ramp(0 ..< 1600), to: live.micSink)
+        for start in stride(from: 0, to: 48000, by: 8000) {
+            feed(ramp(start ..< start + 8000), to: live.systemSink)
+            await waitUntil("the live text") { await system.received.count == start + 8000 }
+        }
+
+        XCTAssertEqual(live.callBacklog.pop(maxSamples: .max)?.samples, ramp(32000 ..< 48000), "the newest, up to its own limit")
+        let snapshot = await live.snapshot()
+        XCTAssertEqual(snapshot.droppedSeconds, 0, "an unread translation queue is not a loss of live text")
+        await live.end()
+    }
+
     func testAudioWaitsForARecogniserThatIsStillLoadingAndIsCaughtUpOnce() async {
         let mic = FakeRecogniser(.loading)
         let live = MeetingLiveTranscript(mic: mic, system: FakeRecogniser())

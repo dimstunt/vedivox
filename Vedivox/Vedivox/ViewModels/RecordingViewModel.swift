@@ -168,6 +168,7 @@ final class RecordingViewModel {
         let silentCall = silentCallTrack.warning
         let choppedCall = choppedCallSeen
         appState.menuBarController.setStatusLine(nil)
+        appState.stopCallTranslation()
 
         let result = await audioSession.stopRecording()
         let endTime = Date()
