@@ -11,6 +11,13 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
   name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
 
+### Changed
+
+- **A call with no calendar event is named after its window**: the topic in the
+  Zoom call window, the title of the Microsoft Teams one (both need the Accessibility permission) or
+  of the Google Meet or Telemost tab becomes the recording's title, instead of just "Zoom". A title with no name in it,
+  such as a room code, leaves the app's name as before.
+
 ### Fixed
 
 - **Calls without headphones: the other side's words no longer come back as yours in the live
