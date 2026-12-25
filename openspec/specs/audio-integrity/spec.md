@@ -209,3 +209,16 @@ kept, with nothing to recover.
 - **GIVEN** the result of processing has been checked against the source
 - **WHEN** the system frees space
 - **THEN** the source may be replaced by the compressed copy
+
+### Requirement: An import that fails says why
+
+A file that could not be imported SHALL be named to the user with the reason, both when it was
+dropped on the window and when it was chosen in the menu.
+
+This requirement exists because a damaged file, one without sound or of an unsupported format
+used to do nothing at all.
+
+#### Scenario: A file without sound
+
+- **WHEN** the user drops a file without an audio track on the window
+- **THEN** a message names the file and says why it was not imported
