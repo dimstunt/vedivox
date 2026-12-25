@@ -1652,6 +1652,14 @@ final class AppState {
                     self.menuBarController.updateState(.meetingDetected(name: detection.displayName))
                 }
             },
+            onTitled: { [weak self] detection in
+                guard let self, self.detectedMeeting != nil else { return }
+                self.detectedMeeting = detection
+                if case .meetingDetected = self.menuBarController.state {
+                    self.menuBarController.updateState(.meetingDetected(name: detection.displayName))
+                }
+                Task { await self.nameRecordingByWindow() }
+            },
             onEnded: { [weak self] in
                 guard let self else { return }
                 self.detectedMeeting = nil
@@ -1689,6 +1697,23 @@ final class AppState {
 
         // Start monitoring
         await meetingDetector.start(processMonitor: processMonitor)
+    }
+
+    /// Gives the running recording the name its call's window turned out to have.
+    /// Asked for when the name is found and when a recording has started: the name
+    /// can come while the start is still in flight.
+    func nameRecordingByWindow() async {
+        guard let detection = detectedMeeting, detection.windowTitle != nil,
+              recordingVM.isRecording, let id = recordingVM.currentMeetingId else { return }
+        do {
+            if try await meetingRepo.replaceDefaultTitle(
+                id, detection.appName, with: detection.displayName, recordedSince: detection.detectedAt
+            ) {
+                await refreshAfterExternalChange()
+            }
+        } catch {
+            Log.error("Could not name meeting \(id) by its window: \(error)")
+        }
     }
 
     /// Notifications are how Vedivox says what happened when no window is open: a

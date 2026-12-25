@@ -14,7 +14,7 @@ package enum ListMeetingsTool {
             "properties": .object([
                 "speaker": .object([
                     "type": .string("string"),
-                    "description": .string("Filter by speaker name (partial match)"),
+                    "description": .string("Filter by speaker name: English, Russian or nickname (partial match, any case)"),
                 ]),
                 "speaker_ids": .object([
                     "type": .string("array"),

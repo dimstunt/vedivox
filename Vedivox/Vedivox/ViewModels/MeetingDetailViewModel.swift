@@ -294,8 +294,15 @@ final class MeetingDetailViewModel {
     /// was applied to the new meeting with the old one's labels and times.
     private func reloadSegments(of meetingId: String) async throws {
         let fresh = try await meetingRepo.segments(for: meetingId)
+        let marks = try await markRepo.marks(for: meetingId)
         guard meeting?.id == meetingId else { return }
         segments = fresh
+        updateForeignVoices(marks: marks)
+    }
+
+    private func updateForeignVoices(marks: [MeetingMark]) {
+        notForeignWindows = marks.filter(ForeignVoicePolicy.keepsMicSpeech)
+        hiddenForeignCount = ForeignVoicePolicy.hiddenByRule(foreignMicSegments, marks: marks).count
     }
 
     /// After a committed speaker change: a failed reload must not cost its undo.
@@ -347,7 +354,7 @@ final class MeetingDetailViewModel {
             let marks = try await markRepo.marks(for: meetingId)
             guard generation == loadGeneration else { return }
             dictations = marks.filter { $0.source == .dictation }
-            notForeignWindows = marks.filter(ForeignVoicePolicy.keepsMicSpeech)
+            updateForeignVoices(marks: marks)
             micTrackExcluded = marks.contains { MarkRepository.hidesWholeTrack($0, .mic, end: trackEnd) }
 
             Log.info("[Perf][MeetingSwitch] \(meetingId) db N=\(segments.count) ready@: meeting=\(meetingReady)ms segments=\(segmentsReady)ms meSpeaker=\(meSpeakerReady)ms")
@@ -722,9 +729,8 @@ final class MeetingDetailViewModel {
         ForeignVoicePolicy.foreignSegments(segments, ownerId: meSpeaker?.id, marks: notForeignWindows)
     }
 
-    var hiddenForeignCount: Int {
-        foreignMicSegments.count(where: \.isExcluded)
-    }
+    /// Only what «keep» would bring back, not foreign lines hidden by mute or by hand.
+    private(set) var hiddenForeignCount = 0
 
     /// The question is offered while nobody has ruled on this meeting and the
     /// setting says to ask. A decision — the user's, a silently applied
@@ -743,22 +749,21 @@ final class MeetingDetailViewModel {
 
     /// «Фон»: hide every foreign mic stretch behind exclusion marks.
     func hideForeignVoices() async {
-        await excludeSegments(foreignMicSegments.filter { !$0.isExcluded })
-        await recordForeignVoiceDecision(.hidden)
+        await decideForeignVoices(.hidden)
     }
 
-    /// «Участник»: bring foreign speech back (the default may have hidden it
-    /// already) and stop asking. Takes effect immediately — no reprocess.
+    /// «Участник»: bring back what the foreign-voice rule hid and stop asking.
+    /// Takes effect immediately — no reprocess.
     func keepForeignVoices() async {
-        await includeSegments(foreignMicSegments.filter(\.isExcluded))
-        await recordForeignVoiceDecision(.kept)
+        await decideForeignVoices(.kept)
     }
 
-    private func recordForeignVoiceDecision(_ decision: ForeignVoiceDecision) async {
+    private func decideForeignVoices(_ decision: ForeignVoiceDecision) async {
         guard let meetingId = meeting?.id else { return }
         do {
-            try await meetingRepo.updateForeignVoiceDecision(meetingId, decision)
-            meeting?.foreignVoiceDecision = decision
+            try await ForeignVoicePolicy().decide(decision, meetingId: meetingId)
+            if meeting?.id == meetingId { meeting?.foreignVoiceDecision = decision }
+            try await reloadSegments(of: meetingId)
         } catch {
             Log.error("Failed to record foreign-voice decision: \(error)")
         }
