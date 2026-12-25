@@ -303,6 +303,12 @@ Without this check the failure is invisible altogether: the system silently drop
 - **THEN** the user gets a message saying so
 - **AND** the clipboard is not changed
 
+#### Scenario: Nothing recognized because the microphone was almost silent
+
+- **WHEN** a recording of sufficient length produced no text and not one second of it reached the speech level
+- **THEN** the message names the input device and says it was almost silent
+- **AND** the log line has the device name, the peak and the RMS of the clip in dBFS
+
 ### Requirement: Permission is requested before recording starts
 
 When insertion needs a system permission that has not been requested yet, the system SHALL request it **before** recording starts and not start recording this time.

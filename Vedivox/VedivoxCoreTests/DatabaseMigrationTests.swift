@@ -293,6 +293,9 @@ final class DatabaseMigrationTests: XCTestCase {
 
         let dictation = try queue.read { db in try Dictation.fetchOne(db, key: "d1") }
         XCTAssertEqual(dictation?.awaitingTranscription, false)
+        // v33: nobody measured an old clip, so no input is blamed for it.
+        XCTAssertNotNil(dictation)
+        XCTAssertNil(dictation?.silentInput)
     }
 
     // MARK: - v27: covering index for the listen queue
@@ -362,7 +365,7 @@ final class DatabaseMigrationTests: XCTestCase {
             "v23-reconcile-meeting-speakers", "v24-mark-text", "v25-drop-empty-segments",
             "v26-speaker-verdicts", "v27-segments-voice-index", "v28-library-paths-under-the-new-name",
             "v29-meeting-status-reason", "v30-drop-action-items", "v31-drop-extracting-status",
-            "v32-dictation-awaiting-transcription",
+            "v32-dictation-awaiting-transcription", "v33-dictation-silent-input",
         ])
     }
 

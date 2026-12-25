@@ -375,9 +375,9 @@ final class AppState {
                 notificationService.notifyDictationFailed(
                     reason: reason, textInClipboard: textInClipboard
                 )
-            case .nothingRecognized:
+            case .nothingRecognized(let silentInput):
                 notificationService.notifyDictationFailed(
-                    reason: "Nothing recognized", textInClipboard: false
+                    reason: Dictation.emptyReason(silentInput: silentInput), textInClipboard: false
                 )
             case .recordingFailed:
                 notificationService.notifyDictationFailed(

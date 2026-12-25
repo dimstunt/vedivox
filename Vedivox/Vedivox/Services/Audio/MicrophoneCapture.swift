@@ -37,6 +37,9 @@ actor MicrophoneCapture {
     private var policy = MicSwitchPolicy(order: [nil], movesUp: true)
     /// The input the engine records from; `nil` is the system default.
     private var currentUID: String?
+    /// Name of the device last opened, the real one behind the system default
+    /// too. Outlives `stop`: an empty dictation is explained after it.
+    private(set) var openedInputName = "unknown"
     /// The audio devices as last seen: refreshed on device events and rebuilds.
     private var devices = AudioDeviceSnapshot()
     /// Stalls in a row with not one frame since the engine (re)started. The
@@ -373,7 +376,8 @@ actor MicrophoneCapture {
         let input = try HALInput(deviceID: deviceID)
         let inputFormat = input.format
         // Said before the start, which is where an input hangs.
-        Log.info("Mic input bound to UID=\(uid ?? "system default") (deviceID=\(deviceID)), \(Int(inputFormat.sampleRate)) Hz, \(inputFormat.channelCount) ch")
+        openedInputName = deviceID.readDeviceName() ?? inputName(uid)
+        Log.info("Mic input bound to «\(openedInputName)», UID=\(uid ?? "system default") (deviceID=\(deviceID)), \(Int(inputFormat.sampleRate)) Hz, \(inputFormat.channelCount) ch")
 
         if outputFile == nil, let outputURL {
             Log.info("Input format: \(Int(inputFormat.sampleRate)) Hz, \(inputFormat.channelCount) ch")
