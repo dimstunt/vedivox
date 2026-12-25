@@ -184,3 +184,31 @@ cause a rebuild.
   `defaults`)
 - **THEN** capture is rebuilt, the system track has sound before and after, and the track is
   as long as the microphone track ± 1 s
+
+### Requirement: Marks, live text and the length use the clock of the tracks
+
+Call mute periods, the "not in transcript" toggle, dictations, live text and the length of a
+meeting SHALL count from the start moment of its tracks, and SHALL NOT count the time the Mac
+slept, as the tracks do not.
+
+This requirement exists because they used to count wall time from the moment the microphone had
+opened: marks were off by the opening and by every sleep, and hid the wrong words.
+
+#### Scenario: A microphone that opens slowly
+
+- **GIVEN** the microphone took 4 s to open at the start of a recording
+- **WHEN** the owner mutes in the call and unmutes a minute later
+- **THEN** the microphone-track speech hidden is what was said between those two moments
+
+#### Scenario: The Mac slept during the recording
+
+- **GIVEN** the Mac slept for ten minutes in the middle of a recording
+- **WHEN** the owner dictates after the wake-up, and the recording stops
+- **THEN** the dictation is marked where it is in the microphone track
+- **AND** the length of the meeting does not include the ten minutes
+
+#### Scenario: Live text without headphones
+
+- **GIVEN** the call plays through the speakers, and the microphone took seconds to open
+- **WHEN** the live text of the microphone is recognised
+- **THEN** the repeat of the call is looked for at the same moments of both tracks
