@@ -210,8 +210,10 @@ actor MicrophoneCapture {
                 captureStart: Self.seconds(fromHostTicks: state.captureStartHostTime),
                 sampleRate: originalFormat.sampleRate
             )
-            if tail > 0, !state.writeHealth.failing || RecordingSpace.canResume(outputFile, lostFrames: Int64(tail)) {
-                let written = Self.writeSilence(frames: Int64(tail), to: outputFile, format: originalFormat)
+            if tail > 0 {
+                let written = state.writeHealth.failing
+                    ? Self.payDebt(frames: Int64(tail), to: outputFile, format: originalFormat, state: state)
+                    : Self.writeSilence(frames: Int64(tail), to: outputFile, format: originalFormat)
                 state.addSilenceFrames(written)
                 Log.info("Mic tail: padded \(written) frames (\(String(format: "%.2f", Double(written) / originalFormat.sampleRate)) sec) at stop")
             }
@@ -539,6 +541,23 @@ actor MicrophoneCapture {
         return written
     }
 
+    /// Silence for what a full disk refused, in parts whose blocks go back to
+    /// the disk as they are written (`SilenceHoles`). Stops when the next part
+    /// would eat what the sound after it needs. Returns what went in.
+    private static func payDebt(frames: Int64, to outputFile: AVAudioFile, format: AVAudioFormat, state: TapState) -> Int64 {
+        let holes = state.holes(in: outputFile.url)
+        var written: Int64 = 0
+        while written < frames, RecordingSpace.canResume(outputFile, lostFrames: frames - written) {
+            let part = min(frames - written, Int64(format.sampleRate * 5))
+            let start = holes?.fileSize ?? 0
+            let done = writeSilence(frames: part, to: outputFile, format: format, quiet: true)
+            if let holes { holes.release(start ..< max(start, holes.fileSize), wait: true) }
+            written += done
+            if done < part { break }
+        }
+        return written
+    }
+
     /// The tap calls this before writing a buffer: on the first frame after a
     /// (re)start it pays the silence owed since the last delivered buffer.
     /// False when the disk did not take all of it: the buffer must not go in
@@ -552,12 +571,6 @@ actor MicrophoneCapture {
         // While writes fail (a full disk) every quarter of a second looks like
         // a hole: saying so each time would bury the log.
         let failing = state.writeHealth.failing
-        if failing, !RecordingSpace.canResume(outputFile, lostFrames: Int64(owed.frames)) {
-            state.addWriteFailure(
-                framesWritten: 0, writtenUpTo: hostTime - hostTicks(fromSeconds: Double(owed.frames) / format.sampleRate)
-            )
-            return false
-        }
         if owed.reason != TapState.hole {
             // Always say how long the input took to open — the stall thresholds
             // are calibrated against these numbers (AirPods HFP, Continuity).
@@ -565,7 +578,9 @@ actor MicrophoneCapture {
         }
         var written: Int64 = 0
         if owed.frames > 0 {
-            written = writeSilence(frames: Int64(owed.frames), to: outputFile, format: format, quiet: failing)
+            written = failing
+                ? payDebt(frames: Int64(owed.frames), to: outputFile, format: format, state: state)
+                : writeSilence(frames: Int64(owed.frames), to: outputFile, format: format)
             state.addSilenceFrames(written)
             let unpaid = Double(owed.frames) - Double(written)
             if unpaid > 0 {
@@ -932,6 +947,14 @@ final class TapState: @unchecked Sendable {
     private var _callbacks: Int = 0
     private var _consecutiveErrors: Int = 0
     private var _writeHealth = RecordingWriteHealth()
+    /// Opened by the first debt of a full disk; used on the input's queue, and
+    /// at stop once that is drained.
+    private var silenceHoles: SilenceHoles?
+
+    func holes(in url: URL) -> SilenceHoles? {
+        if silenceHoles == nil { silenceHoles = SilenceHoles(url: url) }
+        return silenceHoles
+    }
     private var _lastWriteHostTime: UInt64 = 0
     private var _lastBufferEndHostTime: UInt64 = 0
     private var _captureStartHostTime: UInt64 = 0

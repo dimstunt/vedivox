@@ -20,16 +20,27 @@ enum RecordingSpace {
     }
 
     /// Free space from which a track goes on after the disk refused `lost` of
-    /// it. The silence owed goes in first, or what follows would sit too early,
-    /// and it takes as much room as sound: paid out of a few freed megabytes it
-    /// would only fill the disk again. So as much again must be left for what
-    /// comes next, and at least a minute of it.
-    static func bytesToResume(lost: Int64, bytesPerSecond: Double) -> Int64 {
-        lost * 2 + Int64(bytesPerSecond * 60)
+    /// it: a minute of what comes next. The silence owed goes in first, or what
+    /// follows would sit too early. Where files have holes it takes no room
+    /// (`SilenceHoles`); elsewhere it takes as much as sound, so there must be
+    /// room for it and as much again, or paying it would only fill the disk.
+    static func bytesToResume(lost: Int64, bytesPerSecond: Double, silenceIsFree: Bool) -> Int64 {
+        Int64(bytesPerSecond * 60) + (silenceIsFree ? 0 : lost * 2)
+    }
+
+    /// Room for a recording about to start, with what macOS clears by itself
+    /// when space runs low: without that the warning cries wolf on a disk full
+    /// of caches.
+    static func freeWithPurgeable(at directory: URL) -> Int64? {
+        var directory = directory
+        directory.removeAllCachedResourceValues()
+        let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        // Reads 0 on volumes that do not tell.
+        if let bytes = values?.volumeAvailableCapacityForImportantUsage, bytes > 0 { return bytes }
+        return freeBytes(at: directory)
     }
 
     /// What a write can take right now, with nothing cached: a few microseconds.
-    /// macOS may purge more when asked, but a recording does not ask.
     static func freeBytes(at url: URL) -> Int64? {
         var volume = statfs()
         guard statfs(url.path, &volume) == 0 else { return nil }
@@ -41,7 +52,8 @@ enum RecordingSpace {
         guard let free = freeBytes(at: file.url) else { return true } // no telling: try
         return free >= bytesToResume(
             lost: lostFrames * Int64(format.mBytesPerFrame),
-            bytesPerSecond: format.mSampleRate * Double(format.mBytesPerFrame)
+            bytesPerSecond: format.mSampleRate * Double(format.mBytesPerFrame),
+            silenceIsFree: SilenceHoles.supported(at: file.url)
         )
     }
 }

@@ -194,13 +194,15 @@ error, which does not name it. The log SHALL get one line when writes start to f
 they work again, not one per buffer. What was written before SHALL stay readable. When writes
 work again, silence SHALL take the place of what was lost, so that everything after it sits where
 it was said and the two tracks stay in step; the system track SHALL pay a long debt in parts, not
-in one callback of the device. That silence takes room too, so a track SHALL go on only when the disk
-has room for the silence it owes, as much again and a minute of sound; the warning SHALL say how
-much to free. Losses of any length SHALL be made up, the shortest too. A microphone whose frames
+in one callback of the device. A track SHALL go on once there is room for a minute of it, however long
+the disk was full: the silence it owes SHALL give its blocks back as it is written. On a volume
+where files cannot have holes that silence takes room, and the track SHALL wait for room for it
+and as much again. The warning SHALL say how much to free. Losses of any length SHALL be made up, the shortest too. A microphone whose frames
 the disk refuses SHALL NOT be treated as a silent one. The meeting SHALL need attention
 afterwards, with a reason of its own.
 
-When a recording starts with room for less than two hours of both tracks, the user SHALL be told
+When a recording starts with room for less than two hours of both tracks, counting what macOS
+clears by itself, the user SHALL be told
 how much fits before the devices open. The recording SHALL start all the same.
 
 #### Scenario: The disk fills up and is cleared during a recording
@@ -212,11 +214,14 @@ how much fits before the devices open. The recording SHALL start all the same.
 - **AND** both tracks are as long as the recording ± 1 s, with silence where the audio was lost
 - **AND** the meeting ends up needing attention
 
-#### Scenario: Too little space is freed
+#### Scenario: A little space is freed after a long time
 
 - **GIVEN** the disk has been full for an hour of a recording
 - **WHEN** 100 MB are freed
-- **THEN** they are not filled with silence, and the warning stays with the amount still to free
+- **THEN** on APFS the recording goes on within seconds, and the hour of silence takes no more
+  than a few megabytes
+- **AND** on a volume without holes in files they are not filled with silence, and the warning
+  stays with the amount still to free
 
 #### Scenario: Many short failures
 

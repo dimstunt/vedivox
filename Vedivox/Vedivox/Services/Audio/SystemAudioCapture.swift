@@ -831,6 +831,9 @@ final class SystemAudioWriter: @unchecked Sendable {
     private var unwritten: Int64 = 0
     private var lostAudio = false
     private var failing = false
+    /// The last write was refused.
+    private var writeRefused = false
+    private var holes: SilenceHoles?
     /// How much of the debt one callback pays once the disk works again: ten
     /// minutes of it are 230 MB, and the device drops frames while we write.
     private var debtPerCallback: Int64 { Int64(sampleRate * 5) }
@@ -958,7 +961,9 @@ final class SystemAudioWriter: @unchecked Sendable {
         let frames = timeline.finish(nowHostNanos: Self.hostTimeNanos(mach_absolute_time()))
         // No more callbacks to hold up: all of it, if there is room.
         unwritten += Int64(max(0, frames))
-        payUnwritten(upTo: .max)
+        payUnwritten(toTheEnd: true)
+        // The rate corrector rewrites the file next: no hole may come after that.
+        holes?.drain()
         guard frames > 0 else { return }
         Log.info("Padded \(frames) silence frames (\(Self.seconds(frames, at: sampleRate)) sec) at stop")
     }
@@ -1017,7 +1022,7 @@ final class SystemAudioWriter: @unchecked Sendable {
         if inputFrames > 0 {
             // Behind the debt, not ahead of it: while some is left, these
             // frames join it, or everything after would sit too early.
-            if payUnwritten(upTo: debtPerCallback) { write(buffer) } else { unwritten += Int64(inputFrames) }
+            if payUnwritten() { write(buffer) } else { unwritten += Int64(inputFrames) }
             let peak = SystemAudioCapture.peak(inputData)
             peakSinceLine = max(peakSinceLine, peak)
             if !heard, peak > 0 {
@@ -1085,28 +1090,42 @@ final class SystemAudioWriter: @unchecked Sendable {
         liveSink?.feed(buffer)
     }
 
-    /// Write silence in the tap's native format.
+    /// Write silence in the tap's native format. A gap of the stream goes in
+    /// whole; what a full disk ran up is paid in parts.
     private func writeSilence(frameCount: Int) {
         unwritten += Int64(frameCount)
-        // A gap of the stream goes in whole; only what a full disk ran up is
-        // paid in parts.
-        payUnwritten(upTo: failing ? debtPerCallback : .max)
+        payUnwritten()
     }
 
-    /// Fills what is owed with silence, `limit` frames at most; true when
-    /// nothing is left.
+    /// Fills what is owed with silence; true when nothing is left. After a full
+    /// disk one call pays `debtPerCallback` at most, or all of it with
+    /// `toTheEnd`, for a caller with no callback behind it.
     @discardableResult
-    private func payUnwritten(upTo limit: Int64) -> Bool {
-        if failing, unwritten > 0, !RecordingSpace.canResume(file, lostFrames: unwritten) { return false }
+    private func payUnwritten(toTheEnd: Bool = false) -> Bool {
+        guard failing else { return paySilence(upTo: .max) }
+        repeat {
+            guard unwritten > 0 else { return true }
+            // Asked before every part: blocks come back a moment after they are
+            // released, and the debt must not eat what the next minute needs.
+            guard RecordingSpace.canResume(file, lostFrames: unwritten) else { return false }
+            holes = holes ?? SilenceHoles(url: fileURL)
+            let start = holes?.fileSize ?? 0
+            paySilence(upTo: debtPerCallback)
+            if let holes { holes.release(start ..< max(start, holes.fileSize), wait: toTheEnd) }
+        } while toTheEnd && !writeRefused
+        return unwritten == 0
+    }
+
+    /// `limit` frames at most; false when some are still owed.
+    @discardableResult
+    private func paySilence(upTo limit: Int64) -> Bool {
         var left = limit
         while unwritten > 0 {
             let count = AVAudioFrameCount(min(unwritten, left, 4096))
-            guard count > 0 else { return false }
+            guard count > 0, let silenceBuffer = AVAudioPCMBuffer(pcmFormat: tapFormat, frameCapacity: count) else {
+                return false
+            }
             left -= Int64(count)
-            guard let silenceBuffer = AVAudioPCMBuffer(
-                pcmFormat: tapFormat,
-                frameCapacity: count
-            ) else { return false }
             silenceBuffer.frameLength = count
             // Zero-initialized memory = silence
             unwritten -= Int64(count)
@@ -1120,6 +1139,7 @@ final class SystemAudioWriter: @unchecked Sendable {
     private func write(_ buffer: AVAudioPCMBuffer) -> Bool {
         let (written, failure) = file.writeCounting(buffer)
         totalFramesWritten += written
+        writeRefused = failure != nil
         guard let failure else {
             if failing, unwritten == 0 {
                 failing = false

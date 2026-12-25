@@ -25,11 +25,13 @@ struct RecordingWriteHealth: Equatable, Sendable {
     static let bannerTitle = "The recording is not being saved"
     /// The cause by the free space: the write error itself (−40) does not name
     /// it. `lostSeconds`: how long writes have been failing.
-    static func bannerMessage(freeBytes: Int64?, lostSeconds: TimeInterval) -> String {
+    static func bannerMessage(freeBytes: Int64?, lostSeconds: TimeInterval, silenceIsFree: Bool) -> String {
         let perSecond = RecordingSpace.bytesPerHour / 3600
-        let needed = RecordingSpace.bytesToResume(lost: Int64(perSecond * lostSeconds), bytesPerSecond: perSecond)
+        let needed = RecordingSpace.bytesToResume(
+            lost: Int64(perSecond * lostSeconds), bytesPerSecond: perSecond, silenceIsFree: silenceIsFree
+        )
         let cause = if let freeBytes, freeBytes < needed {
-            "The disk is full. Free up at least \(ByteCountFormatter.string(fromByteCount: needed - freeBytes, countStyle: .file)), more the longer it takes"
+            "The disk is full. Free up at least \(ByteCountFormatter.string(fromByteCount: needed - freeBytes, countStyle: .file))\(silenceIsFree ? "" : ", more the longer it takes")"
         } else {
             "Vedivox cannot write to the disk. Check that it is connected and not read-only"
         }

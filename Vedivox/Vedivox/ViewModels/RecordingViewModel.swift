@@ -89,7 +89,7 @@ final class RecordingViewModel {
         // `vedivox record start` at once) must see .recording, or both start the
         // same capture and each gets its own meeting.
         state = .recording
-        lowSpaceWarning = RecordingSpace.warning(freeBytes: RecordingSpace.freeBytes(at: DataDirectory.root))
+        lowSpaceWarning = RecordingSpace.warning(freeBytes: RecordingSpace.freeWithPurgeable(at: DataDirectory.root))
         if let lowSpaceWarning {
             Log.warning("Recording starts with little space: \(lowSpaceWarning)")
             appState.notificationService.notifyLowSpace(lowSpaceWarning)
@@ -379,7 +379,8 @@ final class RecordingViewModel {
                 let since = notSavedSince ?? recordingDuration
                 notSavedSince = since
                 audioNotSavedMessage = RecordingWriteHealth.bannerMessage(
-                    freeBytes: free, lostSeconds: recordingDuration - since
+                    freeBytes: free, lostSeconds: recordingDuration - since,
+                    silenceIsFree: SilenceHoles.supported(at: DataDirectory.root)
                 )
             } else {
                 notSavedSince = nil

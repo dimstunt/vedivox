@@ -173,6 +173,115 @@ final class RecordingDiskFullTests: XCTestCase {
         XCTAssertEqual(level(samples, from: 21.1, to: 22.9), 0.5, accuracy: 0.01)
     }
 
+    /// An hour without a place to write, then a few megabytes: the silence owed
+    /// takes no room, and what is said next is where it was said. The volume here
+    /// or the small image; one without holes in files is not this case.
+    func testAnHourOfLostSoundTakesNoRoom() throws {
+        let folder = url.deletingLastPathComponent()
+        try XCTSkipUnless(SilenceHoles.supported(at: folder), "no holes in files on this volume")
+        for channels: AVAudioChannelCount in [2, 1] {
+            let format = try Self.format(channels)
+            let frameBytes = 4 * Int(channels)
+            let lost = 3600.0
+            // Times ahead of the clock: nothing is padded at the end, and a
+            // freshly started machine has no hour behind it.
+            let start = mach_absolute_time()
+            var health: () -> RecordingWriteHealth = { RecordingWriteHealth() }
+            var total: () -> Int64 = { 0 }
+            var end = 0
+            var counted: Int64 = 0
+            try autoreleasepool {
+                let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+                let tone = try Self.tone(format)
+                let feed: (Int, UInt64) -> Void
+                var finish: () -> Void = {}
+                if channels == 2 {
+                    let writer = SystemAudioWriter(file: file, tapFormat: format, captureStartHostTime: start)
+                    feed = { block, hostTime in
+                        var time = AudioTimeStamp()
+                        time.mSampleTime = Double(block * Self.block)
+                        time.mHostTime = hostTime
+                        writer.writeAudio(from: tone.audioBufferList, inputTime: &time)
+                    }
+                    finish = { writer.finish() }
+                    (health, total) = ({ writer.writeHealth }, { writer.totalFramesWritten })
+                } else {
+                    let state = TapState()
+                    state.setCaptureStart(start)
+                    state.expectFirstFrame(after: "start")
+                    let tap = try MicrophoneCapture.tapBlock(from: format, to: format, outputFile: file, state: state)
+                    feed = { _, hostTime in tap(tone, AVAudioTime(hostTime: hostTime)) }
+                    (health, total) = ({ state.writeHealth }, { state.framesWritten })
+                }
+                func at(_ block: Int) { feed(block, start + MicrophoneCapture.hostTicks(fromSeconds: Double(block) / 100)) }
+
+                for block in 0 ..< 100 { at(block) }
+                if let image = Self.smallDisk { Self.fill(image) } else { Self.limitFiles(to: 4096 + 48000 * frameBytes) }
+                for block in 100 ..< 110 { at(block) }
+                XCTAssertTrue(health().failing)
+                if let image = Self.smallDisk { Self.clear(image) } else { Self.limitFiles(to: nil) }
+                // The hour passes in one step: the stream says so itself.
+                end = Int(lost * 100)
+                var paying = 0
+                while health().failing, paying < 5000 {
+                    at(end)
+                    end += 1
+                    paying += 1
+                    if Self.smallDisk != nil { usleep(10_000) } // the pace of a device
+                }
+                XCTAssertFalse(health().failing, "paid in \(paying) callbacks")
+                for block in end ..< end + 100 { at(block) }
+                end += 100
+                finish()
+                counted = total()
+                (health, total) = ({ RecordingWriteHealth() }, { 0 }) // lets the file go: its header is final then
+            }
+
+            var info = stat()
+            stat(url.path, &info)
+            XCTAssertLessThan(info.st_blocks * 512, 40_000_000, "\(channels) ch, of \(info.st_size >> 20) MB")
+            let file = try AVAudioFile(forReading: url)
+            XCTAssertEqual(file.length, counted)
+            XCTAssertEqual(Double(file.length) / Self.rate, Double(end) / 100, accuracy: 0.05)
+            // Whole, to the last frame.
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1 << 20))
+            var read: Int64 = 0
+            while file.framePosition < file.length {
+                try file.read(into: buffer)
+                guard buffer.frameLength > 0 else { break }
+                read += Int64(buffer.frameLength)
+            }
+            XCTAssertEqual(read, file.length)
+            func sample(_ second: Double) throws -> Float {
+                file.framePosition = AVAudioFramePosition(second * Self.rate)
+                try file.read(into: buffer, frameCount: 1)
+                return buffer.floatChannelData![0][0]
+            }
+            XCTAssertEqual(try sample(0.5), 0.5)
+            XCTAssertEqual(try sample(lost / 2), 0)
+            XCTAssertEqual(try sample(lost - 1), 0)
+            XCTAssertEqual(try sample(Double(end) / 100 - 0.9), 0.5, "what is said after it is in its place")
+            XCTAssertEqual(try sample(Double(end) / 100 - 0.1), 0.5)
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// A hole is made only where the file reads as zeros.
+    func testAHoleNeverCostsASound() throws {
+        try XCTSkipUnless(SilenceHoles.supported(at: url.deletingLastPathComponent()), "no holes in files on this volume")
+        var bytes = Data(count: 1 << 20)
+        bytes[500_000] = 1
+        try bytes.write(to: url)
+        let holes = try XCTUnwrap(SilenceHoles(url: url))
+        holes.release(0 ..< holes.fileSize, wait: true)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        holes.release(0 ..< 400_000, wait: true)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        var info = stat()
+        stat(url.path, &info)
+        XCTAssertLessThan(info.st_blocks * 512, 1 << 20, "the silent part is given back")
+    }
+
     /// Stopped while the disk is still full: the file is what it was.
     func testWhatWasWrittenBeforeStaysReadable() throws {
         let format = try Self.format(1)
@@ -205,29 +314,31 @@ final class RecordingDiskFullTests: XCTestCase {
             Self.fill(image)
             // A full APFS volume still reports a couple of megabytes.
             let left = RecordingSpace.freeBytes(at: image)
-            XCTAssertLessThan(try XCTUnwrap(left), RecordingSpace.bytesToResume(lost: 0, bytesPerSecond: 48000 * 4))
-            XCTAssertTrue(RecordingWriteHealth.bannerMessage(freeBytes: left, lostSeconds: 0).hasPrefix("The disk is full"))
+            XCTAssertLessThan(try XCTUnwrap(left), RecordingSpace.bytesToResume(lost: 0, bytesPerSecond: 48000 * 4, silenceIsFree: true))
+            XCTAssertTrue(RecordingWriteHealth.bannerMessage(freeBytes: left, lostSeconds: 0, silenceIsFree: true).hasPrefix("The disk is full"))
         }
     }
 
     /// AVAudioFile answers −40 whatever happened: the free space tells.
     func testTheCauseIsNamedByTheFreeSpace() {
-        func message(_ free: Int64?, after seconds: Double = 0) -> String {
-            RecordingWriteHealth.bannerMessage(freeBytes: free, lostSeconds: seconds)
+        func message(_ free: Int64?, after seconds: Double = 0, holes: Bool = false) -> String {
+            RecordingWriteHealth.bannerMessage(freeBytes: free, lostSeconds: seconds, silenceIsFree: holes)
         }
         XCTAssertTrue(message(0).hasPrefix("The disk is full. Free up at least"))
         XCTAssertFalse(message(9_000_000_000).contains("full"))
         XCTAssertFalse(message(nil).contains("full"))
         XCTAssertTrue(message(1_000_000_000, after: 3600).hasPrefix("The disk is full"), "not enough for an hour of silence")
+        XCTAssertFalse(message(1_000_000_000, after: 3600, holes: true).contains("full"), "that hour takes no room")
+        XCTAssertFalse(message(0, holes: true).contains("longer"))
     }
 
-    /// An hour of silence is 1.4 GB on the call's track: out of 100 freed
-    /// megabytes it would only fill the disk again.
+    /// An hour of silence is 1.4 GB on the call's track where files have no
+    /// holes: out of 100 freed megabytes it would only fill the disk again.
     func testTheDebtWaitsForRoomToSpare() {
         let perSecond = 48000.0 * 8
         let hour = Int64(perSecond * 3600)
-        XCTAssertEqual(RecordingSpace.bytesToResume(lost: hour, bytesPerSecond: perSecond), hour * 2 + 23_040_000)
-        XCTAssertEqual(RecordingSpace.bytesToResume(lost: 0, bytesPerSecond: perSecond), 23_040_000)
+        XCTAssertEqual(RecordingSpace.bytesToResume(lost: hour, bytesPerSecond: perSecond, silenceIsFree: false), hour * 2 + 23_040_000)
+        XCTAssertEqual(RecordingSpace.bytesToResume(lost: hour, bytesPerSecond: perSecond, silenceIsFree: true), 23_040_000)
     }
 
     /// Twenty failures of 0.2 s: each was under the threshold that hides the
