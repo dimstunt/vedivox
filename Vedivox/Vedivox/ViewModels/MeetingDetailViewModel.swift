@@ -730,9 +730,7 @@ final class MeetingDetailViewModel {
     /// setting says to ask. A decision — the user's, a silently applied
     /// default, or «несколько людей на микрофоне» — closes it for good.
     var showForeignPrompt: Bool {
-        meeting?.foreignVoiceDecision == .undecided
-            && ForeignVoiceDefault.current.asks
-            && !foreignMicSegments.isEmpty
+        ForeignVoicePolicy.isQuestionOpen(meeting?.foreignVoiceDecision, foreign: foreignMicSegments)
     }
 
     /// Решение 9: hiding without a word is indistinguishable from losing, so

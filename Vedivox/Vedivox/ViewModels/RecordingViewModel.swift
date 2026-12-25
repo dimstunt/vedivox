@@ -69,6 +69,7 @@ final class RecordingViewModel {
     @discardableResult
     func startRecording(
         title: String = "Recording",
+        titleIsUsers: Bool = false,
         calendarEvent: CalendarService.CalendarEvent? = nil,
         foreignVoiceDecision: ForeignVoiceDecision = .undecided,
         appState: AppState
@@ -109,7 +110,7 @@ final class RecordingViewModel {
                 status: .recording,
                 foreignVoiceDecision: foreignVoiceDecision
             )
-            try await meetingRepo.create(meeting)
+            try await meetingRepo.create(meeting, placeholderTitle: !titleIsUsers && calendarEvent == nil)
 
             self.currentMeetingId = meetingId
             self.micAudioURL = micURL
@@ -244,6 +245,7 @@ final class RecordingViewModel {
                     appState.transcriptVersion += 1
                 }
                 await appState.loadMeetings()
+                await appState.queueNotes(processingMeetingId)
             } catch {
                 Log.error("Transcription failed for \(processingMeetingId): \(error)")
                 try? await self.meetingRepo.updateStatus(processingMeetingId, status: .error)

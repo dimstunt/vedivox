@@ -95,6 +95,14 @@ struct SeriesRepository {
 
     func delete(_ series: MeetingSeries) async throws {
         try await db.writer.write { db in
+            // A series kept from the agent leaves its meetings kept from it.
+            try db.execute(
+                sql: """
+                    UPDATE meetings SET neverSend = 1
+                    WHERE seriesId = ?1 AND (SELECT neverSend FROM meeting_series WHERE id = ?1)
+                    """,
+                arguments: [series.id]
+            )
             try db.execute(
                 sql: "UPDATE meetings SET seriesId = NULL WHERE seriesId = ?",
                 arguments: [series.id]
@@ -127,6 +135,13 @@ struct SeriesRepository {
             target.icon = target.icon ?? source.icon
             target.seriesDescription = target.seriesDescription ?? source.seriesDescription
             target.autoRulePattern = target.autoRulePattern ?? source.autoRulePattern
+            try db.execute(
+                sql: """
+                    UPDATE meeting_series SET neverSend = 1
+                    WHERE id = ? AND (SELECT neverSend FROM meeting_series WHERE id = ?)
+                    """,
+                arguments: [targetId, sourceId]
+            )
             _ = try source.delete(db)
             try target.update(db)
             return (target, source, moved, dropped)

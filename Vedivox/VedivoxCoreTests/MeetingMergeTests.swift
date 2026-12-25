@@ -203,6 +203,25 @@ final class MeetingMergeTests: XCTestCase {
         XCTAssertEqual(second, [bob.id])
     }
 
+    /// Speech kept from the agent stays kept from it wherever an edit moves it.
+    func testNeverSendFollowsTheLines() async throws {
+        let notes = NotesWriter(db: db)
+        let a = try await makeRecorded("A", start: 1000)
+        let b = try await makeRecorded("B", start: 2000)
+        try await notes.setNeverSend(true, meetingId: b.id)
+
+        _ = try await meetings.mergeMeetings(a.id, b.id, audioRoot: root)
+        let merged = try await notes.state(meetingId: a.id).neverSend
+        XCTAssertTrue(merged)
+        try await meetings.undoMerge(a.id, audioRoot: root)
+        let restored = try await notes.state(meetingId: b.id).neverSend
+        XCTAssertTrue(restored)
+
+        let (_, second) = try await meetings.splitMeeting(b.id, atTime: 1, audioRoot: root)
+        let part = try await notes.state(meetingId: second.id).neverSend
+        XCTAssertTrue(part)
+    }
+
     func testUndoMergeGivesEachMeetingItsSegmentsAndAudioBack() async throws {
         let a = try await makeRecorded("A", start: 1000)
         let b = try await makeRecorded("B", start: 2000)
