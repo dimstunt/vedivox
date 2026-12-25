@@ -66,6 +66,8 @@ actor CallPrompter {
     static let chunkSamples = DictationChunkSize.ms1120.milliseconds * 16
     private static let pollInterval: Duration = .milliseconds(100)
     private static let translatorLimit: Duration = .seconds(3)
+    /// Longer than that: a stopped session may be waiting out the translator.
+    private static let previousLimit: Duration = .seconds(5)
     /// More than the panel shows; the rest of a long call is not kept.
     private static let keptPhrases = 20
 
@@ -95,7 +97,18 @@ actor CallPrompter {
     /// so this one waits for `previous` to end, and at its own end leaves the
     /// recogniser without its words and audio.
     func run(reading backlog: LiveAudioBacklog, after previous: Task<Void, Never>? = nil) async {
-        await previous?.value
+        if let previous {
+            do {
+                try await Deadline.run(limit: Self.previousLimit) { await previous.value }
+            } catch {
+                if !Task.isCancelled {
+                    giveUp("The speech model is still busy with the previous translation. This one starts when it is free.")
+                }
+                // Still waited for, cancelled or not: the next session waits
+                // for this one, and must not get to a recogniser in use.
+                await previous.value
+            }
+        }
         guard !Task.isCancelled else { return }
         let before = backlog.snapshot
         await listen(to: backlog)

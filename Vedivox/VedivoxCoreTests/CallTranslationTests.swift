@@ -370,6 +370,26 @@ final class CallTranslationTests: XCTestCase {
         XCTAssertNil(backlog.pop(maxSamples: .max), "heard once")
     }
 
+    /// The model may hang in a call that no cancellation ends.
+    func testASessionSaysItWaitsForOneThatDoesNotEnd() async {
+        let (hanging, release) = AsyncStream<Void>.makeStream()
+        let previous = Task { for await _ in hanging {} }
+        let recogniser = ScriptedRecogniser([])
+        let screens = Screens()
+        let prompter = CallPrompter(recogniser: recogniser, translator: UppercaseTranslator()) { screens.add($0) }
+        let session = Task { await prompter.run(reading: LiveAudioBacklog(), after: previous) }
+        defer { session.cancel() }
+
+        await waitUntil("the reason", seconds: 10) {
+            if case .unavailable(let reason) = screens.all.last?.status { return reason.contains("still busy") }
+            return false
+        }
+        let calls = await recogniser.calls
+        XCTAssertEqual(calls, [], "the recogniser is not shared")
+        release.finish()
+        await waitUntil("the start") { screens.all.last?.status == .listening }
+    }
+
     /// Switched off in Settings while its load waited for its turn.
     func testAModelNoLongerWantedIsNotLoaded() async {
         let transcriber = DictationLiveTranscriber(isWanted: { false })
@@ -458,8 +478,8 @@ final class CallTranslationTests: XCTestCase {
         XCTAssertEqual(CallTranslation.languages(defaults).source, .portuguese)
     }
 
-    private func waitUntil(_ what: String, _ condition: () async -> Bool) async {
-        let deadline = Date().addingTimeInterval(5)
+    private func waitUntil(_ what: String, seconds: TimeInterval = 5, _ condition: () async -> Bool) async {
+        let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if await condition() { return }
             try? await Task.sleep(for: .milliseconds(20))
