@@ -53,6 +53,19 @@ final class LiveAudioBacklogTests: XCTestCase {
         XCTAssertEqual(backlog.snapshot.droppedSamples, 0)
     }
 
+    func testAudioPutBackIsTheOldestAgainAndTheFirstToGo() {
+        let backlog = LiveAudioBacklog(capacity: 100)
+        backlog.push(ramp(0 ..< 40), capturedAt: 1)
+        backlog.push(ramp(40 ..< 80), capturedAt: 2)
+        backlog.putBack(backlog.pop(exactly: 40) ?? [])
+        XCTAssertEqual(backlog.pop(exactly: 60), ramp(0 ..< 60))
+
+        backlog.putBack(ramp(0 ..< 60))
+        backlog.push(ramp(80 ..< 120), capturedAt: 3)
+        XCTAssertEqual(backlog.pop(maxSamples: .max)?.samples, ramp(60 ..< 120))
+        XCTAssertEqual(backlog.snapshot.droppedSamples, 60)
+    }
+
     func testNewestBatchSurvivesEvenWhenItAloneExceedsCapacity() {
         let backlog = LiveAudioBacklog(capacity: 10)
         backlog.push(ramp(0 ..< 50), capturedAt: 1)

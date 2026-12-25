@@ -110,6 +110,15 @@ final class LiveAudioBacklog: @unchecked Sendable {
         return samples
     }
 
+    /// Audio a reader took and did not get to use: the oldest again, and the
+    /// first to be dropped when the queue is over its limit.
+    func putBack(_ samples: [Float]) {
+        lock.lock()
+        defer { lock.unlock() }
+        batches.insert(Block(samples: samples, capturedAt: batches.first?.capturedAt ?? 0), at: head)
+        pendingSamples += samples.count
+    }
+
     private func compact() {
         if head == batches.count {
             batches.removeAll(keepingCapacity: true)

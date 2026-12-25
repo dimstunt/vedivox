@@ -100,7 +100,9 @@ actor CallPrompter {
         let before = backlog.snapshot
         await listen(to: backlog)
         await recogniser.startOver()
-        screen = Screen()
+        // The text only: the status may be the reason the panel still shows.
+        screen.finished = []
+        screen.draft = nil
         heard = ""
         let after = backlog.snapshot
         PerfTrace.report("call translation", String(
@@ -131,6 +133,8 @@ actor CallPrompter {
         while !Task.isCancelled, screen.status == .listening {
             if let chunk = backlog.pop(exactly: Self.chunkSamples) {
                 await take(chunk)
+                // Turned off before its words were shown: for the next session.
+                if Task.isCancelled { backlog.putBack(chunk) }
             } else {
                 try? await Task.sleep(for: Self.pollInterval)
             }

@@ -16,6 +16,7 @@ final class CallTranslationTests: XCTestCase {
         private let failing: Set<Int>
         /// Everything asked of it, in order.
         private(set) var calls: [String] = []
+        private var onStatus: (@Sendable (String) -> Void)?
 
         init(_ additions: [String], reason: String? = nil, failing: Set<Int> = []) {
             self.additions = additions
@@ -26,8 +27,11 @@ final class CallTranslationTests: XCTestCase {
         func prepare(onStatus: @escaping @Sendable (String) -> Void) async -> String? {
             calls.append("prepare")
             onStatus("Loading the speech model… 40%")
+            self.onStatus = onStatus
             return reason
         }
+
+        func reportLate() { onStatus?("Loading the speech model… 50%") }
 
         /// A chunk is all one number — which line of the script it says. Heard
         /// again from a fresh state, it says it again only if it was lost: «+» marks those.
@@ -193,6 +197,11 @@ final class CallTranslationTests: XCTestCase {
         await waitUntil("the end") { await recogniser.calls.last == "startOver" }
         let calls = await recogniser.calls
         XCTAssertEqual(calls, ["prepare", "hear 0", "startOver", "hear 0", "startOver"])
+
+        await session.value
+        await recogniser.reportLate()
+        try? await Task.sleep(for: .milliseconds(200))
+        guard case .unavailable = screens.all.last?.status else { return XCTFail("a late report took the reason away") }
     }
 
     func testOneFailureKeepsTheWordsAndGoesOn() async {
@@ -335,6 +344,30 @@ final class CallTranslationTests: XCTestCase {
         defer { nextSession.cancel() }
         backlog.push(Array(audio[17000...]), capturedAt: 0)
         await waitUntil("the phrase") { screens.all.last?.draft?.original == "Uno" }
+    }
+
+    /// Turned off while a phrase was being finished, before the chunk that
+    /// ended it was heard again for the start of the next one.
+    func testAChunkInHandWhenTurnedOffIsHeardByTheNextSession() async {
+        let recogniser = ScriptedRecogniser(["Uno", "+Dos"])
+        let translator = StuckTranslator(failsFirst: true)
+        let backlog = LiveAudioBacklog()
+        backlog.push(chunk(0), capturedAt: 0)
+        backlog.push(chunk(1), capturedAt: 0)
+        let old = CallPrompter(recogniser: recogniser, translator: translator) { _ in }
+        let oldSession = Task { await old.run(reading: backlog) }
+        await waitUntil("the finished phrase") { await translator.asked == 2 }
+        oldSession.cancel()
+
+        let screens = Screens()
+        let next = CallPrompter(recogniser: recogniser, translator: UppercaseTranslator()) { screens.add($0) }
+        let nextSession = Task { await next.run(reading: backlog, after: oldSession) }
+        defer { nextSession.cancel() }
+        await translator.release()
+
+        await waitUntil("the words") { screens.all.last?.draft?.original == "Dos" }
+        XCTAssertEqual(screens.all.last?.finished, [], "the old phrase does not come back")
+        XCTAssertNil(backlog.pop(maxSamples: .max), "heard once")
     }
 
     /// Switched off in Settings while its load waited for its turn.
