@@ -62,13 +62,59 @@ recognition for it.
 
 - **GIVEN** meeting detection is on and the Microsoft Teams toggle is on
 - **WHEN** the user joins a call in the Teams app
-- **THEN** Vedivox offers a recording titled from the calendar, or "Microsoft Teams" when there is no calendar event
+- **THEN** Vedivox offers a recording titled from the calendar, or else from the call window, or else "Microsoft Teams"
 
 #### Scenario: Teams open with no call
 
 - **GIVEN** the Teams app is running, there is no call, and Teams does not use the microphone
 - **WHEN** a detection poll cycle passes
 - **THEN** Vedivox does not offer a recording
+
+### Requirement: A call without a calendar event is named after its window
+
+A detected meeting SHALL be titled after its matching calendar event. Only when
+no event matches, the title SHALL be the meeting's name taken from the title of
+the Zoom or Microsoft Teams window the call runs in, or of the Google Meet or
+Telemost tab, without the service's own words around it. The app's name SHALL
+stay when the title holds no meeting name (empty, the app's or service's name, a
+section of the app, a generic word such as "Meeting", a room code or an address),
+when it is not clear which window or tab the call is in, and when the permission
+to read it is missing; Vedivox SHALL NOT ask for a permission for this.
+Calls in other apps SHALL keep the app's name: a messenger's window is
+named after the other person.
+
+The title SHALL be read when the call is detected and, if that gave no name,
+once more about 30 seconds later. The second look SHALL rename only a recording
+of this call that still carries the app's name: never a title from the calendar
+or one the user edited. A name from a window SHALL match series rules like any
+other title. Titles SHALL NOT leave the Mac.
+
+This requirement exists because a work calendar often cannot be added to macOS,
+and every recording was then called "Zoom".
+
+#### Scenario: No calendar event
+
+- **GIVEN** no calendar event matches, and the Teams call window is titled "Garden Planning | Microsoft Teams"
+- **WHEN** the call is detected and recorded
+- **THEN** the recording is titled "Garden Planning"
+
+#### Scenario: A calendar event matches
+
+- **GIVEN** a calendar event "Seed Order" matches, and the call window has another name
+- **WHEN** the call is detected and recorded
+- **THEN** the recording is titled "Seed Order"
+
+#### Scenario: Only a room code
+
+- **GIVEN** no calendar event matches, and the tab is titled "Meet - abc-defg-hij"
+- **WHEN** the call is detected and recorded
+- **THEN** the recording is titled "Google Meet"
+
+#### Scenario: The name shows up after the join screen
+
+- **GIVEN** a recording started from a detected Teams call is titled "Microsoft Teams"
+- **WHEN** 30 seconds later the call window carries the meeting's name
+- **THEN** the recording gets that name, unless the user has changed the title meanwhile
 
 ### Requirement: Calls in Telegram, WhatsApp, FaceTime and Phone are detected
 

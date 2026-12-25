@@ -7,9 +7,12 @@ struct DetectedMeetingInfo: Sendable {
     /// The series is resolved only when a recording starts: resolving it on
     /// detection left an empty series for every call that was not recorded.
     let calendarEvent: CalendarService.CalendarEvent?
+    /// The meeting's name from the call's window or tab; looked for only without a calendar event.
+    var windowTitle: String?
+    var detectedAt = Date()
 
     var displayName: String {
-        calendarEvent?.title ?? appName
+        calendarEvent?.title ?? windowTitle ?? appName
     }
 }
 
@@ -36,9 +39,13 @@ actor MeetingDetector {
     private var silenceSince: Date?
     private var silenceThreshold = MeetingAutomation.defaultEndThreshold
     private var lastEndedAt: Date?
+    /// When to look at the window once more: at detection it can still be the join screen.
+    private var titleRetryAt: Date?
+    private static let titleRetryDelay: TimeInterval = 30
 
     /// Callbacks fired on MainActor when detection state changes.
     private var onMeetingDetected: (@MainActor @Sendable (DetectedMeetingInfo) -> Void)?
+    private var onMeetingTitled: (@MainActor @Sendable (DetectedMeetingInfo) -> Void)?
     private var onMeetingEnded: (@MainActor @Sendable () -> Void)?
 
     /// All known meeting app bundle IDs.
@@ -89,9 +96,11 @@ actor MeetingDetector {
 
     func setCallbacks(
         onDetected: @escaping @MainActor @Sendable (DetectedMeetingInfo) -> Void,
+        onTitled: @escaping @MainActor @Sendable (DetectedMeetingInfo) -> Void,
         onEnded: @escaping @MainActor @Sendable () -> Void
     ) {
         self.onMeetingDetected = onDetected
+        self.onMeetingTitled = onTitled
         self.onMeetingEnded = onEnded
     }
 
@@ -187,11 +196,11 @@ actor MeetingDetector {
 
         // Check native meeting apps (Zoom, Slack, etc.)
         // Require input (microphone) activity — output-only means video playback, not a call.
-        var detectedApp: (bundleId: String, name: String)?
+        var detectedApp: (bundleId: String, name: String, browser: String?)?
         for bid in runningTargets {
             guard enabledApps.contains(bid),
                   Self.isInCall(bid, input: activeInputBundleIds, output: activeOutputBundleIds) else { continue }
-            detectedApp = (bid, Self.targetAppNames[bid] ?? bid)
+            detectedApp = (bid, Self.targetAppNames[bid] ?? bid, nil)
             break
         }
 
@@ -222,7 +231,7 @@ actor MeetingDetector {
                     }
                 }
                 if let found = scan.meeting {
-                    detectedApp = (found.service.id, found.service.name)
+                    detectedApp = (found.service.id, found.service.name, found.browserName)
                 }
             }
         }
@@ -234,19 +243,32 @@ actor MeetingDetector {
                 let calEvent = await calendarService.matchCurrentEvent(
                     watchedCalendarIDs: watchedCalendarIDs
                 )
+                // Short: an auto start waits for this.
+                let title = calEvent == nil
+                    ? await Self.windowTitle(app.bundleId, browser: app.browser, within: 0.5) : nil
                 // stop() may have run during any await above: a cancelled sleep still lets
                 // one poll through, and the actor is reentrant at each await.
                 guard !Task.isCancelled else { return }
                 let detection = DetectedMeetingInfo(
                     appBundleId: app.bundleId,
                     appName: app.name,
-                    calendarEvent: calEvent
+                    calendarEvent: calEvent,
+                    windowTitle: title
                 )
                 currentDetection = detection
-                Log.info("Meeting detected: \(app.bundleId) (\(calEvent?.title ?? "no calendar event"))")
+                titleRetryAt = calEvent == nil && title == nil ? Date().addingTimeInterval(Self.titleRetryDelay) : nil
+                Log.info("Meeting detected: \(app.bundleId) (\(calEvent?.title ?? "no calendar event\(title == nil ? "" : ", named by its window")"))")
                 if let callback = onMeetingDetected {
                     await callback(detection)
                 }
+            } else if let retryAt = titleRetryAt, Date() >= retryAt, currentDetection?.appBundleId == app.bundleId {
+                titleRetryAt = nil
+                let title = await Self.windowTitle(app.bundleId, browser: app.browser, within: 3)
+                guard !Task.isCancelled, let title, var detection = currentDetection else { return }
+                detection.windowTitle = title
+                currentDetection = detection
+                Log.info("Meeting named by its window on the second look: \(app.bundleId)")
+                await onMeetingTitled?(detection)
             }
         } else if currentDetection != nil {
             // Meeting app went silent -- start or check silence timer.
@@ -263,6 +285,10 @@ actor MeetingDetector {
                 }
             }
         }
+    }
+
+    private static func windowTitle(_ appId: String, browser: String?, within seconds: TimeInterval) async -> String? {
+        await Task.detached { CallWindowReader.name(appId: appId, browser: browser, within: seconds) }.value
     }
 
     /// All known app bundle IDs for normalization (union of targets + browsers).

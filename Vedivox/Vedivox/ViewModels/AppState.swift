@@ -1655,6 +1655,25 @@ final class AppState {
                     self.menuBarController.updateState(.meetingDetected(name: detection.displayName))
                 }
             },
+            onTitled: { [weak self] detection in
+                guard let self, self.detectedMeeting != nil else { return }
+                self.detectedMeeting = detection
+                if case .meetingDetected = self.menuBarController.state {
+                    self.menuBarController.updateState(.meetingDetected(name: detection.displayName))
+                }
+                guard self.recordingVM.isRecording, let id = self.recordingVM.currentMeetingId else { return }
+                Task {
+                    do {
+                        if try await self.meetingRepo.replaceDefaultTitle(
+                            id, detection.appName, with: detection.displayName, recordedSince: detection.detectedAt
+                        ) {
+                            await self.refreshAfterExternalChange()
+                        }
+                    } catch {
+                        Log.error("Could not name meeting \(id) by its window: \(error)")
+                    }
+                }
+            },
             onEnded: { [weak self] in
                 guard let self else { return }
                 self.detectedMeeting = nil
