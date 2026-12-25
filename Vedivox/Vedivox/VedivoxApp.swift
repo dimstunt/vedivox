@@ -456,17 +456,14 @@ struct VedivoxApp: App {
 
     private func handleDrop(_ providers: [NSItemProvider]) {
         for provider in providers {
-            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { data, _ in
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { data, error in
                 guard let data = data as? Data,
-                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-
-                Task {
-                    _ = try? await FileImporter.importFile(
-                        url: url,
-                        appState: appState,
-                        pipeline: appState.pipeline
-                    )
+                      let url = URL(dataRepresentation: data, relativeTo: nil) else {
+                    Log.error("Drop: no file in it: \(error?.localizedDescription ?? "unknown content")")
+                    return
                 }
+
+                Task { await appState.importFromWindow(url) }
             }
         }
     }
@@ -478,9 +475,7 @@ struct VedivoxApp: App {
         // so nothing that changes data is reachable through the scheme; import
         // and reprocess travel the command socket, which answers for them.
         guard let link = VedivoxLinks.meetingLink(url) else { return }
-        appState.pendingSeekTime = link.seekTime
-        appState.selectedMeetingId = link.meetingId
-        NSApp.activate(ignoringOtherApps: true)
+        appState.openMeeting(link.meetingId, seekTime: link.seekTime)
     }
 
     // MARK: - File Import
@@ -489,15 +484,9 @@ struct VedivoxApp: App {
         switch result {
         case .success(let urls):
             guard let url = urls.first else { return }
-            Task {
-                _ = try? await FileImporter.importFile(
-                    url: url,
-                    appState: appState,
-                    pipeline: appState.pipeline
-                )
-            }
+            Task { await appState.importFromWindow(url) }
         case .failure(let error):
-            Log.error("File import failed: \(error)")
+            appState.importFailed(error)
         }
     }
 }

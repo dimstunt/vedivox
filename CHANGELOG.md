@@ -34,6 +34,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   line of transcript edited while the audio was being cut or joined used to be put back to what it was.
 - **A meeting being reprocessed is no longer split, trimmed, merged or deleted under the reprocess**,
   and one being split, trimmed or merged is not deleted. Vedivox says it is busy instead.
+- **An import that fails says why.** A damaged file, one without sound or of an unsupported format,
+  dropped on the window or picked in the menu, used to do nothing at all.
+- **A link to the meeting already selected opens it** from Settings, Speakers or any other section, and
+  brings the window back if it was closed.
 - **Calls without headphones: the other side's words no longer come back as yours in the live
   transcript.** The microphone hears the speakers, and that repeat is now subtracted from it.
 - **What you say over the other side stays in the transcript.** Echo suppression used to mute the
