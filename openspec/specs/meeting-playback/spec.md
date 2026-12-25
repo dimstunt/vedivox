@@ -136,6 +136,12 @@ only the second click played.
 - **THEN** playback runs from 300 s
 - **AND** the meeting is not reloaded
 
+#### Scenario: A link to the selected meeting from another section
+
+- **GIVEN** meeting B is selected, and the window shows Settings or Speakers, or is closed
+- **WHEN** the user clicks a link to B, or opens it from the command line
+- **THEN** the window comes to the front and shows meeting B
+
 ### Requirement: vedivox:// links only open
 
 The `vedivox://` scheme SHALL only open a meeting, at a moment if given
