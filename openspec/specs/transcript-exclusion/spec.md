@@ -69,7 +69,7 @@ Excluded segments SHALL NOT take part in recomputing the canonical speaker embed
 - **THEN** the owner's canonical embedding is recomputed without those segments
 
 ### Requirement: Marks survive reprocessing and meeting operations
-Marks SHALL be kept when a meeting is reprocessed. Trim and split SHALL keep the marks aligned with the audio (shifted, cut, or moved along with the segments).
+Marks SHALL be kept when a meeting is reprocessed. Trim and split SHALL keep the marks aligned with the audio (shifted, cut, or moved along with the segments). Undoing a trim SHALL return the marks as they were before the first trim, those in the parts that were cut off included; a mark removed while the meeting was trimmed SHALL stay removed, and one made then SHALL move back with its audio. A trim made by a build that did not keep the marks SHALL still undo, leaving them as they are.
 
 #### Scenario: Reprocess does not reset marks
 - **WHEN** a meeting with excluded intervals is processed again
@@ -78,6 +78,11 @@ Marks SHALL be kept when a meeting is reprocessed. Trim and split SHALL keep the
 #### Scenario: Trim shifts marks
 - **WHEN** the user trims the start of a meeting that has excluded intervals before and after the cut
 - **THEN** the intervals inside the remaining range point at the same stretches of audio as before the trim
+
+#### Scenario: Undoing a trim returns the marks
+- **GIVEN** a meeting has hidden intervals before, inside and after the part a trim keeps, and across its edges
+- **WHEN** the meeting is trimmed and the trim is undone
+- **THEN** every interval covers the same stretch of audio as before the trim
 
 ### Requirement: The "not in transcript" toggle during a recording
 During a recording a "not in transcript" toggle SHALL be available: as an item in the menu bar menu and as a global shortcut ("Exclude from Transcript"). Switching it on SHALL start an excluded interval of the microphone track that reaches 15 seconds back before the press. While the toggle is on, the menu bar icon MUST be in its accent (red) state. The toggle SHALL turn itself off after a configurable time ("“Not in transcript” turns off after", 30 minutes by default, Never to disable) with a notification.

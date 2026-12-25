@@ -822,6 +822,7 @@ struct MeetingRepository {
         let untrimmed: TrimInfo
         do {
             untrimmed = try await db.writer.write { db in
+                let marks = try Self.marks(db, of: meetingId)
                 try db.execute(
                     sql: "DELETE FROM transcript_segments WHERE meetingId = ? AND (endTime <= ? OR startTime >= ?)",
                     arguments: [meetingId, keepFrom, keepTo]
@@ -854,7 +855,11 @@ struct MeetingRepository {
                     arguments: [keepFrom, keepFrom, keepTo, keepFrom, meetingId]
                 )
                 var meeting = try Self.current(db, meetingId)
-                let untrimmed = TrimInfo(startTime: meeting.startTime, endTime: meeting.endTime, durationSeconds: meeting.durationSeconds)
+                let left = Set(try Self.marks(db, of: meetingId).map(\.id))
+                let untrimmed = TrimInfo(
+                    startTime: meeting.startTime, endTime: meeting.endTime, durationSeconds: meeting.durationSeconds,
+                    marks: marks, droppedMarkIds: marks.compactMap(\.id).filter { !left.contains($0) }, offset: keepFrom
+                )
                 meeting.startTime = meeting.startTime.addingTimeInterval(keepFrom)
                 meeting.durationSeconds = keepTo - keepFrom
                 meeting.endTime = meeting.startTime.addingTimeInterval(keepTo - keepFrom)
@@ -873,8 +878,13 @@ struct MeetingRepository {
         // Only now the tracks give way to their cuts. pretrim stays the
         // full-length original of the FIRST trim: undo restores to before any
         // trim, however many were made — and so does trim_info.json.
+        let infoURL = audioDir.appendingPathComponent(Self.trimInfoFile)
         if !fm.fileExists(atPath: audioDir.appendingPathComponent("mic_pretrim.m4a").path) {
-            try JSONEncoder().encode(untrimmed).write(to: audioDir.appendingPathComponent(Self.trimInfoFile))
+            try JSONEncoder().encode(untrimmed).write(to: infoURL)
+        } else if let first = Self.trimInfo(at: infoURL), first.marks != nil {
+            // Times and marks stay those of before the first trim; how far this
+            // one moved and what it dropped adds up.
+            try JSONEncoder().encode(first.followed(by: untrimmed)).write(to: infoURL, options: .atomic)
         }
         for cut in cuts {
             let backup = audioDir.appendingPathComponent("\(cut.name)_pretrim.m4a")
@@ -901,10 +911,10 @@ struct MeetingRepository {
     }
 
     /// Undo trim: the pre-trim tracks come back, and the start and length of
-    /// the meeting with them. The caller reprocesses: the trimmed
+    /// the meeting with them, and its marks. The caller reprocesses: the trimmed
     /// transcript is off against the restored audio by the trimmed start.
     func undoTrim(_ meetingId: String, audioRoot: URL? = nil) async throws {
-        guard var meeting = try await find(meetingId) else { throw SplitError.meetingNotFound }
+        guard try await find(meetingId) != nil else { throw SplitError.meetingNotFound }
         let audioDir = try DatabaseManager.audioDirectory(for: meetingId, root: audioRoot)
         try Self.refuseWhileMergePending(audioDir)
         let fm = FileManager.default
@@ -917,25 +927,85 @@ struct MeetingRepository {
         }
 
         let infoURL = audioDir.appendingPathComponent(Self.trimInfoFile)
-        if let data = try? Data(contentsOf: infoURL), let info = try? JSONDecoder().decode(TrimInfo.self, from: data) {
-            meeting.startTime = info.startTime
-            meeting.endTime = info.endTime
-            meeting.durationSeconds = info.durationSeconds
-        } else if let seconds = await Self.audioSeconds(audioDir.appendingPathComponent("mic.m4a")) {
-            // A trim of a build that kept no record: the start is lost, the length is in the track.
-            meeting.durationSeconds = seconds
-            meeting.endTime = meeting.startTime.addingTimeInterval(seconds)
+        let info = Self.trimInfo(at: infoURL)
+        let trackSeconds = await Self.audioSeconds(audioDir.appendingPathComponent("mic.m4a"))
+        let meeting = try await db.writer.write { db in
+            var meeting = try Self.current(db, meetingId)
+            if let info {
+                meeting.startTime = info.startTime
+                meeting.endTime = info.endTime
+                meeting.durationSeconds = info.durationSeconds
+                try Self.restoreMarks(db, of: meetingId, from: info)
+            } else if let trackSeconds {
+                // A trim of a build that kept no record: the start is lost, the length is in the track.
+                meeting.durationSeconds = trackSeconds
+                meeting.endTime = meeting.startTime.addingTimeInterval(trackSeconds)
+            }
+            try meeting.update(db)
+            return meeting
         }
-        try await save(meeting)
         try? fm.removeItem(at: infoURL)
         Log.info("Undo trim \(meetingId): duration \(String(format: "%.1f", meeting.durationSeconds ?? 0))s")
     }
 
-    /// The meeting's times before its first trim, next to the pretrim copies.
+    /// The marks as they were before the first trim, plus what was done to them
+    /// since: one taken away while the meeting was trimmed stays away, one made
+    /// then moves back with its audio.
+    private static func restoreMarks(_ db: Database, of meetingId: String, from info: TrimInfo) throws {
+        // A trim of a build that did not keep them.
+        guard let marks = info.marks, let offset = info.offset else { return }
+        let dropped = Set(info.droppedMarkIds ?? [])
+        let known = Set(marks.compactMap(\.id))
+        let present = try Self.marks(db, of: meetingId)
+        for var mark in present where !known.contains(mark.id ?? -1) {
+            mark.startTime += offset
+            mark.endTime = mark.endTime.map { $0 + offset }
+            try mark.update(db)
+        }
+        let presentIds = Set(present.compactMap(\.id))
+        for var mark in marks {
+            guard let id = mark.id else { continue }
+            if presentIds.contains(id) {
+                try db.execute(
+                    sql: "UPDATE meeting_marks SET startTime = ?, endTime = ? WHERE id = ?",
+                    arguments: [mark.startTime, mark.endTime, id]
+                )
+            } else if dropped.contains(id) {
+                // A verdict goes with its speaker, deleted or merged away since.
+                if let speakerId = mark.speakerId, try Speaker.fetchOne(db, key: speakerId) == nil { continue }
+                try mark.insert(db)
+            }
+        }
+    }
+
+    private static func marks(_ db: Database, of meetingId: String) throws -> [MeetingMark] {
+        try MeetingMark.filter(MeetingMark.Columns.meetingId == meetingId).fetchAll(db)
+    }
+
+    private static func trimInfo(at url: URL) -> TrimInfo? {
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(TrimInfo.self, from: $0) }
+    }
+
+    /// The meeting's times and marks before its first trim, next to the pretrim copies.
     private struct TrimInfo: Codable {
         let startTime: Date
         let endTime: Date?
         let durationSeconds: Double?
+        /// Every mark, kind and all; nil in a file an older build wrote, like
+        /// the two below.
+        let marks: [MeetingMark]?
+        /// Those that lay wholly in what the trims cut off.
+        let droppedMarkIds: [Int64]?
+        /// Seconds cut off the start by all trims so far.
+        let offset: Double?
+
+        func followed(by next: TrimInfo) -> TrimInfo {
+            TrimInfo(
+                startTime: startTime, endTime: endTime, durationSeconds: durationSeconds, marks: marks,
+                droppedMarkIds: (droppedMarkIds ?? []) + (next.droppedMarkIds ?? []),
+                offset: (offset ?? 0) + (next.offset ?? 0)
+            )
+        }
     }
 
     static let trimInfoFile = "trim_info.json"

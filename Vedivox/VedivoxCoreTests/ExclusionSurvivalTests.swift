@@ -109,6 +109,94 @@ final class ExclusionSurvivalTests: XCTestCase {
         XCTAssertNil(times[1].1, "открытый интервал остаётся открытым после trim")
     }
 
+    // MARK: Undo Trim
+
+    private func trimmable() async throws -> Meeting {
+        var meeting = makeMeeting()
+        meeting.durationSeconds = 100
+        try await meetings.save(meeting)
+        return meeting
+    }
+
+    /// The undo copy of the audio; its presence is what makes a trim the second one.
+    private func leaveUndoCopy(_ id: String) throws {
+        let dir = try DatabaseManager.audioDirectory(for: id, root: tempRoot)
+        try Data("audio".utf8).write(to: dir.appendingPathComponent("mic_pretrim.m4a"))
+    }
+
+    private func described(_ id: String) async throws -> [String] {
+        let visible = try await marks.marks(for: id)
+        let verdicts = try await marks.verdicts(for: id)
+        return (visible + verdicts).map { (mark: MeetingMark) -> String in
+            let end = mark.endTime.map { "\($0)" } ?? "open"
+            let interval = "\(mark.id ?? 0) \(mark.startTime)–\(end) \(mark.track.rawValue)"
+            let origin = "\(mark.kind.rawValue) \(mark.source.rawValue) \(mark.createdAt.timeIntervalSince1970)"
+            return "\(interval) \(origin) \(mark.text ?? "-") \(mark.speakerId ?? "-")"
+        }.sorted()
+    }
+
+    /// The marks stayed where the trim had moved them, over the full audio
+    /// again: what was hidden showed, and other words were hidden.
+    func testUndoTrimReturnsTheMarks() async throws {
+        let meeting = try await trimmable()
+        let speaker = makeSpeaker(name: "Guest")
+        try await SpeakerRepository(db: db).save(speaker)
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 0, endTime: 10)) // before
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 15, endTime: 25)) // across the start
+        try await marks.add(MeetingMark(
+            meetingId: meeting.id, startTime: 30, endTime: 50, track: .system, source: .dictation, text: "note"
+        )) // inside
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 75, endTime: 85)) // across the end
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 70, endTime: nil, source: .button))
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 85, endTime: 95)) // after
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 90, endTime: 95, kind: .speaker, speakerId: speaker.id))
+        let before = try await described(meeting.id)
+
+        try await meetings.trimMeeting(meeting.id, keepFrom: 20, keepTo: 80, audioRoot: tempRoot)
+        try leaveUndoCopy(meeting.id)
+        try await meetings.trimMeeting(meeting.id, keepFrom: 15, keepTo: 40, audioRoot: tempRoot)
+        try await meetings.undoTrim(meeting.id, audioRoot: tempRoot)
+
+        let after = try await described(meeting.id)
+        XCTAssertEqual(after, before)
+    }
+
+    /// Marks touched while the meeting was trimmed keep what was done to them.
+    func testUndoTrimKeepsWhatWasDoneToTheMarksSince() async throws {
+        let meeting = try await trimmable()
+        let shown = try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 30, endTime: 50))
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 0, endTime: 10))
+        try await meetings.trimMeeting(meeting.id, keepFrom: 20, keepTo: 80, audioRoot: tempRoot)
+        try leaveUndoCopy(meeting.id)
+        try await marks.delete(id: try XCTUnwrap(shown.id), meetingId: meeting.id)
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 5, endTime: 8))
+
+        try await meetings.undoTrim(meeting.id, audioRoot: tempRoot)
+
+        let times = try await markTimes(meeting.id).map { [$0.0, $0.1 ?? -1] }
+        XCTAssertEqual(times, [[0, 10], [25, 28]])
+    }
+
+    /// An older build kept only the times: its trim undoes as it did.
+    func testUndoOfATrimWithoutSavedMarksLeavesThemAlone() async throws {
+        let meeting = try await trimmable()
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 30, endTime: 50))
+        try await meetings.trimMeeting(meeting.id, keepFrom: 20, keepTo: 80, audioRoot: tempRoot)
+        try leaveUndoCopy(meeting.id)
+        let info = try DatabaseManager.audioDirectory(for: meeting.id, root: tempRoot)
+            .appendingPathComponent(MeetingRepository.trimInfoFile)
+        try Data(#"{"startTime": 1000, "durationSeconds": 100}"#.utf8).write(to: info)
+
+        try await meetings.trimMeeting(meeting.id, keepFrom: 5, keepTo: 50, audioRoot: tempRoot)
+        try await meetings.undoTrim(meeting.id, audioRoot: tempRoot)
+
+        let times = try await markTimes(meeting.id).map { [$0.0, $0.1 ?? -1] }
+        XCTAssertEqual(times, [[5, 25]])
+        let undone = try await meetings.find(meeting.id)
+        XCTAssertEqual(undone?.durationSeconds, 100)
+        XCTAssertEqual(undone?.startTime, Date(timeIntervalSinceReferenceDate: 1000))
+    }
+
     // MARK: Split
 
     func testSplitDistributesMarksAndUndoRestoresCoverage() async throws {

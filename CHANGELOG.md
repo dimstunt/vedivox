@@ -14,6 +14,8 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   line of transcript edited while the audio was being cut or joined used to be put back to what it was.
 - **A meeting being reprocessed is no longer split, trimmed, merged or deleted under the reprocess**,
   and one being split, trimmed or merged is not deleted. Vedivox says it is busy instead.
+- **Undo Trim brings the hidden intervals back**, those in the cut-off parts included. They used to stay
+  where the trim had moved them, so after the undo other words were hidden than before.
 
 ## 0.6.1 — 2026-12-09
 
