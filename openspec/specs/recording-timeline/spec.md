@@ -85,6 +85,14 @@ silence, so the track drifted by 0.15–0.25 s per rebuild.
 - **AND** the track is padded with silence for all the time without frames, and its length
   matches the real time of the recording ± 0.3 s
 - **AND** there is no false rebuild in the first 2 s after capture starts or is rebuilt
+- **AND** the log says how long each step of the rebuild took
+
+#### Scenario: Another app's call starts or ends during a recording
+
+- **GIVEN** a recording is in progress
+- **WHEN** another app starts or stops using a microphone
+- **THEN** the log names the apps that use one now, within a few seconds
+- **AND** an answer Core Audio took 0.5 s or longer to give is in the log with its time
 
 #### Scenario: A burst of notifications
 
