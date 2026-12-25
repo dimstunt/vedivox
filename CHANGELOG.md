@@ -13,6 +13,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Changed
 
+- **Vocabulary takes aliases of several words and short terms**: `API: апи, эй пи ай` now works.
+  Aliases of 2–3 letters match only as whole words, exactly as written; words in a phrase follow
+  the same rules as single ones. Such lines in an existing file did nothing before and start to
+  apply. The log says how many terms were loaded and how many replacements they made.
 - **A call with no calendar event is named after its window**: the topic in the
   Zoom call window, the title of the Microsoft Teams one (both need the Accessibility permission) or
   of the Google Meet or Telemost tab becomes the recording's title, instead of just "Zoom". A title with no name in it,
