@@ -5,8 +5,25 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ## Unreleased
 
+### Added
+
+- **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
+  not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
+  name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
+
 ### Fixed
 
+- **Calls without headphones: the other side's words no longer come back as yours in the live
+  transcript.** The microphone hears the speakers, and that repeat is now subtracted from it.
+- **What you say over the other side stays in the transcript.** Echo suppression used to mute the
+  microphone whenever the call sounded; now it takes out only the repeat. To apply it to an older
+  meeting, reprocess it with Speaker echo on Auto.
+- **Taking headphones off or putting them on during a call** is noticed: echo is looked for
+  stretch by stretch instead of once for the whole recording, and the part in headphones stays
+  as recorded.
+- **A virtual microphone fed by an app that the call capture also hears** (OBS with monitoring into
+  BlackHole, for example) no longer moves your words to the other side: the copy is taken out of
+  the call track, not your voice out of the microphone.
 - **Settings and the guide name the right languages for reading the mute**: Zoom in any interface
   language, Microsoft Teams in English or Russian. They still said English only.
 
