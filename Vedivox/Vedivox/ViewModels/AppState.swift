@@ -150,6 +150,30 @@ final class AppState {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Shows a meeting asked for from outside the window: a link, the command
+    /// line. The section is named here: ContentView switches to it only when the
+    /// selection changes, so a link to the meeting already selected did nothing.
+    func openMeeting(_ id: String, seekTime: Double?) {
+        pendingSeekTime = seekTime
+        selectedMeetingId = id
+        view = .meetings
+        showMainWindow()
+    }
+
+    /// An import from the menu or a drop: a refusal is said, not swallowed.
+    func importFromWindow(_ url: URL) async {
+        do {
+            _ = try await FileImporter.importFile(url: url, appState: self, pipeline: pipeline)
+        } catch {
+            alertUser("Could not import “\(url.lastPathComponent)”", error.localizedDescription)
+        }
+    }
+
+    /// The Open panel could not hand the file over.
+    func importFailed(_ error: any Error) {
+        alertUser("Could not import the file", error.localizedDescription)
+    }
+
     var meetingSeries: [MeetingSeries] = []
     /// Dictation history, newest first. Loaded when the tab is opened and after
     /// each dictation — small enough that paging would be premature.
@@ -1935,9 +1959,7 @@ extension AppState: CommandExecutor {
             Log.error("open_meeting: \(message)")
             return .failure(message, reason: .notFound)
         }
-        pendingSeekTime = seekTime
-        selectedMeetingId = id
-        NSApp.activate(ignoringOtherApps: true)
+        openMeeting(id, seekTime: seekTime)
         return .success("Opened “\(meeting.title)”")
     }
 
