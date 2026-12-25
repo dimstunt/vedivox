@@ -20,6 +20,8 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Fixed
 
+- **Stop pressed while the microphone is still opening works.** The recording used to look alive, with
+  the timer running and nothing being recorded. Now it stops as soon as the microphone has opened.
 - **Calls without headphones: the other side's words no longer come back as yours in the live
   transcript.** The microphone hears the speakers, and that repeat is now subtracted from it.
 - **What you say over the other side stays in the transcript.** Echo suppression used to mute the
