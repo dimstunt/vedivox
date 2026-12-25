@@ -9,7 +9,8 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 - **A full disk during a recording is no longer silent.** Vedivox says that the recording is not being
   saved (a banner, the menu bar, one notification) and picks up by itself once there is space, with
-  silence in place of what was lost, so the two tracks stay in step. The meeting keeps a "!".
+  silence in place of what was lost, so the two tracks stay in step. The meeting keeps a "!". A
+  recording that starts with room for less than two hours says how much fits.
 
 ## 0.6.1 — 2026-12-09
 

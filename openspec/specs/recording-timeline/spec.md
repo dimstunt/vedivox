@@ -176,3 +176,59 @@ cause a rebuild.
   `defaults`)
 - **THEN** capture is rebuilt, the system track has sound before and after, and the track is
   as long as the microphone track ± 1 s
+
+### Requirement: A disk that stops taking the audio is noticed and does not shift the tracks
+
+When a write of either track fails, or takes only a part of the frames, the user SHALL be told
+while the recording runs: a banner in the window, a line in the menu bar and one notification
+per recording. The cause SHALL be named by the free space on the disk, not by the text of the
+error, which does not name it. The log SHALL get one line when writes start to fail and one when
+they work again, not one per buffer. What was written before SHALL stay readable. When writes
+work again, silence SHALL take the place of what was lost, so that everything after it sits where
+it was said and the two tracks stay in step; the system track SHALL pay a long debt in parts, not
+in one callback of the device. That silence takes room too, so a track SHALL go on only when the disk
+has room for the silence it owes, as much again and a minute of sound; the warning SHALL say how
+much to free. Losses of any length SHALL be made up, the shortest too. A microphone whose frames
+the disk refuses SHALL NOT be treated as a silent one. The meeting SHALL need attention
+afterwards, with a reason of its own.
+
+When a recording starts with room for less than two hours of both tracks, the user SHALL be told
+how much fits before the devices open. The recording SHALL start all the same.
+
+#### Scenario: The disk fills up and is cleared during a recording
+
+- **GIVEN** a recording is in progress and the disk has no space left
+- **THEN** a warning appears within 5 s
+- **WHEN** space is freed
+- **THEN** the recording goes on by itself and the warning goes away
+- **AND** both tracks are as long as the recording ± 1 s, with silence where the audio was lost
+- **AND** the meeting ends up needing attention
+
+#### Scenario: Too little space is freed
+
+- **GIVEN** the disk has been full for an hour of a recording
+- **WHEN** 100 MB are freed
+- **THEN** they are not filled with silence, and the warning stays with the amount still to free
+
+#### Scenario: Many short failures
+
+- **WHEN** the disk refuses writes twenty times for 0.2 s during a recording
+- **THEN** both tracks are still as long as the recording ± 0.1 s
+
+#### Scenario: The recording stops while the disk is still full
+
+- **WHEN** the recording is stopped before any space is freed
+- **THEN** what was written before the disk filled up can be read
+
+#### Scenario: Two warnings at once
+
+- **GIVEN** the disk is full and the call audio is silent
+- **WHEN** the call is heard again
+- **THEN** the menu bar still says that the recording is not being saved
+
+#### Scenario: Little space at the start
+
+- **GIVEN** the disk has room for 40 minutes of recording
+- **WHEN** a recording is started from the window, the menu bar, the hotkey or the command line
+- **THEN** a warning names how much fits
+- **AND** the recording starts

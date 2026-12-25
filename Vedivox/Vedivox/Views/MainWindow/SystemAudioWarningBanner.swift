@@ -6,13 +6,14 @@ import SwiftUI
 /// Before this the failure was logged and swallowed. Also when
 /// the tap runs but records only zeros while a call plays, and
 /// when the call comes through chopped and rebuilding the tap did not help.
-/// First of all, when neither track reaches a full disk.
+/// First of all, when neither track reaches the disk; last, when there is
+/// little room on it.
 struct SystemAudioWarningBanner: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
         if appState.recordingVM.isRecording, appState.recordingVM.audioNotSaved {
-            VedivoxBanner(.warning, title: RecordingWriteHealth.bannerTitle, message: RecordingWriteHealth.bannerMessage) {
+            VedivoxBanner(.warning, title: RecordingWriteHealth.bannerTitle, message: appState.recordingVM.audioNotSavedMessage) {
                 Image(systemName: "externaldrive.badge.exclamationmark")
             }
             .padding(.horizontal, VedivoxSpace.l)
@@ -43,6 +44,12 @@ struct SystemAudioWarningBanner: View {
             }
             .padding(.horizontal, VedivoxSpace.l)
             .onAppear { Log.info("Banner appeared: call audio chopped") }
+        } else if appState.recordingVM.isRecording, let warning = appState.recordingVM.lowSpaceWarning {
+            VedivoxBanner(.warning, title: RecordingSpace.title, message: warning) {
+                Image(systemName: "externaldrive.badge.exclamationmark")
+            }
+            .padding(.horizontal, VedivoxSpace.l)
+            .onAppear { Log.info("Banner appeared: low disk space") }
         }
     }
 

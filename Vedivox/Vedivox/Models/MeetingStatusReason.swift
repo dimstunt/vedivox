@@ -63,7 +63,7 @@ enum MeetingStatusReason: String, CaseIterable {
                 + "participants said is missing. If it happens again during a call, switch the speaker in the call app "
                 + "to another device and back."
         case .audioNotWritten:
-            "Vedivox could not write part of this recording to the disk, most likely because it was full. "
+            "Vedivox could not write part of this recording to the disk, usually because it is full. "
                 + "What was said then is lost; silence stands in its place."
         }
     }

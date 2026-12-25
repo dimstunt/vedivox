@@ -23,9 +23,28 @@ struct RecordingWriteHealth: Equatable, Sendable {
     var lostAudio = false
 
     static let bannerTitle = "The recording is not being saved"
-    static let bannerMessage = "Vedivox cannot write to the disk, most likely because it is full. Free up some space: the recording picks up by itself, with silence in place of what was lost."
+    /// The cause by the free space: the write error itself (−40) does not name
+    /// it. `lostSeconds`: how long writes have been failing.
+    static func bannerMessage(freeBytes: Int64?, lostSeconds: TimeInterval) -> String {
+        let perSecond = RecordingSpace.bytesPerHour / 3600
+        let needed = RecordingSpace.bytesToResume(lost: Int64(perSecond * lostSeconds), bytesPerSecond: perSecond)
+        let cause = if let freeBytes, freeBytes < needed {
+            "The disk is full. Free up at least \(ByteCountFormatter.string(fromByteCount: needed - freeBytes, countStyle: .file)), more the longer it takes"
+        } else {
+            "Vedivox cannot write to the disk. Check that it is connected and not read-only"
+        }
+        return cause + ": the recording picks up by itself, with silence in place of what was lost."
+    }
+
     /// The menu bar's status line while the warning is up.
-    static let menuLine = "Recording not saved — the disk is full?"
+    static let menuLine = "The recording is not being saved — check the disk"
+    /// The menu bar's one status line, the worst of the recording's warnings first.
+    static func statusLine(notSaved: Bool, silentCall: Bool, choppedCall: Bool) -> String? {
+        if notSaved { return menuLine }
+        if silentCall { return SilentCallTrack.menuLine }
+        return choppedCall ? TapChopDetector.menuLine : nil
+    }
+
     /// The pipeline's attention name for the meeting afterwards.
     static let attention = "audio not written"
 }

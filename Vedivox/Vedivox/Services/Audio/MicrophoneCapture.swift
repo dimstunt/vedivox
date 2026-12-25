@@ -204,7 +204,7 @@ actor MicrophoneCapture {
                 captureStart: Self.seconds(fromHostTicks: state.captureStartHostTime),
                 sampleRate: originalFormat.sampleRate
             )
-            if tail > 0 {
+            if tail > 0, !state.writeHealth.failing || RecordingSpace.canResume(outputFile, lostFrames: Int64(tail)) {
                 let written = Self.writeSilence(frames: Int64(tail), to: outputFile, format: originalFormat)
                 state.addSilenceFrames(written)
                 Log.info("Mic tail: padded \(written) frames (\(String(format: "%.2f", Double(written) / originalFormat.sampleRate)) sec) at stop")
@@ -528,6 +528,8 @@ actor MicrophoneCapture {
     /// (re)start it pays the silence owed since the last delivered buffer.
     /// False when the disk did not take all of it: the buffer must not go in
     /// ahead of it, or everything after would sit too early in the track.
+    /// Paid whole, however long: this runs on the input's own queue, off the
+    /// device's thread, and the buffers that come meanwhile wait there.
     private static func writeOwedSilence(
         state: TapState, at hostTime: UInt64, outputFile: AVAudioFile, format: AVAudioFormat
     ) -> Bool {
@@ -535,6 +537,12 @@ actor MicrophoneCapture {
         // While writes fail (a full disk) every quarter of a second looks like
         // a hole: saying so each time would bury the log.
         let failing = state.writeHealth.failing
+        if failing, !RecordingSpace.canResume(outputFile, lostFrames: Int64(owed.frames)) {
+            state.addWriteFailure(
+                framesWritten: 0, writtenUpTo: hostTime - hostTicks(fromSeconds: Double(owed.frames) / format.sampleRate)
+            )
+            return false
+        }
         if owed.reason != TapState.hole {
             // Always say how long the input took to open — the stall thresholds
             // are calibrated against these numbers (AirPods HFP, Continuity).
@@ -567,13 +575,12 @@ actor MicrophoneCapture {
     ) {
         let (written, failure) = outputFile.writeCounting(buffer)
         if let failure {
+            // Once, not a hundred times a second for as long as the disk is full.
+            if !state.writeHealth.failing { Log.error("Mic write failed, retrying: \(failure)") }
             let part = Double(written) / Double(max(buffer.frameLength, 1))
-            let errorCount = state.addWriteFailure(
+            state.addWriteFailure(
                 framesWritten: written, writtenUpTo: written > 0 ? hostTime + hostTicks(fromSeconds: seconds * part) : nil
             )
-            if errorCount <= 5 || errorCount % 100 == 0 {
-                Log.error("Mic write error #\(errorCount): \(failure)")
-            }
         } else {
             if state.writeHealth.failing { Log.info("Mic writes work again") }
             state.addFrames(written, bufferEndHostTime: hostTime + hostTicks(fromSeconds: seconds))
@@ -1014,8 +1021,11 @@ final class TapState: @unchecked Sendable {
             // An IOProc can pause and come back by itself — the HAL stops and
             // restarts IO around a device reconfiguration — with no rebuild
             // to pay for what it skipped. Shorter breaks are not counted.
+            // What a refused write left out is no break of the input, and is
+            // paid to the frame.
             let frames = MicrophoneCapture.tailFrames(
-                now: now, lastBufferEnd: lastBufferEnd, captureStart: captureStart, sampleRate: sampleRate
+                now: now, lastBufferEnd: lastBufferEnd, captureStart: captureStart, sampleRate: sampleRate,
+                minGap: _writeHealth.failing ? 0 : MicrophoneCapture.minGapToFillSeconds
             )
             guard frames > 0 else { return nil }
             // Paid up to here, whether or not this buffer gets written: a
@@ -1074,17 +1084,15 @@ final class TapState: @unchecked Sendable {
 
     /// The disk refused a buffer, or the silence before it. The input itself
     /// is alive — moving to another one would not help — so liveness moves,
-    /// and the track's end stays at what did go in. Returns the new error count.
-    @discardableResult
-    func addWriteFailure(framesWritten: Int64, writtenUpTo: UInt64?) -> Int {
-        let count = addError()
+    /// and the track's end stays at what did go in.
+    func addWriteFailure(framesWritten: Int64, writtenUpTo: UInt64?) {
+        addError()
         os_unfair_lock_lock(&lock)
         _framesWritten += framesWritten
         _writeHealth = RecordingWriteHealth(failing: true, lostAudio: true)
         _lastWriteHostTime = mach_absolute_time()
         if let writtenUpTo { _lastBufferEndHostTime = writtenUpTo }
         os_unfair_lock_unlock(&lock)
-        return count
     }
 
     /// Returns the new error count.

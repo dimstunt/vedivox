@@ -829,14 +829,18 @@ final class SystemAudioWriter: @unchecked Sendable {
     /// Frames the disk refused. The first writes that work again pay them with
     /// silence, so what follows stays in its place.
     private var unwritten: Int64 = 0
-    private var writeErrors = 0
+    private var lostAudio = false
+    private var failing = false
+    /// How much of the debt one callback pays once the disk works again: ten
+    /// minutes of it are 230 MB, and the device drops frames while we write.
+    private var debtPerCallback: Int64 { Int64(sampleRate * 5) }
     /// Where the next frame belongs, whether or not the disk keeps up.
     private var framePosition: Int64 { totalFramesWritten + unwritten }
 
     var writeHealth: RecordingWriteHealth {
         lock.lock()
         defer { lock.unlock() }
-        return RecordingWriteHealth(failing: unwritten > 0, lostAudio: writeErrors > 0)
+        return RecordingWriteHealth(failing: failing, lostAudio: lostAudio)
     }
 
     private var callbackCount = 0
@@ -952,8 +956,10 @@ final class SystemAudioWriter: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let frames = timeline.finish(nowHostNanos: Self.hostTimeNanos(mach_absolute_time()))
+        // No more callbacks to hold up: all of it, if there is room.
+        unwritten += Int64(max(0, frames))
+        payUnwritten(upTo: .max)
         guard frames > 0 else { return }
-        writeSilence(frameCount: frames)
         Log.info("Padded \(frames) silence frames (\(Self.seconds(frames, at: sampleRate)) sec) at stop")
     }
 
@@ -1009,7 +1015,9 @@ final class SystemAudioWriter: @unchecked Sendable {
 
         // Write the actual audio data (in native tap format — no conversion)
         if inputFrames > 0 {
-            if payUnwritten() { write(buffer) } else { unwritten += Int64(inputFrames) }
+            // Behind the debt, not ahead of it: while some is left, these
+            // frames join it, or everything after would sit too early.
+            if payUnwritten(upTo: debtPerCallback) { write(buffer) } else { unwritten += Int64(inputFrames) }
             let peak = SystemAudioCapture.peak(inputData)
             peakSinceLine = max(peakSinceLine, peak)
             if !heard, peak > 0 {
@@ -1080,14 +1088,21 @@ final class SystemAudioWriter: @unchecked Sendable {
     /// Write silence in the tap's native format.
     private func writeSilence(frameCount: Int) {
         unwritten += Int64(frameCount)
-        payUnwritten()
+        // A gap of the stream goes in whole; only what a full disk ran up is
+        // paid in parts.
+        payUnwritten(upTo: failing ? debtPerCallback : .max)
     }
 
-    /// Fills everything owed with silence; false while the disk refuses.
+    /// Fills what is owed with silence, `limit` frames at most; true when
+    /// nothing is left.
     @discardableResult
-    private func payUnwritten() -> Bool {
+    private func payUnwritten(upTo limit: Int64) -> Bool {
+        if failing, unwritten > 0, !RecordingSpace.canResume(file, lostFrames: unwritten) { return false }
+        var left = limit
         while unwritten > 0 {
-            let count = AVAudioFrameCount(min(unwritten, 4096))
+            let count = AVAudioFrameCount(min(unwritten, left, 4096))
+            guard count > 0 else { return false }
+            left -= Int64(count)
             guard let silenceBuffer = AVAudioPCMBuffer(
                 pcmFormat: tapFormat,
                 frameCapacity: count
@@ -1105,12 +1120,17 @@ final class SystemAudioWriter: @unchecked Sendable {
     private func write(_ buffer: AVAudioPCMBuffer) -> Bool {
         let (written, failure) = file.writeCounting(buffer)
         totalFramesWritten += written
-        guard let failure else { return true }
-        unwritten += Int64(buffer.frameLength) - written
-        writeErrors += 1
-        if writeErrors <= 5 || writeErrors % 1000 == 0 {
-            Log.error("System track write error #\(writeErrors): \(failure)")
+        guard let failure else {
+            if failing, unwritten == 0 {
+                failing = false
+                Log.info("System track: writes work again, the lost part is silence")
+            }
+            return true
         }
+        unwritten += Int64(buffer.frameLength) - written
+        // Once, not a hundred times a second for as long as the disk is full.
+        if !failing { Log.error("System track write failed, retrying: \(failure)") }
+        (failing, lostAudio) = (true, true)
         return false
     }
 }
