@@ -79,7 +79,7 @@ Defaults** brings everything back.
   the eye button → Restore to Transcript. The other way round, mic speech while you are not
   muted is never hidden as a foreign voice — it went into the call. The new Microsoft Teams
   app works the same way, experimentally: Vedivox reads the mic button of the call toolbar
-  ("Mute mic" / "Unmute mic", English interface). Not browser calls, not Slack huddles. Off in
+  ("Mute mic" / "Unmute mic", with Teams in English or Russian). Not browser calls, not Slack huddles. Off in
   **Settings → Transcript → Hide speech while muted in Zoom or Teams**. If Teams mute is
   misread, run `vedivox mute-debug` during the call, once muted and once not, and send the output.
 - **Live transcript** — while a recording runs, `vedivox live` in a terminal prints what has been
