@@ -329,35 +329,149 @@ final class ForeignVoicePolicyTests: XCTestCase {
 
     // MARK: - 7.4: flipping the answer takes effect immediately
 
-    /// Bringing foreign speech back is a display change: `included` marks over
-    /// the same stretches, no reprocess, no re-diarization.
-    func testBringingBackForeignSpeech_takesEffectWithoutReprocessing() async throws {
+    /// Bringing foreign speech back is a display change: the rule's own marks
+    /// go, no reprocess, no re-diarization.
+    func testKeep_takesEffectWithoutReprocessing() async throws {
         let f = try await makeFixture()
         try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .hideSilently)
         let hiddenAtFirst = try await excludedLabels(f)
         XCTAssertEqual(hiddenAtFirst, ["Ирма", "UNKNOWN"])
 
-        let markRepo = MarkRepository(db: f.db)
-        let hidden = try await segments(f).filter(\.isExcluded)
-        for interval in ForeignVoicePolicy.coalescedIntervals(of: hidden) {
-            try await markRepo.add(MeetingMark(
-                meetingId: f.meeting.id,
-                startTime: interval.start,
-                endTime: interval.end,
-                track: interval.track,
-                kind: .included,
-                source: .manual
-            ))
-        }
-        try await markRepo.reprojectAndRecalc(meetingId: f.meeting.id)
-        try await f.meetingRepo.updateForeignVoiceDecision(f.meeting.id, .kept)
+        try await f.policy.decide(.kept, meetingId: f.meeting.id)
 
         let stillHidden = try await excludedLabels(f)
         let ruling = try await decision(f)
         let count = try await segments(f).count
-        XCTAssertTrue(stillHidden.isEmpty, "видно сразу, без переобработки")
+        XCTAssertTrue(stillHidden.isEmpty)
         XCTAssertEqual(ruling, .kept)
-        XCTAssertEqual(count, 4, "сегменты не пересоздавались")
+        XCTAssertEqual(count, 4)
+    }
+
+    // MARK: - #47: «keep» restores only what the rule hid
+
+    /// The lines «keep» would bring back, as the meeting window counts them.
+    private func restorableLabels(_ f: Fixture) async throws -> Set<String> {
+        let all = try await segments(f)
+        let marks = try await MarkRepository(db: f.db).marks(for: f.meeting.id)
+        let foreign = ForeignVoicePolicy.foreignSegments(all, ownerId: f.owner.id, marks: marks)
+        return Set(ForeignVoicePolicy.hiddenByRule(foreign, marks: marks).compactMap(\.speakerLabel))
+    }
+
+    /// The same voices under new segment ids, then the processing-time pass.
+    private func reprocess(_ f: Fixture) async throws {
+        let old = try await segments(f)
+        try await f.meetingRepo.deleteSegments(for: f.meeting.id)
+        try await f.meetingRepo.saveSegments(old.map { segment in
+            var fresh = segment
+            fresh.id = nil
+            fresh.isExcluded = false
+            return fresh
+        })
+        try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .askHiding)
+    }
+
+    /// UNKNOWN (20–30) is hidden by another source, the other foreign line by
+    /// the rule: only the latter comes back, now and after a reprocess.
+    func testKeep_leavesEveryOtherSourceHidden() async throws {
+        for source in [MarkSource.zoomMute, .teamsMute, .dictation, .button, .manual] {
+            let f = try await makeFixture()
+            try await addMark(f, 20, 30, kind: .excluded, source: source)
+            try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .askHiding)
+            let before = try await excludedLabels(f)
+            let restorable = try await restorableLabels(f)
+            XCTAssertEqual(before, ["Ирма", "UNKNOWN"], source.rawValue)
+            XCTAssertEqual(restorable, ["Ирма"], source.rawValue)
+
+            try await f.policy.decide(.kept, meetingId: f.meeting.id)
+            let kept = try await excludedLabels(f)
+            XCTAssertEqual(kept, ["UNKNOWN"], source.rawValue)
+
+            try await reprocess(f)
+            let reprocessed = try await excludedLabels(f)
+            XCTAssertEqual(reprocessed, ["UNKNOWN"], source.rawValue)
+        }
+    }
+
+    /// The user hides by hand a line the rule already hid: both marks cover it,
+    /// and dropping the rule's one is not enough to show it.
+    func testKeep_lineHiddenByTheRuleAndByHand_staysHidden() async throws {
+        let f = try await makeFixture()
+        try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .askHiding)
+        try await addMark(f, 20, 30, kind: .excluded, source: .manual)
+        let restorable = try await restorableLabels(f)
+        XCTAssertEqual(restorable, ["Ирма"])
+
+        try await f.policy.decide(.kept, meetingId: f.meeting.id)
+        let hidden = try await excludedLabels(f)
+        XCTAssertEqual(hidden, ["UNKNOWN"])
+    }
+
+    /// Mute covers 30% of the line, less than hides it by itself: the rule hid
+    /// it, so «keep» brings it back.
+    func testKeep_lineBarelyTouchedByMute_comesBack() async throws {
+        let f = try await makeFixture()
+        try await addMark(f, 27, 30, kind: .excluded, source: .zoomMute)
+        try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .askHiding)
+        let restorable = try await restorableLabels(f)
+        XCTAssertEqual(restorable, ["Ирма", "UNKNOWN"])
+
+        try await f.policy.decide(.kept, meetingId: f.meeting.id)
+        let hidden = try await excludedLabels(f)
+        XCTAssertTrue(hidden.isEmpty)
+    }
+
+    func testKeepHideKeep_returnsToTheSameMeeting() async throws {
+        let f = try await makeFixture()
+        try await addMark(f, 20, 30, kind: .excluded, source: .zoomMute)
+        try await f.policy.applyDefault(meetingId: f.meeting.id, setting: .askKeeping)
+        let marksBefore = try await MarkRepository(db: f.db).marks(for: f.meeting.id).map(\.id)
+
+        for (ruling, expected) in [
+            (ForeignVoiceDecision.kept, Set(["UNKNOWN"])),
+            (.hidden, ["Ирма", "UNKNOWN"]),
+            (.kept, ["UNKNOWN"]),
+        ] {
+            try await f.policy.decide(ruling, meetingId: f.meeting.id)
+            let hidden = try await excludedLabels(f)
+            XCTAssertEqual(hidden, expected)
+        }
+
+        let marksAfter = try await MarkRepository(db: f.db).marks(for: f.meeting.id).map(\.id)
+        XCTAssertEqual(marksAfter, marksBefore, "no marks of its own are left behind")
+    }
+
+    func testHide_survivesReprocess_andCanStillBeTakenBack() async throws {
+        let f = try await makeFixture()
+        try await f.policy.decide(.hidden, meetingId: f.meeting.id)
+        try await reprocess(f)
+        let hidden = try await excludedLabels(f)
+        XCTAssertEqual(hidden, ["Ирма", "UNKNOWN"])
+
+        try await f.policy.decide(.kept, meetingId: f.meeting.id)
+        let kept = try await excludedLabels(f)
+        XCTAssertTrue(kept.isEmpty)
+    }
+
+    /// Builds up to 0.6.1 wrote the answer as manual marks, which cannot be told
+    /// from the user's own. They keep their effect: an old «keep» stays visible,
+    /// an old «hide» stays hidden and is not offered as something «keep» restores.
+    func testAnswersOfOlderBuilds_keepTheirEffect() async throws {
+        let kept = try await makeFixture()
+        try await addMark(kept, 20, 30, kind: .excluded, source: .zoomMute)
+        try await addMark(kept, 10, 30, kind: .included, source: .manual)
+        try await kept.meetingRepo.updateForeignVoiceDecision(kept.meeting.id, .kept)
+        try await reprocess(kept)
+        let visible = try await excludedLabels(kept)
+        XCTAssertTrue(visible.isEmpty)
+
+        let hidden = try await makeFixture()
+        try await addMark(hidden, 10, 30, kind: .excluded, source: .manual)
+        try await hidden.meetingRepo.updateForeignVoiceDecision(hidden.meeting.id, .hidden)
+        try await reprocess(hidden)
+        let stillHidden = try await excludedLabels(hidden)
+        let restorable = try await restorableLabels(hidden)
+        XCTAssertEqual(stillHidden, ["Ирма", "UNKNOWN"])
+        XCTAssertTrue(restorable.isEmpty)
     }
 
     // MARK: - «This is me» releases until the reprocess
