@@ -18,7 +18,131 @@ final class MeetingMergeTests: XCTestCase {
 
     override func tearDown() {
         MeetingRepository.crashAt = nil
+        MeetingRepository.audioReady = nil
         if let root { try? FileManager.default.removeItem(at: root) }
+    }
+
+    // MARK: Edits made while the audio is being cut or joined
+
+    /// Re-encoding hours of audio takes minutes. The edit used to save the
+    /// whole row it had read before that, over whatever the owner changed.
+    func testATrimKeepsWhatTheOwnerChangedMeanwhile() async throws {
+        let a = try await makeRecorded("A", start: 1000)
+        try await editWhenAudioIsReady(a.id)
+
+        try await meetings.trimMeeting(a.id, keepFrom: 0.5, keepTo: 2.5, audioRoot: root)
+
+        try await assertOwnerEdits(a.id)
+        let trimmed = try await meetings.find(a.id)
+        XCTAssertEqual(trimmed?.durationSeconds, 2)
+        XCTAssertEqual(trimmed?.startTime, Date(timeIntervalSince1970: 1000.5))
+    }
+
+    func testASplitKeepsWhatTheOwnerChangedMeanwhile() async throws {
+        let a = try await makeRecorded("A", start: 1000)
+        try await meetings.saveSegments([makeSegment(meetingId: a.id, startTime: 2, endTime: 3, text: "old")])
+        try await editWhenAudioIsReady(a.id) {
+            try await self.db.writer.write { try $0.execute(sql: "UPDATE transcript_segments SET text = 'corrected' WHERE text = 'old'") }
+        }
+
+        let (first, second) = try await meetings.splitMeeting(a.id, atTime: 1, audioRoot: root)
+
+        try await assertOwnerEdits(a.id)
+        XCTAssertEqual(first.title, "Renamed", "the returned meeting is the stored one")
+        XCTAssertEqual(second.title, "Renamed (2)")
+        XCTAssertNotNil(second.seriesId, "the second part follows the series set meanwhile")
+        let texts = try await meetings.segments(for: second.id).map(\.text)
+        XCTAssertEqual(texts, ["corrected"])
+        let stored = try await meetings.find(a.id)
+        XCTAssertEqual(stored?.durationSeconds, 1)
+    }
+
+    func testAMergeAndItsUndoKeepWhatTheOwnerChangedMeanwhile() async throws {
+        let a = try await makeRecorded("A", start: 1000)
+        let b = try await makeRecorded("B", start: 2000)
+        try await editWhenAudioIsReady(a.id) {
+            try await self.meetings.updateTitle(b.id, title: "B renamed")
+            try await self.meetings.updateDescription(b.id, description: "B described")
+            try await self.db.writer.write { try $0.execute(sql: "UPDATE transcript_segments SET text = 'corrected' WHERE text = 'B'") }
+        }
+
+        let merged = try await meetings.mergeMeetings(a.id, b.id, audioRoot: root)
+
+        try await assertOwnerEdits(a.id, description: "Described\n\nB described")
+        XCTAssertEqual(merged.title, "Renamed", "the returned meeting is the stored one")
+        XCTAssertEqual(try XCTUnwrap(merged.durationSeconds), 6, accuracy: 0.3)
+        let texts = try await meetings.segments(for: a.id).map(\.text)
+        XCTAssertEqual(texts, ["A", "corrected"])
+
+        MeetingRepository.audioReady = { try await self.meetings.updateTitle(a.id, title: "Renamed again") }
+        try await meetings.undoMerge(a.id, audioRoot: root)
+
+        let first = try await meetings.find(a.id)
+        XCTAssertEqual(first?.title, "Renamed again")
+        XCTAssertEqual(first?.description, "Described")
+        let second = try await meetings.find(b.id)
+        XCTAssertEqual(second?.title, "B renamed")
+        XCTAssertEqual(second?.description, "B described")
+    }
+
+    /// The merge saved with an upsert: a meeting deleted meanwhile came back
+    /// as a row with no transcript of its own.
+    func testAMergeDoesNotBringBackADeletedMeeting() async throws {
+        for deleteEarlier in [true, false] {
+            let a = try await makeRecorded("A", start: 1000)
+            let b = try await makeRecorded("B", start: 2000)
+            let (gone, kept) = deleteEarlier ? (a, b) : (b, a)
+            MeetingRepository.audioReady = { try await self.meetings.delete(gone.id) }
+
+            do {
+                _ = try await meetings.mergeMeetings(a.id, b.id, audioRoot: root)
+                XCTFail("expected a refusal")
+            } catch MeetingRepository.SplitError.meetingNotFound {}
+
+            let back = try await meetings.find(gone.id)
+            XCTAssertNil(back)
+            let texts = try await meetings.segments(for: kept.id).map(\.text)
+            XCTAssertEqual(texts, [kept.title], "the other meeting is as it was")
+            XCTAssertTrue(exists("mic.m4a", in: kept.id))
+            XCTAssertFalse(exists("mic_merged.m4a", in: a.id))
+            XCTAssertFalse(exists(MeetingRepository.mergePendingFile, in: a.id))
+        }
+    }
+
+    /// Merge refused a meeting still being recorded or processed; split and trim cut it.
+    func testSplitAndTrimRefuseAMeetingStillInProgress() async throws {
+        let a = try await makeRecorded("A", start: 1000)
+        try await meetings.updateStatus(a.id, status: .transcribing)
+        for edit in [
+            { try await self.meetings.trimMeeting(a.id, keepFrom: 1, keepTo: 2, audioRoot: self.root) },
+            { _ = try await self.meetings.splitMeeting(a.id, atTime: 1, audioRoot: self.root) },
+        ] as [() async throws -> Void] {
+            do {
+                try await edit()
+                XCTFail("expected a refusal")
+            } catch MeetingRepository.SplitError.meetingBusy {}
+        }
+        let stored = try await meetings.find(a.id)
+        XCTAssertEqual(stored?.durationSeconds, 3)
+        XCTAssertEqual(try seconds(of: "mic.m4a", in: a.id), 3, accuracy: 0.3)
+    }
+
+    private func editWhenAudioIsReady(_ id: String, _ more: @escaping () async throws -> Void = {}) async throws {
+        let series = MeetingSeries(name: "Weekly")
+        _ = try await SeriesRepository(db: db).createOrReuse(series)
+        MeetingRepository.audioReady = {
+            try await self.meetings.updateTitle(id, title: "Renamed")
+            try await self.meetings.updateDescription(id, description: "Described")
+            try await self.meetings.updateSeriesId(id, seriesId: series.id)
+            try await more()
+        }
+    }
+
+    private func assertOwnerEdits(_ id: String, description: String = "Described") async throws {
+        let stored = try await meetings.find(id)
+        XCTAssertEqual(stored?.title, "Renamed")
+        XCTAssertEqual(stored?.description, description)
+        XCTAssertNotNil(stored?.seriesId)
     }
 
     // MARK: Review of cli-meeting-edit

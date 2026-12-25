@@ -20,6 +20,13 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Fixed
 
+- **A recording longer than about three hours survives a crash whole.** Past 4 GB the recovery used
+  to read only the first part, then delete the original. Now the whole recording is transcribed, and an
+  original that could not be read to its end is always kept.
+- **Splitting, trimming or merging keeps what you change meanwhile.** A title, description, series or
+  line of transcript edited while the audio was being cut or joined used to be put back to what it was.
+- **A meeting being reprocessed is no longer split, trimmed, merged or deleted under the reprocess**,
+  and one being split, trimmed or merged is not deleted. Vedivox says it is busy instead.
 - **Calls without headphones: the other side's words no longer come back as yours in the live
   transcript.** The microphone hears the speakers, and that repeat is now subtracted from it.
 - **What you say over the other side stays in the transcript.** Echo suppression used to mute the
