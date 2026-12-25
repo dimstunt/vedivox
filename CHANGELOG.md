@@ -31,6 +31,11 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **A virtual microphone fed by an app that the call capture also hears** (OBS with monitoring into
   BlackHole, for example) no longer moves your words to the other side: the copy is taken out of
   the call track, not your voice out of the microphone.
+- **`vedivox list --speaker` finds a person by any of their names**: Russian, English or the
+  nickname, in any letter case. It used to look at the English name only. The same goes for
+  `list_meetings` in the MCP server.
+- **Settings and the guide name the right languages for reading the mute**: Zoom in any interface
+  language, Microsoft Teams in English or Russian. They still said English only.
 - **"Participant — keep" and "Bring back" return only the lines hidden as foreign voices.** Lines
   hidden by mute in the call, by a dictation, by the "not in transcript" toggle or by hand stay
   hidden, and the notice no longer counts them. Answers given in earlier versions stay as they
