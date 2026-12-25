@@ -126,14 +126,16 @@ final class CodexAgentTests: XCTestCase {
             for _ in 0 ..< 50 where kill(id, 0) == 0 { try await Task.sleep(for: .milliseconds(100)) }
             return kill(id, 0) != 0
         }
-        let late = try await failure(script, timeout: .seconds(1))
+        let late = try await failure(script, timeout: .seconds(5))
         XCTAssertEqual(late, .timedOut)
         var gone = try await processIsGone()
         XCTAssertTrue(gone)
 
+        try FileManager.default.removeItem(at: pid)
         let executable = try codex(script)
         let task = Task { [prompt] in try await CodexAgent.ask(prompt, executable: executable) }
-        try await Task.sleep(for: .seconds(1))
+        // On a busy Mac the script may start late.
+        for _ in 0 ..< 200 where !FileManager.default.fileExists(atPath: pid.path) { try await Task.sleep(for: .milliseconds(100)) }
         task.cancel()
         _ = await task.result
         gone = try await processIsGone()

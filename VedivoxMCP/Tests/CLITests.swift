@@ -339,6 +339,7 @@ struct CLIMCPParityTests {
         for row in rows {
             let name = try #require(row["name"] as? String)
             #expect(mcp.contains(name), "speaker must appear in MCP list")
+            #expect(row["name_en"] as? String == name)
         }
     }
 
@@ -397,6 +398,71 @@ struct CLIActionTests {
         #expect(result == "Merged 1 speaker(s) into T")
         #expect(captured.value?.params["target_id"] == "T")
         #expect(captured.value?.params["source_ids"] == "S")
+    }
+
+    @Test("speaker create puts the name where the options leave room, prints the id")
+    func speakerCreate() throws {
+        let cases: [(ru: String?, en: String?, sent: [String: String])] = [
+            (nil, nil, ["name_en": "Алиса"]),
+            (nil, "Alice", ["name_en": "Alice", "name_ru": "Алиса"]),
+            ("Алиса А.", nil, ["name_en": "Алиса", "name_ru": "Алиса А."]),
+        ]
+        for item in cases {
+            let captured = CapturedCommand()
+            let output = try withCLIRuntime(
+                serving: true,
+                answering: { _ in
+                    AppCommandResponse(ok: true, message: "Created", reason: nil, data: ["speaker_id": "S1"])
+                },
+                capturing: captured,
+                { try CLIActionCore.speakerCreate(name: "Алиса", nameRu: item.ru, nameEn: item.en, nickname: nil, json: true) }
+            )
+            #expect(output == #"{"id":"S1"}"#)
+            #expect(captured.value?.command == AppCommandName.createSpeaker)
+            #expect(captured.value?.params == item.sent)
+        }
+    }
+
+    @Test("speaker create with a name that would be stored nowhere → 64, nothing sent; a taken name → 1 with the id")
+    func speakerCreateRefusals() throws {
+        let captured = CapturedCommand()
+        do {
+            _ = try withCLIRuntime(serving: true, capturing: captured) {
+                try CLIActionCore.speakerCreate(name: "Al", nameRu: "Алиса", nameEn: "Alice", nickname: nil, json: false)
+            }
+            Issue.record("expected usage failure")
+        } catch let failure as CLIFailure {
+            #expect(failure.code == 64)
+            #expect(captured.value == nil)
+        }
+        do {
+            _ = try withCLIRuntime(serving: true, answering: { _ in
+                AppCommandResponse(ok: false, message: "already has this name (id: S1)", reason: "failed")
+            }) {
+                try CLIActionCore.speakerCreate(name: "Alice", nameRu: nil, nameEn: nil, nickname: nil, json: true)
+            }
+            Issue.record("expected refusal")
+        } catch let failure as CLIFailure {
+            #expect(failure.code == 1)
+            #expect(failure.message.contains("S1"))
+        }
+    }
+
+    @Test("speaker set sends only the given names, an empty one included; none → 64")
+    func speakerSet() throws {
+        _ = try VedivoxCommand.parseAsRoot(["speaker", "set", "S1", "--name-ru", "", "--name-en", "Alice"])
+        let captured = CapturedCommand()
+        _ = try withCLIRuntime(serving: true, capturing: captured) {
+            try CLIActionCore.speakerSet(speakerId: "S1", nameRu: "", nameEn: nil, nickname: nil)
+        }
+        #expect(captured.value?.command == AppCommandName.updateSpeaker)
+        #expect(captured.value?.params == ["speaker_id": "S1", "name_ru": ""])
+        do {
+            _ = try CLIActionCore.speakerSet(speakerId: "S1", nameRu: nil, nameEn: nil, nickname: nil)
+            Issue.record("expected usage failure")
+        } catch let failure as CLIFailure {
+            #expect(failure.code == 64)
+        }
     }
 
     @Test("rename sends confirmed only when asked")
