@@ -22,6 +22,26 @@ final class MeetingMergeTests: XCTestCase {
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 
+    /// The undo puts the audio back first. Stopped before the database, it left
+    /// the whole recording under a trimmed meeting, with no undo offered.
+    func testUndoTrimStoppedAfterTheAudioIsFinishedByTheNextTry() async throws {
+        let a = try await makeRecorded("A", start: 1000)
+        try await meetings.trimMeeting(a.id, keepFrom: 0.5, keepTo: 2, audioRoot: root)
+        let dir = DatabaseManager.audioDirectoryURL(for: a.id, root: root)
+        let mic = dir.appendingPathComponent("mic.m4a")
+        try FileManager.default.removeItem(at: mic)
+        try FileManager.default.moveItem(at: dir.appendingPathComponent("mic_pretrim.m4a"), to: mic)
+
+        XCTAssertTrue(meetings.canUndoTrim(a.id, audioRoot: root))
+        try await meetings.undoTrim(a.id, audioRoot: root)
+
+        let undone = try await meetings.find(a.id)
+        XCTAssertEqual(undone?.durationSeconds, 3)
+        XCTAssertEqual(undone?.startTime, Date(timeIntervalSince1970: 1000))
+        XCTAssertEqual(try seconds(of: "mic.m4a", in: a.id), 3, accuracy: 0.3)
+        XCTAssertFalse(meetings.canUndoTrim(a.id, audioRoot: root))
+    }
+
     // MARK: Edits made while the audio is being cut or joined
 
     /// Re-encoding hours of audio takes minutes. The edit used to save the

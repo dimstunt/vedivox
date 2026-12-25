@@ -69,7 +69,7 @@ Excluded segments SHALL NOT take part in recomputing the canonical speaker embed
 - **THEN** the owner's canonical embedding is recomputed without those segments
 
 ### Requirement: Marks survive reprocessing and meeting operations
-Marks SHALL be kept when a meeting is reprocessed. Trim and split SHALL keep the marks aligned with the audio (shifted, cut, or moved along with the segments). Undoing a trim SHALL return the marks as they were before the first trim, those in the parts that were cut off included; a mark removed while the meeting was trimmed SHALL stay removed, and one made then SHALL move back with its audio. A trim made by a build that did not keep the marks SHALL still undo, leaving them as they are.
+Marks SHALL be kept when a meeting is reprocessed. Trim and split SHALL keep the marks aligned with the audio (shifted, cut, or moved along with the segments). Undoing a trim SHALL return the marks as they were before the first trim, those in the parts that were cut off included; a mark removed while the meeting was trimmed SHALL stay removed, and one made then, before a second trim or after it, SHALL move back with its audio. A trim made by a build that did not keep the marks SHALL still undo, leaving them as they are.
 
 #### Scenario: Reprocess does not reset marks
 - **WHEN** a meeting with excluded intervals is processed again

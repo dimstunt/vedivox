@@ -177,6 +177,24 @@ final class ExclusionSurvivalTests: XCTestCase {
         XCTAssertEqual(times, [[0, 10], [25, 28]])
     }
 
+    /// Made between two trims, a mark was in neither record the undo read: one
+    /// the second trim cut stayed cut, one it dropped was gone, and the words
+    /// hidden by them showed again.
+    func testUndoTrimReturnsMarksMadeBetweenTwoTrims() async throws {
+        let meeting = try await trimmable()
+        try await meetings.trimMeeting(meeting.id, keepFrom: 20, keepTo: 80, audioRoot: tempRoot)
+        try leaveUndoCopy(meeting.id)
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 2, endTime: 8)) // dropped by the next trim
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 12, endTime: 25)) // cut by it
+        try await meetings.trimMeeting(meeting.id, keepFrom: 15, keepTo: 40, audioRoot: tempRoot)
+        try await marks.add(MeetingMark(meetingId: meeting.id, startTime: 20, endTime: 24)) // after both
+
+        try await meetings.undoTrim(meeting.id, audioRoot: tempRoot)
+
+        let times = try await markTimes(meeting.id).map { [$0.0, $0.1 ?? -1] }
+        XCTAssertEqual(times, [[22, 28], [32, 45], [55, 59]])
+    }
+
     /// An older build kept only the times: its trim undoes as it did.
     func testUndoOfATrimWithoutSavedMarksLeavesThemAlone() async throws {
         let meeting = try await trimmable()

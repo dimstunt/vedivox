@@ -999,11 +999,21 @@ struct MeetingRepository {
         /// Seconds cut off the start by all trims so far.
         let offset: Double?
 
+        /// `next` saw the meeting already trimmed: a mark made between the two
+        /// trims is known to it alone, `offset` seconds early.
         func followed(by next: TrimInfo) -> TrimInfo {
-            TrimInfo(
-                startTime: startTime, endTime: endTime, durationSeconds: durationSeconds, marks: marks,
+            let shift = offset ?? 0
+            let known = Set((marks ?? []).map(\.id))
+            let between = (next.marks ?? []).filter { !known.contains($0.id) }.map { mark in
+                var mark = mark
+                mark.startTime += shift
+                mark.endTime = mark.endTime.map { $0 + shift }
+                return mark
+            }
+            return TrimInfo(
+                startTime: startTime, endTime: endTime, durationSeconds: durationSeconds, marks: (marks ?? []) + between,
                 droppedMarkIds: (droppedMarkIds ?? []) + (next.droppedMarkIds ?? []),
-                offset: (offset ?? 0) + (next.offset ?? 0)
+                offset: shift + (next.offset ?? 0)
             )
         }
     }
@@ -1019,10 +1029,12 @@ struct MeetingRepository {
         audioDir.appendingPathComponent("mic_suppressed.m4a").path
     }
 
-    /// Returns true if pretrim files existed.
+    /// Returns true if pretrim files exist, or an undo put them back and
+    /// stopped before the database: the record left behind finishes it.
     func canUndoTrim(_ meetingId: String, audioRoot: URL? = nil) -> Bool {
         let audioDir = DatabaseManager.audioDirectoryURL(for: meetingId, root: audioRoot)
-        return FileManager.default.fileExists(atPath: audioDir.appendingPathComponent("mic_pretrim.m4a").path)
+        let exists = { FileManager.default.fileExists(atPath: audioDir.appendingPathComponent($0).path) }
+        return (exists("mic_pretrim.m4a") || exists(Self.trimInfoFile) && exists("mic.m4a"))
             && !Self.isMerged(audioDir) && !Self.hasPendingMerge(audioDir)
     }
 
