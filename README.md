@@ -3,7 +3,12 @@
 [![test](https://github.com/dimstunt/vedivox/actions/workflows/test.yml/badge.svg)](https://github.com/dimstunt/vedivox/actions/workflows/test.yml)
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
-A macOS meeting recorder that transcribes and tells speakers apart on your Mac.
+**Free meeting transcripts that show who said what.**
+
+Vedivox is an open-source meeting recorder for macOS. It records your calls and transcribes them
+on your Mac, speaker by speaker. Name a voice once, and Vedivox can recognize it in later meetings.
+No account, and nothing joins the call. Claude Code and other MCP clients can search your meetings,
+follow a call live, and fix speakers for you.
 
 If Vedivox helps you, a ⭐ helps others find it.
 
@@ -17,6 +22,13 @@ what. Voices it has met before are recognized by name in later meetings. It
 also types dictation into any app (press a hotkey, speak, press it again), imports existing recordings, and
 exposes everything through a command line and an MCP server, so an assistant
 such as Claude Code can search and summarize your meetings.
+
+While you are muted in Zoom or Microsoft Teams, what you and the people around you say stays out of
+the transcript. It is only hidden: the audio stays on your Mac, and you can bring any line back.
+Reading the mute needs the Accessibility permission and works in the Zoom app and the new
+Microsoft Teams app (in English or Russian), not in a browser tab. In other calls Vedivox
+cannot see the mute and goes by voice: once you have recorded yours, it hides the other voices on
+your microphone after the call; the live text still shows them.
 
 Status: pre-1.0, built for one person's daily use and shared as is. Database
 migrations may still break backward compatibility between versions.
@@ -134,7 +146,7 @@ reprocesses, splits, trims and merges meetings and undoes those edits, renames a
 speakers, reassigns lines, sets a meeting's title, description and series, creates series, and
 adds and removes excluded intervals. It does not record, and has no counterpart of
 `transcribe`, `status`, `queue`, `audio compact`, `feedback`, `mute-debug`, `meeting delete`,
-`speaker detach|delete` or `series set|merge|delete|apply-rules`. Its 22 tools:
+`speaker create|detach|delete` or `series set|merge|delete|apply-rules`. Its 22 tools:
 `list_meetings`, `get_meeting`, `get_transcript`, `get_live_transcript`, `search_transcripts`,
 `list_speakers`, `update_speaker`, `merge_speakers`, `update_meeting`, `update_segment`,
 `reprocess_meeting`, `split_meeting`, `trim_meeting`, `merge_meetings`, `undo_meeting_edit`,
