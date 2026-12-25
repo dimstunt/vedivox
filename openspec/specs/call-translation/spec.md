@@ -113,7 +113,8 @@ the same Neural Engine.
 ### Requirement: The translation stays on this Mac and in memory
 
 Recognition and translation SHALL run on this Mac. The recognised text and the translation SHALL be kept in
-memory only while the translation is on. They MUST NOT be written to the database or the log, and `vedivox
+memory only while the translation is on; of a request macOS never answers, its one phrase stays until it
+returns, and no other request is made meanwhile. They MUST NOT be written to the database or the log, and `vedivox
 live` MUST NOT return them.
 
 #### Scenario: After the call

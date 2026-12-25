@@ -103,6 +103,11 @@ final class CallTranslationTests: XCTestCase {
         }
     }
 
+    private final class Weak<T: AnyObject>: @unchecked Sendable {
+        weak var value: T?
+        init(_ value: T) { self.value = value }
+    }
+
     private final class Screens: Sendable {
         private let list = OSAllocatedUnfairLock<[CallPrompter.Screen]>(initialState: [])
         func add(_ screen: CallPrompter.Screen) { list.withLock { $0.append(screen) } }
@@ -260,6 +265,53 @@ final class CallTranslationTests: XCTestCase {
         XCTAssertEqual(calls, ["prepare", "hear 0", "hear 1", "startOver", "prepare", "hear 2"])
         let cancelled = await translator.cancelled
         XCTAssertEqual(cancelled, 1, "turning off cancels the request")
+    }
+
+    /// A request that never returns used to keep the stopped session with its
+    /// text, and every new session could add one more.
+    func testARequestThatNeverReturnsKeepsNoTextAndLetsNoOtherIn() async {
+        let stuck = StuckTranslator()
+        let gate = TranslatorGate()
+        let recogniser = ScriptedRecogniser(["Uno", "Dos"])
+
+        func startOld() -> (Weak<CallPrompter>, Task<Void, Never>) {
+            let backlog = LiveAudioBacklog()
+            backlog.push(chunk(0), capturedAt: 0)
+            let old = CallPrompter(recogniser: recogniser, translator: stuck, gate: gate) { _ in }
+            return (Weak(old), Task { await old.run(reading: backlog) })
+        }
+        let (old, oldSession) = startOld()
+        await waitUntil("the request") { await stuck.asked == 1 }
+        oldSession.cancel()
+        await oldSession.value
+        await waitUntil("the old session to go") { old.value == nil }
+
+        func next(_ translator: UppercaseTranslator) async -> CallPrompter.Screen? {
+            let backlog = LiveAudioBacklog()
+            backlog.push(chunk(1), capturedAt: 0)
+            let screens = Screens()
+            let prompter = CallPrompter(recogniser: recogniser, translator: translator, gate: gate) { screens.add($0) }
+            let session = Task { await prompter.run(reading: backlog) }
+            await waitUntil("an answer") {
+                if case .unavailable = screens.all.last?.status { return true }
+                return screens.all.last?.draft != nil
+            }
+            session.cancel()
+            await session.value
+            return screens.all.last
+        }
+        let translator = UppercaseTranslator()
+        let whileStuck = await next(translator)
+        guard case .unavailable(let reason) = whileStuck?.status else { return XCTFail("a second request got in") }
+        XCTAssertTrue(reason.contains("does not answer"))
+        let asked = await translator.asked
+        XCTAssertEqual(asked, [])
+
+        await stuck.release()
+        await waitUntil("the request to return") { await stuck.cancelled == 1 }
+        try? await Task.sleep(for: .milliseconds(100))
+        let afterwards = await next(translator)
+        XCTAssertEqual(afterwards?.draft?.translation, "DOS")
     }
 
     /// Less than a chunk was waiting when it was turned off: that speech is

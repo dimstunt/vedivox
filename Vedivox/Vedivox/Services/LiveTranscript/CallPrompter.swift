@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// The streaming recogniser as call translation needs it; a protocol so the
 /// loop is tested without a model.
@@ -15,6 +16,25 @@ protocol CallTranslating: Sendable {
     /// Why this pair cannot be translated on this Mac, nil when it can.
     func obstacle() async -> String?
     func translate(_ text: String) async throws -> String
+}
+
+/// One request to macOS translation at a time, over all sessions: one that
+/// never answers cannot be ended, only not followed by others.
+final class TranslatorGate: Sendable {
+    struct Busy: Error {}
+    private let busy = OSAllocatedUnfairLock(initialState: false)
+
+    func start<T: Sendable>(_ request: @escaping @Sendable () async throws -> T) throws -> Task<T, any Error> {
+        let wasBusy = busy.withLock { busy in
+            defer { busy = true }
+            return busy
+        }
+        if wasBusy { throw Busy() }
+        return Task {
+            defer { busy.withLock { $0 = false } }
+            return try await request()
+        }
+    }
 }
 
 /// The other side of a call, translated while it speaks.
@@ -51,10 +71,9 @@ actor CallPrompter {
 
     private let recogniser: any CallRecognising
     private let translator: any CallTranslating
+    private let gate: TranslatorGate
     private let onScreen: @Sendable (Screen) -> Void
     private var screen = Screen()
-    /// The request the translator has not answered yet, given up on or not.
-    private var request: Task<String, any Error>?
     /// The model's text of the current phrase, and how much of it a cut inside
     /// a long phrase has already finished.
     private var heard = ""
@@ -63,11 +82,12 @@ actor CallPrompter {
     private var load = (audio: 0.0, model: 0.0, translations: 0, translating: 0.0, slowest: 0.0, failures: 0)
 
     init(
-        recogniser: any CallRecognising, translator: any CallTranslating,
+        recogniser: any CallRecognising, translator: any CallTranslating, gate: TranslatorGate = TranslatorGate(),
         onScreen: @escaping @Sendable (Screen) -> Void
     ) {
         self.recogniser = recogniser
         self.translator = translator
+        self.gate = gate
         self.onScreen = onScreen
     }
 
@@ -80,6 +100,8 @@ actor CallPrompter {
         let before = backlog.snapshot
         await listen(to: backlog)
         await recogniser.startOver()
+        screen = Screen()
+        heard = ""
         let after = backlog.snapshot
         PerfTrace.report("call translation", String(
             format: "recognised %.1f s in %.2f s, dropped %.1f s, queue max %.1f s, "
@@ -93,7 +115,7 @@ actor CallPrompter {
     private func listen(to backlog: LiveAudioBacklog) async {
         var reason: String?
         do {
-            reason = try await Deadline.run(limit: Self.translatorLimit) { [translator] in await translator.obstacle() }
+            reason = try await ask { [translator] in await translator.obstacle() }
         } catch {
             reason = "macOS translation does not answer. Turn call translation off and on to try again."
         }
@@ -180,14 +202,7 @@ actor CallPrompter {
     }
 
     private func translate(_ text: String) async -> String? {
-        // One request at a time: past the limit it is cancelled but may live on,
-        // and until it returns the phrases stay in the original.
-        guard !Task.isCancelled, request == nil else { return nil }
-        let request = Task { [translator] in
-            defer { self.request = nil }
-            return try await translator.translate(text)
-        }
-        self.request = request
+        guard !Task.isCancelled else { return nil }
         let started = ProcessInfo.processInfo.systemUptime
         defer {
             let seconds = ProcessInfo.processInfo.systemUptime - started
@@ -196,18 +211,25 @@ actor CallPrompter {
             load.slowest = max(load.slowest, seconds)
         }
         do {
-            return try await withTaskCancellationHandler {
-                try await Deadline.run(limit: Self.translatorLimit) { try await request.value }
-            } onCancel: {
-                request.cancel()
-            }
+            return try await ask { [translator] in try await translator.translate(text) }
         } catch {
-            request.cancel()
             // The kind only: a description could carry the text.
             let kind = error as NSError
             if load.failures == 0 { Log.error("Call translation: a phrase was not translated — \(kind.domain) \(kind.code)") }
             load.failures += 1
             return nil
+        }
+    }
+
+    /// Past the limit the request is cancelled but may live on, so it must not
+    /// hold this actor and its text; until it returns the gate lets no other in.
+    private func ask<T: Sendable>(_ question: @escaping @Sendable () async throws -> T) async throws -> T {
+        let request = try gate.start(question)
+        defer { request.cancel() }
+        return try await withTaskCancellationHandler {
+            try await Deadline.run(limit: Self.translatorLimit) { try await request.value }
+        } onCancel: {
+            request.cancel()
         }
     }
 

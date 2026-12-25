@@ -5,6 +5,7 @@ import Foundation
 @MainActor
 final class CallTranslationController {
     private let transcriber = DictationLiveTranscriber(isWanted: { CallTranslation.isEnabled() })
+    private let gate = TranslatorGate()
     private let panel = CallTranslationPanelController()
     /// The last session; it may still be ending after `stop`, and the next one waits.
     private var session: Task<Void, Never>?
@@ -48,6 +49,7 @@ final class CallTranslationController {
         let prompter = CallPrompter(
             recogniser: CallRecogniser(transcriber: transcriber, language: languages.source, onProgress: onProgress),
             translator: AppleCallTranslator(source: languages.source, target: languages.target),
+            gate: gate,
             onScreen: { feed.yield($0) }
         )
         self.feed = feed
