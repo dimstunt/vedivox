@@ -255,7 +255,7 @@ footer a { display: inline-block; padding-block: 0.4rem; }
     <div class="text">
       <h2 id="privacy-h">Vedivox sends your meetings nowhere</h2>
       <p>Recording, transcription and speaker recognition run on the Mac’s Neural Engine. Audio, transcripts, voice profiles and the database stay in <code>~/Library/Application Support/Vedivox/</code>.</p>
-      <p>There is no account, no telemetry, no analytics and no crash reporting. Unless you turn on summaries, Vedivox calls no cloud or AI service, and nothing in it listens on the network. It records what your Mac plays and hears, so no bot joins the call.</p>
+      <p>There is no account, no telemetry, no analytics and no crash reporting. Vedivox calls no cloud or AI service, and nothing in it listens on the network. It records what your Mac plays and hears, so no bot joins the call.</p>
       <p class="muted">The app is not sandboxed, so this is a property of the code, not something macOS enforces. The <a href="https://github.com/dimstunt/vedivox">source is on GitHub</a>.</p>
       <p class="muted">In many places, recording a conversation needs the consent of everyone in it. Vedivox does not tell the other people that it is recording. Asking them is up to you.</p>
     </div>
@@ -265,7 +265,6 @@ footer a { display: inline-block; padding-block: 0.4rem; }
         <li>On first launch the speech models, about 1.2&nbsp;GB, are downloaded once from Hugging Face. After that Vedivox works offline.</li>
         <li>Once a day it asks GitHub whether a newer version is out. Nothing about you is sent, and you can turn it off in Settings.</li>
         <li>Importing from a link runs <code>yt-dlp</code>, which you install yourself and which contacts the video site.</li>
-        <li>Summaries are off until you turn them on. Then Vedivox runs the Codex you installed after each new meeting, and Codex sends the transcript, speakers’ names included, to OpenAI under your account. You can keep single meetings and series out.</li>
         <li>Whatever your assistant reads through <code>vedivox</code> goes to the model that assistant uses. That is your choice of assistant, not Vedivox.</li>
       </ul>
     </div>
@@ -277,7 +276,7 @@ footer a { display: inline-block; padding-block: 0.4rem; }
     <div class="text">
       <h2 id="assistant-h">Ask your assistant what was just said</h2>
       <p>While a meeting records, Vedivox keeps a live text of it. The <code>vedivox</code> command gives your assistant that text and every past meeting: it can answer a question mid-call, find what someone said last month, rename a speaker or write a meeting’s title and description.</p>
-      <p class="muted">Vedivox has no language model of its own. Summaries come from your assistant, or from your own Codex after each meeting if you turn that on. The release zip includes three Claude Code skills, <code>/vedivox</code>, <code>/vedivox-live</code> and <code>/vedivox-enrich</code>, and other MCP clients can use the <code>vedivox-mcp</code> server.</p>
+      <p class="muted">Vedivox itself calls no language model, so without an assistant there are transcripts but no summaries. The release zip includes three Claude Code skills, <code>/vedivox</code>, <code>/vedivox-live</code> and <code>/vedivox-enrich</code>, and other MCP clients can use the <code>vedivox-mcp</code> server.</p>
     </div>
     <div class="chat side" role="img" aria-label="An example in Claude Code: the user asks what Clara just asked, the assistant runs vedivox live and answers">
       <p class="you">What did Clara just ask?</p>
