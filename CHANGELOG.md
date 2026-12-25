@@ -21,7 +21,6 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **Taking headphones off or putting them on during a call** is noticed: echo is looked for
   stretch by stretch instead of once for the whole recording, and the part in headphones stays
   as recorded.
-
 - **A virtual microphone fed by an app that the call capture also hears** (OBS with monitoring into
   BlackHole, for example) no longer moves your words to the other side: the copy is taken out of
   the call track, not your voice out of the microphone.
