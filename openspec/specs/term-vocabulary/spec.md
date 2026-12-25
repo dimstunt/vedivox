@@ -51,3 +51,30 @@ SHALL NOT change until the meeting is reprocessed.
 - **GIVEN** Vedivox is running and dictation has already been used in this session
 - **WHEN** the user adds a term to the vocabulary and starts a new dictation with that word
 - **THEN** the inserted text contains the canonical spelling
+
+### Requirement: Short terms match exactly, phrases word by word
+
+An alias of 2 or 3 letters SHALL rewrite only a whole word equal to it, whatever
+the case, and never a similar one. A single-letter alias SHALL do nothing. An
+alias of several words SHALL rewrite those words standing one after another,
+separated by a space or a hyphen (or by what the alias has between them); each
+word follows the rules of a lone word, and the longest matching alias wins. A
+canonical spelling of several words SHALL stay as it is.
+
+#### Scenario: A short alias
+
+- **GIVEN** the vocabulary has the line `API: апи`
+- **WHEN** a transcript has the word "апи" and similar ordinary words
+- **THEN** only "апи" becomes "API"
+
+#### Scenario: A phrase
+
+- **GIVEN** the vocabulary has the line `Google Cloud: гугл клауд`
+- **WHEN** the two words stand together, and elsewhere with a full stop or a comma between them
+- **THEN** the first becomes "Google Cloud" and the second stays
+
+### Requirement: The log says what the vocabulary did
+
+Every processing and every dictation SHALL write one log line with the number of
+terms loaded, the number of unreadable lines if any, and the number of
+replacements made, not counting restored «ё».

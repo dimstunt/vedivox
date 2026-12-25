@@ -3,6 +3,15 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Changed
+
+- **Vocabulary takes aliases of several words and short terms**: `API: апи, эй пи ай` now works.
+  Aliases of 2–3 letters match only as whole words, exactly as written; words in a phrase follow
+  the same rules as single ones. Such lines in an existing file did nothing before and start to
+  apply. The log says how many terms were loaded and how many replacements they made.
+
 ## 0.6.1 — 2026-12-09
 
 Coming from 0.6.0, install this version by hand once (`brew upgrade --cask --greedy vedivox` or

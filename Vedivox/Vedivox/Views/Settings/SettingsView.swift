@@ -818,7 +818,7 @@ private struct TranscriptSection: View {
                 }
                 SettingsRow(
                     label: "Vocabulary",
-                    caption: "Fixes how terms and names are spelled. Edits apply to the next processing and dictation; for an older meeting use Reprocess."
+                    caption: "Fixes how terms and names are spelled, one «term: alias, alias» per line. An alias may be several words. Words of 6 letters or fewer must match exactly, longer ones also match in other forms. Edits apply to the next processing and dictation; for an older meeting use Reprocess."
                 ) {
                     Button("Open") {
                         _ = TermNormalizer.loadVocabulary() // seeds the file from the template if missing

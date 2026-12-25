@@ -245,7 +245,12 @@ vocabulary file — **Settings → Transcript → Vocabulary → Open** — one 
 ```
 GitHub: гитхаб, гитхап
 Docker: докер, докеру, докере
+API: апи, эй пи ай
 ```
+
+A term or an alias may be several words. Longer words also match in their other forms («гитхаба»);
+words of 6 letters or fewer match only as written, so list their forms. An alias needs at least two
+letters, and one that is also an ordinary word rewrites normal speech.
 
 Edits apply to the next processing and the next dictation, no restart needed; for an older
 meeting use Reprocess.
