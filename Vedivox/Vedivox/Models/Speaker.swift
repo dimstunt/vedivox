@@ -51,6 +51,16 @@ struct Speaker: Identifiable, Codable, FetchableRecord, PersistableRecord {
         return nameEn
     }
 
+    /// Writes the name fields a command carries, trimmed: an absent key leaves the
+    /// field alone, a blank one clears an optional name. "name" is the legacy
+    /// spelling of nameEn, which is never cleared: it labels every line.
+    mutating func applyNames(_ fields: [String: String]) {
+        let names = fields.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let name = names["name"] ?? names["name_en"], !name.isEmpty { nameEn = name }
+        if let nick = names["nickname"] { nickname = nick.isEmpty ? nil : nick }
+        if let ru = names["name_ru"] { nameRu = ru.isEmpty ? nil : ru }
+    }
+
     init(
         id: String = UUID().uuidString,
         nameEn: String,

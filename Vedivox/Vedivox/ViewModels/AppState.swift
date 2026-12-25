@@ -1655,6 +1655,14 @@ final class AppState {
                     self.menuBarController.updateState(.meetingDetected(name: detection.displayName))
                 }
             },
+            onTitled: { [weak self] detection in
+                guard let self, self.detectedMeeting != nil else { return }
+                self.detectedMeeting = detection
+                if case .meetingDetected = self.menuBarController.state {
+                    self.menuBarController.updateState(.meetingDetected(name: detection.displayName))
+                }
+                Task { await self.nameRecordingByWindow() }
+            },
             onEnded: { [weak self] in
                 guard let self else { return }
                 self.detectedMeeting = nil
@@ -1692,6 +1700,23 @@ final class AppState {
 
         // Start monitoring
         await meetingDetector.start(processMonitor: processMonitor)
+    }
+
+    /// Gives the running recording the name its call's window turned out to have.
+    /// Asked for when the name is found and when a recording has started: the name
+    /// can come while the start is still in flight.
+    func nameRecordingByWindow() async {
+        guard let detection = detectedMeeting, detection.windowTitle != nil,
+              recordingVM.isRecording, let id = recordingVM.currentMeetingId else { return }
+        do {
+            if try await meetingRepo.replaceDefaultTitle(
+                id, detection.appName, with: detection.displayName, recordedSince: detection.detectedAt
+            ) {
+                await refreshAfterExternalChange()
+            }
+        } catch {
+            Log.error("Could not name meeting \(id) by its window: \(error)")
+        }
     }
 
     /// Notifications are how Vedivox says what happened when no window is open: a
@@ -2019,6 +2044,27 @@ extension AppState: CommandExecutor {
 /// around this state — which is why the interface had to be told about its own
 /// data changing by a distributed notification.
 extension AppState {
+    func commandCreateSpeaker(nameEn: String, nameRu: String?, nickname: String?) async -> AppCommandResponse {
+        let speaker: Speaker
+        do {
+            speaker = try await SpeakerRepository().createConfirmedSpeaker(
+                nameEn: nameEn, nameRu: nameRu, nickname: nickname
+            )
+        } catch SpeakerRepository.CreateError.refused(.taken(let id, let name)) {
+            return .failure("Speaker “\(name)” already has this name (id: \(id)); nothing created", reason: .failed)
+        } catch SpeakerRepository.CreateError.refused {
+            return .failure("A speaker name cannot be empty or look like speaker_3", reason: .invalidParameters)
+        } catch {
+            let message = "Could not create speaker “\(nameEn)”: \(error.localizedDescription)"
+            Log.error(message)
+            return .failure(message, reason: .failed)
+        }
+        await refreshAfterExternalChange()
+        return .success(
+            "Created speaker “\(speaker.displayName)” (id: \(speaker.id))", data: ["speaker_id": speaker.id]
+        )
+    }
+
     func commandUpdateSpeaker(id: String, fields: [String: String]) async -> AppCommandResponse {
         let repo = SpeakerRepository()
         guard var speaker = try? await repo.find(id) else {
@@ -2029,16 +2075,12 @@ extension AppState {
 
         var recalc: [EmbeddingSpace: SpeakerRepository.RecalcOutcome]?
         do {
-            // "name" is the legacy spelling of nameEn and keeps its meaning:
-            // it is the label written onto every segment of this speaker.
-            let newNameEn = fields["name"] ?? fields["name_en"]
-            if let newNameEn { speaker.nameEn = newNameEn }
-            if let nickname = fields["nickname"] { speaker.nickname = nickname.isEmpty ? nil : nickname }
-            if let nameRu = fields["name_ru"] { speaker.nameRu = nameRu.isEmpty ? nil : nameRu }
+            speaker.applyNames(fields)
             try await repo.save(speaker)
 
-            if let newNameEn, !newNameEn.isEmpty {
-                try await repo.updateSegmentLabelsForSpeaker(id, newLabel: newNameEn)
+            // nameEn is the label written onto every segment of this speaker.
+            if fields["name"] != nil || fields["name_en"] != nil {
+                try await repo.updateSegmentLabelsForSpeaker(id, newLabel: speaker.nameEn)
             }
 
             if let isMe = fields["is_me"] {

@@ -139,6 +139,7 @@ final class RecordingViewModel {
 
             await appState.loadMeetings()
             appState.selectedMeetingId = meetingId
+            await appState.nameRecordingByWindow()
 
             appState.notificationService.cancelMeetingEndedReminders()
             appState.menuBarController.setMultiSpeaker(foreignVoiceDecision == .kept)
