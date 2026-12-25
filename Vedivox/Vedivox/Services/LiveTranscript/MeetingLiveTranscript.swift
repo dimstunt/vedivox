@@ -45,6 +45,8 @@ actor MeetingLiveTranscript {
     /// Attached to the captures before they start; see `AudioSessionManager.setLiveSinks`.
     nonisolated let micSink: LiveAudioSink
     nonisolated let systemSink: LiveAudioSink
+    /// What the call played: without headphones the microphone hears it too.
+    private let call = LiveEchoReference()
 
     /// The loop's period. Text comes a window at a time anyway, and a wake-up
     /// per tap buffer (~100 a second on the system track) would be work for
@@ -96,7 +98,7 @@ actor MeetingLiveTranscript {
     ) {
         let backlogs = (mic: LiveAudioBacklog(capacity: capacity), system: LiveAudioBacklog(capacity: capacity))
         micSink = Self.sink(into: backlogs.mic, clock: clock)
-        systemSink = Self.sink(into: backlogs.system, clock: clock)
+        systemSink = Self.sink(into: backlogs.system, call: call, clock: clock)
         streams = [
             Stream(track: .mic, backlog: backlogs.mic, recogniser: mic),
             Stream(track: .system, backlog: backlogs.system, recogniser: system),
@@ -105,9 +107,15 @@ actor MeetingLiveTranscript {
         self.clock = clock
     }
 
-    private static func sink(into backlog: LiveAudioBacklog, clock: @escaping @Sendable () -> TimeInterval) -> LiveAudioSink {
+    private static func sink(
+        into backlog: LiveAudioBacklog, call: LiveEchoReference? = nil, clock: @escaping @Sendable () -> TimeInterval
+    ) -> LiveAudioSink {
         LiveAudioSink(
-            onSamples: { backlog.push($0, capturedAt: clock()) },
+            onSamples: {
+                let now = clock()
+                backlog.push($0, capturedAt: now)
+                call?.push($0, capturedAt: now)
+            },
             onFeedDuration: { backlog.noteFeed(seconds: $0) }
         )
     }
@@ -117,12 +125,15 @@ actor MeetingLiveTranscript {
     func begin(elapsed: TimeInterval = 0) {
         guard feedLoop == nil else { return }
         let now = clock()
-        origin = now - elapsed
+        let start = now - elapsed
+        origin = start
         lastReport = now
         for recogniser in streams.map(\.recogniser) {
             Task { await recogniser.prepare() }
         }
+        let (mic, call) = (streams[0].recogniser, call)
         feedLoop = Task { [weak self] in
+            await mic.removeEcho(of: call, origin: start)
             while !Task.isCancelled {
                 guard await self?.drain() != nil else { return }
                 try? await Task.sleep(for: Self.pollInterval)

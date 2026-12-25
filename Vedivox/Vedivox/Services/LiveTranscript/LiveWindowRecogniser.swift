@@ -17,6 +17,9 @@ protocol LiveRecognising: Actor {
     /// Takes audio whose last sample was captured `elapsed` seconds into the
     /// recording and returns whatever became text because of it.
     func append(_ samples: [Float], endingAt elapsed: TimeInterval) async -> [LivePiece]
+    /// This track is the microphone: what `call` played is to be taken out of
+    /// it. `origin` is the recording's second zero on the clock of `call`.
+    func removeEcho(of call: LiveEchoReference, origin: TimeInterval) async
 }
 
 /// Live recognition of one track on the model that makes the final transcript:
@@ -33,6 +36,13 @@ actor LiveWindowRecogniser: LiveRecognising {
     /// Segments of a window, timed from its start.
     private let transcribe: @Sendable ([Float]) async throws -> [TokenGrouper.Segment]
     private var pending: [Float] = []
+
+    private var call: (reference: LiveEchoReference, origin: TimeInterval)?
+    private var timeline = LiveEchoReference.Timeline()
+    /// The audio just before `pending`: a window alone may be too short, or
+    /// too full of the owner, to learn the way from the speakers.
+    private var history: [Float] = []
+    private static let historyLength = 12 * LiveWindowCutter.sampleRate
 
     /// The pipeline's own model: already loaded for processing, never a second copy.
     init(pipeline: TranscriptionPipeline) {
@@ -62,10 +72,12 @@ actor LiveWindowRecogniser: LiveRecognising {
 
     func append(_ samples: [Float], endingAt elapsed: TimeInterval) async -> [LivePiece] {
         pending.append(contentsOf: samples)
+        // Audio was lost on the way here: what came before no longer lines up.
+        if timeline.advance(by: samples.count, endingAt: elapsed) != 0 { history = [] }
         let rate = Double(LiveWindowCutter.sampleRate)
         var pieces: [LivePiece] = []
         while let count = LiveWindowCutter.cut(pending) {
-            let window = Array(pending.prefix(count))
+            let window = withoutEcho(Array(pending.prefix(count)))
             // The newest waiting sample is at `elapsed`; count back from it.
             let start = max(0, elapsed - Double(pending.count) / rate)
             pending.removeFirst(count)
@@ -83,5 +95,23 @@ actor LiveWindowRecogniser: LiveRecognising {
             }
         }
         return pieces
+    }
+
+    func removeEcho(of call: LiveEchoReference, origin: TimeInterval) {
+        self.call = (call, origin)
+    }
+
+    /// The window at the head of `pending` without what the speakers played.
+    /// Costs no waiting: the call's audio for these moments is already here.
+    private func withoutEcho(_ window: [Float]) -> [Float] {
+        guard let call, let end = timeline.end else { return window }
+        let mic = history + window
+        history = Array(mic.suffix(Self.historyLength))
+        let behind = Double(pending.count - window.count) / Double(LiveWindowCutter.sampleRate)
+        let played = call.reference.samples(count: mic.count, endingAt: call.origin + end - behind)
+        // shortcut: an echo that cannot be subtracted stays until the precise
+        // pass, which has enough audio to tell it from chance and gates it.
+        guard let cleaned = EchoCanceller.subtract(system: played[...], from: mic[...]) else { return window }
+        return Array(cleaned.suffix(window.count))
     }
 }

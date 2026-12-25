@@ -25,6 +25,50 @@ final class SpeakerRepositoryTests: XCTestCase {
         XCTAssertEqual(fetched?.isMe, false)
     }
 
+    func testCreateConfirmedSpeaker_storesNamesAndSurvivesCleanup() async throws {
+        let created = try await repo.createConfirmedSpeaker(nameEn: " Alice ", nameRu: "Алиса", nickname: nil)
+        try await repo.cleanupOrphanedSpeakers()
+
+        let found = try await repo.find(created.id)
+        XCTAssertEqual(found?.nameEn, "Alice")
+        XCTAssertEqual(found?.nameRu, "Алиса")
+        XCTAssertNil(found?.nickname)
+        XCTAssertEqual(found?.isConfirmed, true)
+        XCTAssertNil(found?.embedding)
+        XCTAssertNotNil(found?.hue)
+    }
+
+    func testCreateConfirmedSpeaker_refusesATakenNameInAnyField() async throws {
+        let bob = Speaker(nameEn: "Bob", nickname: "bobby", nameRu: "Боб", isConfirmed: true)
+        try await repo.save(bob)
+
+        for (en, ru) in [("BOB", String?.none), ("Bobby", nil), ("боб", nil), ("Robert", "БОБ")] {
+            do {
+                _ = try await repo.createConfirmedSpeaker(nameEn: en, nameRu: ru, nickname: nil)
+                XCTFail("\(en) must be refused")
+            } catch SpeakerRepository.CreateError.refused(.taken(let id, _)) {
+                XCTAssertEqual(id, bob.id)
+            }
+        }
+        let count = try await repo.all().count
+        XCTAssertEqual(count, 1)
+    }
+
+    func testApplyNames_changesOnlyWhatWasGiven() {
+        var speaker = Speaker(nameEn: "Bob", nickname: "bobby", nameRu: "Боб", isConfirmed: true)
+
+        speaker.applyNames(["name_ru": " Роберт "])
+        XCTAssertEqual([speaker.nameEn, speaker.nickname, speaker.nameRu], ["Bob", "bobby", "Роберт"])
+
+        speaker.applyNames(["name_ru": " "])
+        XCTAssertNil(speaker.nameRu)
+        XCTAssertEqual(speaker.displayName, "bobby")
+
+        speaker.applyNames(["nickname": "", "name_en": ""])
+        XCTAssertNil(speaker.nickname)
+        XCTAssertEqual(speaker.displayName, "Bob", "the last name is never cleared")
+    }
+
     func testFindOrCreateSpeaker_createsNew() async throws {
         let speaker = try await repo.findOrCreateSpeaker(name: "Bob")
         XCTAssertEqual(speaker.nameEn, "Bob")

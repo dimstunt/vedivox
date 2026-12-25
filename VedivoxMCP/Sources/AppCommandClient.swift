@@ -57,6 +57,7 @@ package enum AppCommandName {
     package static let ping = "ping"
 
     // Data changes travel the same socket: the app is the only writer.
+    package static let createSpeaker = "create_speaker"
     package static let updateSpeaker = "update_speaker"
     package static let mergeSpeakers = "merge_speakers"
     package static let updateSegment = "update_segment"

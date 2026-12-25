@@ -5,12 +5,29 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ## Unreleased
 
+### Added
+
+- **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
+  not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
+  name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
+
 ### Fixed
 
 - **What is kept out of the transcript is what was said at that moment.** Mute in Zoom or Teams, the
   «not in the transcript» button and dictation were placed late by the time the microphone took to open
   (seconds on AirPods) and off by any sleep of the Mac during the recording, so words said on mute could
   show up. The length of the meeting no longer counts the sleep either.
+- **Calls without headphones: the other side's words no longer come back as yours in the live
+  transcript.** The microphone hears the speakers, and that repeat is now subtracted from it.
+- **What you say over the other side stays in the transcript.** Echo suppression used to mute the
+  microphone whenever the call sounded; now it takes out only the repeat. To apply it to an older
+  meeting, reprocess it with Speaker echo on Auto.
+- **Taking headphones off or putting them on during a call** is noticed: echo is looked for
+  stretch by stretch instead of once for the whole recording, and the part in headphones stays
+  as recorded.
+- **A virtual microphone fed by an app that the call capture also hears** (OBS with monitoring into
+  BlackHole, for example) no longer moves your words to the other side: the copy is taken out of
+  the call track, not your voice out of the microphone.
 
 ## 0.6.1 — 2026-12-09
 
