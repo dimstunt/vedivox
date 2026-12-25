@@ -184,3 +184,25 @@ cause a rebuild.
   `defaults`)
 - **THEN** capture is rebuilt, the system track has sound before and after, and the track is
   as long as the microphone track ± 1 s
+
+### Requirement: Stop works while the microphone is still opening
+
+A stop requested before the microphone has opened SHALL take effect as soon as it has: the
+recording SHALL stop and be processed as usual. Until then the Stop button SHALL be disabled and
+say "Stopping…". The window SHALL NOT show a running recording when nothing is being recorded.
+
+This requirement exists because opening takes seconds on some devices, and a stop in that time
+used to end the capture while the timer went on over nothing.
+
+#### Scenario: Stop right after the start
+
+- **GIVEN** a recording was started and the microphone is still opening
+- **WHEN** the user presses Stop
+- **THEN** the button says "Stopping…"
+- **AND** the recording stops once the microphone has opened, and the timer does not go on
+
+#### Scenario: The microphone does not open
+
+- **GIVEN** Stop was pressed while the microphone was opening
+- **WHEN** the microphone fails to open
+- **THEN** the start ends with its error, and no recording is shown
