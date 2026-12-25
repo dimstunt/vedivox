@@ -239,6 +239,48 @@ final class ClusterLabelerTests: XCTestCase {
         XCTAssertEqual(labels(shortTrack), ["Alice", "speaker_1"])
     }
 
+    // MARK: - Breakdown for the log
+
+    /// Below-floor seconds are split between the neighbour they fold into and
+    /// UNKNOWN; the UNKNOWN tail of a split cluster counts as UNKNOWN too.
+    func testBreakdownCountsFoldedAndUnknownSeconds() {
+        let alice = segments(cluster: "1", count: 10, duration: 10, embedding: [1, 0, 0, 0], startingAt: 0)
+        let fragment = segments(cluster: "2", count: 3, duration: 2, embedding: [0.95, 0.31, 0, 0], startingAt: 1000)
+        let junk = segments(cluster: "3", count: 2, duration: 2, embedding: [0, 0, 0, 1], startingAt: 2000)
+        let bob = segments(cluster: "4", count: 4, duration: 10, embedding: [0, 1, 0, 0], startingAt: 3000)
+        let bobTail = segments(cluster: "4", count: 1, duration: 5, embedding: [0, 0, 1, 0], startingAt: 4000)
+        let key = { (seg: DiarizationService.DiarizationSegment) in
+            SubClusterSplitter.SegmentKey(start: seg.start, end: seg.end)
+        }
+
+        let output = ClusterLabeler(config: config).apply(
+            alice + fragment + junk + bob + bobTail,
+            speakerEmbeddings: ["1": [1, 0, 0, 0], "2": [0.95, 0.31, 0, 0], "3": [0, 0, 0, 1], "4": [0, 1, 0, 0]],
+            matchResults: [
+                "1": .matched(speakerId: "alice-id", displayName: "Alice", confidence: 0.9),
+                "2": .unmatched(reason: .lowSimilarity(topSim: 0.48, topName: "Alice")),
+                "3": .unmatched(reason: .lowSimilarity(topSim: 0.10, topName: "Alice")),
+                "4": .splitMatches([
+                    SubClusterSplitter.SubGroup(
+                        speakerId: "bob-id", displayName: "Bob", segmentKeys: bob.map(key), avgConfidence: 0.8
+                    ),
+                    SubClusterSplitter.SubGroup(
+                        speakerId: nil, displayName: nil, segmentKeys: bobTail.map(key), avgConfidence: nil
+                    ),
+                ]),
+            ]
+        )
+
+        XCTAssertEqual(output.breakdown, ClusterLabeler.Breakdown(
+            clusters: 4, belowFloor: 2, floorSeconds: 30,
+            totalSeconds: 155, foldedSeconds: 6, unknownSeconds: 9
+        ))
+        XCTAssertEqual(
+            output.breakdown.summary,
+            "4 clusters, 2 below the 30.0s mass floor; of 155.0s speech 6.0s folded into a neighbour, 9.0s UNKNOWN"
+        )
+    }
+
     // MARK: - Split unknown sub-groups
 
     /// The unknown tail of a split cluster obeys the same mass gate:

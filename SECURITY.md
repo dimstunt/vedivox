@@ -43,7 +43,9 @@ Vedivox runs entirely on your Mac and is not sandboxed, so these are the surface
   and `ffmpeg`; argument injection or files written outside the intended place.
 - **The `vedivox://` and `vox://` URL schemes** — what a web page or another app can make
   Vedivox do.
-- **The update check** — the one request to the GitHub API, and how its answer is shown.
+- **Updates** — the daily read of the feed at `https://vedivox.com/appcast.xml`, how its answer is
+  shown, and the check of an update's signature: the update itself downloads from GitHub and must be
+  signed with the key built into the app.
 - Local data: the database, audio and voice profiles in
   `~/Library/Application Support/Vedivox/` being readable by other users.
 

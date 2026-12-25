@@ -48,6 +48,9 @@ actor MicrophoneCapture {
     private var silentStarts = 0
     private var deviceListenersInstalled = false
     private var stallProbe: Task<Void, Never>?
+    private var micUsers: Task<Void, Never>?
+    /// Where the rebuild in progress spends its time, for the log.
+    private var laps = LapTimes()
 
     private var totalFramesWritten: Int64 = 0
     private var callbackCount: Int = 0
@@ -157,6 +160,7 @@ actor MicrophoneCapture {
         }
 
         startWatchdog()
+        micUsers = MicUsers.watch()
         Log.info("Recording started to \(outputURL.lastPathComponent)")
     }
 
@@ -195,6 +199,8 @@ actor MicrophoneCapture {
         watchdogTask = nil
         stallProbe?.cancel()
         stallProbe = nil
+        micUsers?.cancel()
+        micUsers = nil
         setDeviceListeners(installed: false)
         teardownEngine()
 
@@ -374,6 +380,7 @@ actor MicrophoneCapture {
             deviceID = found
         }
         let input = try HALInput(deviceID: deviceID)
+        laps.lap("open")
         let inputFormat = input.format
         // Said before the start, which is where an input hangs.
         openedInputName = deviceID.readDeviceName() ?? inputName(uid)
@@ -407,6 +414,7 @@ actor MicrophoneCapture {
         // "Mic switch" line on it.
         state.willStart(input: inputName(uid))
         try input.start(fillingBreaksUnder: Self.minGapToFillSeconds, onBuffer: tap)
+        laps.lap("start")
         // Watchdog anchor: the start itself can block while the input opens —
         // 2.5–4.3 s on a Continuity iPhone (measured 2026-09-03, on the
         // engine) — so the start threshold counts from here, not from the hotkey.
@@ -479,12 +487,19 @@ actor MicrophoneCapture {
         guard isRecording else { return }
         rebuildCount += 1
         Log.info("Rebuilding mic engine (attempt #\(rebuildCount), reason: \(reason))")
+        laps = LapTimes()
+        defer {
+            laps.lap("rest")
+            Log.info("Mic rebuild took \(laps.line)")
+        }
         teardownEngine()
+        laps.lap("stop")
         lastRebuildHostTime = mach_absolute_time()
         // The gap is filled by the tap on the first frame of the new engine,
         // so its start-up latency is inside the gap, not lost.
         tapState?.expectFirstFrame(after: "rebuild", why: reason)
         refreshDevices()
+        laps.lap("device list")
         do {
             try buildAndStartEngine()
             Log.info("Mic engine rebuilt and started")

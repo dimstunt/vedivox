@@ -15,6 +15,8 @@ protocol CommandExecutor: AnyObject {
     /// Answers with the segments in `data["segments"]` (a JSON array); writes nothing.
     func commandTranscribeFile(path: String) async -> AppCommandResponse
 
+    /// Answers with the new record's id in `data["speaker_id"]`.
+    func commandCreateSpeaker(nameEn: String, nameRu: String?, nickname: String?) async -> AppCommandResponse
     /// Fields are optional twice over: absent means "leave alone", present and
     /// empty means "clear". Collapsing the two would make it impossible to
     /// erase a nickname.
@@ -121,6 +123,16 @@ enum CommandDispatcher {
                 return .failure("\(request.command) is missing the path parameter", reason: .invalidParameters)
             }
             return await executor.commandTranscribeFile(path: path)
+
+        case AppCommandName.createSpeaker:
+            guard let nameEn = nonEmpty(request.params["name_en"]) else {
+                return .failure("\(request.command) is missing the name_en parameter", reason: .invalidParameters)
+            }
+            return await executor.commandCreateSpeaker(
+                nameEn: nameEn,
+                nameRu: nonEmpty(request.params["name_ru"]),
+                nickname: nonEmpty(request.params["nickname"])
+            )
 
         case AppCommandName.updateSpeaker:
             guard let id = nonEmpty(request.params["speaker_id"]) else {
