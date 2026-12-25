@@ -3,6 +3,13 @@
 What changed in Vedivox, newest first. The non-obvious controls are described in the guide
 (Help → Vedivox Guide, or GUIDE.md next to this file in the archive).
 
+## Unreleased
+
+### Fixed
+
+- **Settings and the guide name the right languages for reading the mute**: Zoom in any interface
+  language, Microsoft Teams in English or Russian. They still said English only.
+
 ## 0.6.1 — 2026-12-09
 
 Coming from 0.6.0, install this version by hand once (`brew upgrade --cask --greedy vedivox` or
