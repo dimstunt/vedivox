@@ -676,3 +676,21 @@ SHALL mean calendar days in the caller's time zone, inclusive. A value not in th
 
 - **WHEN** `vedivox list --from 10.11.2026` runs
 - **THEN** the command refuses as for an invalid argument
+
+### Requirement: The speaker filter of a list matches every name of a person
+
+`vedivox list --speaker` and the MCP parameter `speaker` of `list_meetings` SHALL match a part of
+the English name, the Russian name or the nickname, ignoring letter case in any script. A meeting
+SHALL be listed once however many of its speakers match.
+
+#### Scenario: The Russian name in another case
+
+- **GIVEN** a speaker with the English name "Ivan Example" and the Russian name "Иван Примеров"
+- **WHEN** `vedivox list --speaker иван` runs
+- **THEN** the meetings of that speaker are in the list
+
+#### Scenario: Two matching speakers in one meeting
+
+- **GIVEN** a meeting with two speakers whose names match the filter
+- **WHEN** the list is printed
+- **THEN** the meeting is in it once

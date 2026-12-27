@@ -184,3 +184,114 @@ cause a rebuild.
   `defaults`)
 - **THEN** capture is rebuilt, the system track has sound before and after, and the track is
   as long as the microphone track ± 1 s
+
+### Requirement: Stop works while the microphone is still opening
+
+A stop requested before the microphone has opened SHALL take effect as soon as it has: the
+recording SHALL stop and be processed as usual. Until then the Stop button SHALL be disabled and
+say "Stopping…". The window SHALL NOT show a running recording when nothing is being recorded.
+
+This requirement exists because opening takes seconds on some devices, and a stop in that time
+used to end the capture while the timer went on over nothing.
+
+#### Scenario: Stop right after the start
+
+- **GIVEN** a recording was started and the microphone is still opening
+- **WHEN** the user presses Stop
+- **THEN** the button says "Stopping…"
+- **AND** the recording stops once the microphone has opened, and the timer does not go on
+
+#### Scenario: The microphone does not open
+
+- **GIVEN** Stop was pressed while the microphone was opening
+- **WHEN** the microphone fails to open
+- **THEN** the start ends with its error, and no recording is shown
+
+### Requirement: Marks, live text and the length use the clock of the tracks
+
+Call mute periods, the "not in transcript" toggle, dictations, live text and the length of a
+meeting SHALL count from the start moment of its tracks, and SHALL NOT count the time the Mac
+slept, as the tracks do not.
+
+This requirement exists because they used to count wall time from the moment the microphone had
+opened: marks were off by the opening and by every sleep, and hid the wrong words.
+
+#### Scenario: A microphone that opens slowly
+
+- **GIVEN** the microphone took 4 s to open at the start of a recording
+- **WHEN** the owner mutes in the call and unmutes a minute later
+- **THEN** the microphone-track speech hidden is what was said between those two moments
+
+#### Scenario: The Mac slept during the recording
+
+- **GIVEN** the Mac slept for ten minutes in the middle of a recording
+- **WHEN** the owner dictates after the wake-up, and the recording stops
+- **THEN** the dictation is marked where it is in the microphone track
+- **AND** the length of the meeting does not include the ten minutes
+
+#### Scenario: Live text without headphones
+
+- **GIVEN** the call plays through the speakers, and the microphone took seconds to open
+- **WHEN** the live text of the microphone is recognised
+- **THEN** the repeat of the call is looked for at the same moments of both tracks
+
+### Requirement: A disk that stops taking the audio is noticed and does not shift the tracks
+
+When a write of either track fails, or takes only a part of the frames, the user SHALL be told
+while the recording runs: a banner in the window, a line in the menu bar and one notification
+per recording. The cause SHALL be named by the free space on the disk, not by the text of the
+error, which does not name it. The log SHALL get one line when writes start to fail and one when
+they work again, not one per buffer. What was written before SHALL stay readable. When writes
+work again, silence SHALL take the place of what was lost, so that everything after it sits where
+it was said and the two tracks stay in step; the system track SHALL pay a long debt in parts, not
+in one callback of the device. A track SHALL go on once there is room for a minute of it, however long
+the disk was full: the silence it owes SHALL give its blocks back as it is written. On a volume
+where files cannot have holes that silence takes room, and the track SHALL wait for room for it
+and as much again. The warning SHALL say how much to free. Losses of any length SHALL be made up, the shortest too. A microphone whose frames
+the disk refuses SHALL NOT be treated as a silent one. The meeting SHALL need attention
+afterwards, with a reason of its own.
+
+When a recording starts with room for less than two hours of both tracks, counting what macOS
+clears by itself, the user SHALL be told
+how much fits before the devices open. The recording SHALL start all the same.
+
+#### Scenario: The disk fills up and is cleared during a recording
+
+- **GIVEN** a recording is in progress and the disk has no space left
+- **THEN** a warning appears within 5 s
+- **WHEN** space is freed
+- **THEN** the recording goes on by itself and the warning goes away
+- **AND** both tracks are as long as the recording ± 1 s, with silence where the audio was lost
+- **AND** the meeting ends up needing attention
+
+#### Scenario: A little space is freed after a long time
+
+- **GIVEN** the disk has been full for an hour of a recording
+- **WHEN** 100 MB are freed
+- **THEN** on APFS the recording goes on within seconds, and the hour of silence takes no more
+  than a few megabytes
+- **AND** on a volume without holes in files they are not filled with silence, and the warning
+  stays with the amount still to free
+
+#### Scenario: Many short failures
+
+- **WHEN** the disk refuses writes twenty times for 0.2 s during a recording
+- **THEN** both tracks are still as long as the recording ± 0.1 s
+
+#### Scenario: The recording stops while the disk is still full
+
+- **WHEN** the recording is stopped before any space is freed
+- **THEN** what was written before the disk filled up can be read
+
+#### Scenario: Two warnings at once
+
+- **GIVEN** the disk is full and the call audio is silent
+- **WHEN** the call is heard again
+- **THEN** the menu bar still says that the recording is not being saved
+
+#### Scenario: Little space at the start
+
+- **GIVEN** the disk has room for 40 minutes of recording
+- **WHEN** a recording is started from the window, the menu bar, the hotkey or the command line
+- **THEN** a warning names how much fits
+- **AND** the recording starts

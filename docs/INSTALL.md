@@ -169,11 +169,15 @@ launch with instructions in its header; one term per line:
 ```
 GitHub: гитхаб, гитхап
 Docker: докер, докеру, докере
+API: апи, эй пи ай
 ```
 
 - Word forms need not be listed — matching is fuzzy (threshold 0.80). The
   exception is words of 6 letters or fewer: their threshold is 0.92, so list
-  the forms explicitly (see Docker).
+  the forms explicitly (see Docker). Aliases of 2–3 letters match only as
+  whole words, exactly; a single letter is ignored.
+- An alias may be several words: they match one after another, with a space or
+  a hyphen between them, each by the rules above.
 - Do not add short frequent words ("прод", "баг", "релиз") — an alias that
   looks like an ordinary word rewrites normal speech.
 - Applies to the next processing and the next dictation without a restart;

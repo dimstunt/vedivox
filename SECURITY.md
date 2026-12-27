@@ -83,7 +83,9 @@ Vedivox runs on your Mac and is not sandboxed, so these are the surfaces that ma
   `claude` command you installed and gives it a transcript with the speakers' names, which is other people's text.
   Anything that lets that text run a command, read a file or change another meeting; sends hidden lines or a meeting marked
   "Never send"; or replaces a title or description the user wrote (see below).
-- **The update check** — the one request to the GitHub API, and how its answer is shown.
+- **Updates** — the daily read of the feed at `https://vedivox.com/appcast.xml`, how its answer is
+  shown, and the check of an update's signature: the update itself downloads from GitHub and must be
+  signed with the key built into the app.
 - Local data: the database, audio and voice profiles in
   `~/Library/Application Support/Vedivox/` being readable by other users.
 

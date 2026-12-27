@@ -17,8 +17,39 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
   name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
 
+### Changed
+
+- **Vocabulary takes aliases of several words and short terms**: `API: апи, эй пи ай` now works.
+  Aliases of 2–3 letters match only as whole words, exactly as written; words in a phrase follow
+  the same rules as single ones. Such lines in an existing file did nothing before and start to
+  apply. The log says how many terms were loaded and how many replacements they made.
+- **An empty dictation says why**: when the microphone was almost silent, the notification and
+  the Dictations list name it and suggest checking it; otherwise they say «Speech not
+  recognized». The log names the input device at every start and gives the levels of an empty clip.
+- **A call with no calendar event is named after its window**: the topic in the
+  Zoom call window, the title of the Microsoft Teams one (both need the Accessibility permission) or
+  of the Google Meet or Telemost tab becomes the recording's title, instead of just "Zoom". A title with no name in it,
+  such as a room code, leaves the app's name as before.
+
 ### Fixed
 
+- **A recording longer than about three hours survives a crash whole.** Past 4 GB the recovery used
+  to read only the first part, then delete the original. Now the whole recording is transcribed, and an
+  original that could not be read to its end is always kept.
+- **Splitting, trimming or merging keeps what you change meanwhile.** A title, description, series or
+  line of transcript edited while the audio was being cut or joined used to be put back to what it was.
+- **A meeting being reprocessed is no longer split, trimmed, merged or deleted under the reprocess**,
+  and one being split, trimmed or merged is not deleted. Vedivox says it is busy instead.
+- **An import that fails says why.** A damaged file, one without sound or of an unsupported format,
+  dropped on the window or picked in the menu, used to do nothing at all.
+- **A link to the meeting already selected opens it** from Settings, Speakers or any other section, and
+  brings the window back if it was closed.
+- **Stop pressed while the microphone is still opening works.** The recording used to look alive, with
+  the timer running and nothing being recorded. Now it stops as soon as the microphone has opened.
+- **What is kept out of the transcript is what was said at that moment.** Mute in Zoom or Teams, the
+  «not in the transcript» button and dictation were placed late by the time the microphone took to open
+  (seconds on AirPods) and off by any sleep of the Mac during the recording, so words said on mute could
+  show up. The length of the meeting no longer counts the sleep either.
 - **Calls without headphones: the other side's words no longer come back as yours in the live
   transcript.** The microphone hears the speakers, and that repeat is now subtracted from it.
 - **What you say over the other side stays in the transcript.** Echo suppression used to mute the
@@ -30,6 +61,22 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **A virtual microphone fed by an app that the call capture also hears** (OBS with monitoring into
   BlackHole, for example) no longer moves your words to the other side: the copy is taken out of
   the call track, not your voice out of the microphone.
+- **Undo Trim brings the hidden intervals back**, those in the cut-off parts included. They used to stay
+  where the trim had moved them, so after the undo other words were hidden than before.
+- **`vedivox list --speaker` finds a person by any of their names**: Russian, English or the
+  nickname, in any letter case. It used to look at the English name only. The same goes for
+  `list_meetings` in the MCP server.
+- **Settings and the guide name the right languages for reading the mute**: Zoom in any interface
+  language, Microsoft Teams in English or Russian. They still said English only.
+- **"Participant — keep" and "Bring back" return only the lines hidden as foreign voices.** Lines
+  hidden by mute in the call, by a dictation, by the "not in transcript" toggle or by hand stay
+  hidden, and the notice no longer counts them. Answers given in earlier versions stay as they
+  are: lines hidden then with "Background — hide" come back through the hidden-lines counter and
+  **Restore**.
+- **A full disk during a recording is no longer silent.** Vedivox says that the recording is not being
+  saved (a banner, the menu bar, one notification) and picks up by itself once there is space, with
+  silence in place of what was lost, so the two tracks stay in step. The meeting keeps a "!". A
+  recording that starts with room for less than two hours says how much fits.
 
 ## 0.6.1 — 2026-12-09
 

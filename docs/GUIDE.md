@@ -79,7 +79,7 @@ Defaults** brings everything back.
   the eye button → Restore to Transcript. The other way round, mic speech while you are not
   muted is never hidden as a foreign voice — it went into the call. The new Microsoft Teams
   app works the same way, experimentally: Vedivox reads the mic button of the call toolbar
-  ("Mute mic" / "Unmute mic", English interface). Not browser calls, not Slack huddles. Off in
+  ("Mute mic" / "Unmute mic", with Teams in English or Russian). Not browser calls, not Slack huddles. Off in
   **Settings → Transcript → Hide speech while muted in Zoom or Teams**. If Teams mute is
   misread, run `vedivox mute-debug` during the call, once muted and once not, and send the output.
 - **Live transcript** — while a recording runs, `vedivox live` in a terminal prints what has been
@@ -122,6 +122,12 @@ Defaults** brings everything back.
   FaceTime and Phone share one toggle: macOS runs both through the same system service.
   A call in an app is noticed the moment it takes the mic; one that starts while Vedivox
   dictates or records, and one in a browser tab, within 5 s.
+  A meeting is named after its calendar event; without one, after the call's window in Zoom and
+  Microsoft Teams (needs the Accessibility permission) or its Google Meet or Telemost tab, when
+  the title there holds a name. Vedivox looks when it notices the call and once more half a minute
+  later. Zoom shows the topic only while its top bar is visible, so there Vedivox keeps looking for
+  the first five minutes: move the mouse over the call. A personal meeting room gives no name. Vedivox
+  never changes a title you edited. Otherwise the title is the app's name.
   **When a meeting starts** — a notification (default) or start recording on its own; a
   recording you stopped by hand blocks the auto start for 10 minutes, so a call that drops
   out and comes back does not restart it. **When a meeting ends** — a reminder to stop
@@ -277,7 +283,12 @@ vocabulary file — **Settings → Transcript → Vocabulary → Open** — one 
 ```
 GitHub: гитхаб, гитхап
 Docker: докер, докеру, докере
+API: апи, эй пи ай
 ```
+
+A term or an alias may be several words. Longer words also match in their other forms («гитхаба»);
+words of 6 letters or fewer match only as written, so list their forms. An alias needs at least two
+letters, and one that is also an ordinary word rewrites normal speech.
 
 Edits apply to the next processing and the next dictation, no restart needed; for an older
 meeting use Reprocess.
@@ -336,6 +347,10 @@ automatic database backups made before an update.
   in short pieces, and restarting the capture (Vedivox tries three times on its own) did not fix
   it. In the call app, switch the speaker to another device and back; the banner goes away about a
   minute after the sound is whole again. The meeting keeps a "!" because part of the call is lost.
+- "The recording is not being saved" during a recording: usually the disk is full. The
+  banner says how much space to free; then the recording picks up by itself, the lost part becomes
+  silence, and the meeting keeps a "!".
+  A recording that starts with room for less than two hours says so right away.
 - "Updating your library…" on the first launch after an update: Vedivox copies the database into
   `~/Library/Application Support/Vedivox/backups/` (the newest three are kept), then applies the new
   version's changes. A large library takes a minute or two; meetings reappear when it is done.

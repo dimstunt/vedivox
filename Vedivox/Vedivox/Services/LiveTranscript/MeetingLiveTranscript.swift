@@ -120,18 +120,20 @@ actor MeetingLiveTranscript {
         )
     }
 
-    /// The recording has started: now is second zero, the clock its marks use.
-    func begin() {
+    /// The recording has started and is `elapsed` seconds in, on the clock its
+    /// files and marks use: opening the devices is part of them.
+    func begin(elapsed: TimeInterval = 0) {
         guard feedLoop == nil else { return }
         let now = clock()
-        origin = now
+        let start = now - elapsed
+        origin = start
         lastReport = now
         for recogniser in streams.map(\.recogniser) {
             Task { await recogniser.prepare() }
         }
         let (mic, call) = (streams[0].recogniser, call)
         feedLoop = Task { [weak self] in
-            await mic.removeEcho(of: call, origin: now)
+            await mic.removeEcho(of: call, origin: start)
             while !Task.isCancelled {
                 guard await self?.drain() != nil else { return }
                 try? await Task.sleep(for: Self.pollInterval)

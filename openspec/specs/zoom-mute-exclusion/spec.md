@@ -88,12 +88,12 @@ Settings → Transcript SHALL have a toggle for hiding speech while muted ("Hide
 - **THEN** one of the steps asks for Accessibility and explains that it is needed for inserting dictation and for the Zoom mute
 
 ### Requirement: A mute in Microsoft Teams hides speech like a mute in Zoom
-While a recording runs and the mute-hiding setting is on, the system SHALL read the microphone state in a call of the new Microsoft Teams app from the microphone button of the call toolbar: a button offering to unmute means muted, a button offering to mute means sound goes to the call. A Teams mute period SHALL become a "not in transcript" mark of the microphone track with its own source, distinct from the Zoom one, and follow the same rules as Zoom mute marks: reversible, kept through processing, and nothing hidden without a signal. If both Zoom and Teams have a known state, the Zoom state SHALL win. Only the English Teams interface is supported; Teams calls in a browser and Slack Huddles SHALL NOT be read. Teams support is experimental. The `vedivox mute-debug` command SHALL show what the system reads from Zoom and Teams at that moment, and SHALL NOT launch the app.
+While a recording runs and the mute-hiding setting is on, the system SHALL read the microphone state in a call of the new Microsoft Teams app from the microphone button of the call toolbar: a button offering to unmute means muted, a button offering to mute means sound goes to the call. A Teams mute period SHALL become a "not in transcript" mark of the microphone track with its own source, distinct from the Zoom one, and follow the same rules as Zoom mute marks: reversible, kept through processing, and nothing hidden without a signal. If both Zoom and Teams have a known state, the Zoom state SHALL win. Only the English and Russian Teams interfaces are supported; Teams calls in a browser and Slack Huddles SHALL NOT be read. Teams support is experimental. The `vedivox mute-debug` command SHALL show what the system reads from Zoom and Teams at that moment, and SHALL NOT launch the app.
 
 This requirement exists because calls happen not only in Zoom, and speech said while muted in Teams went into the transcript as if said into the call.
 
 #### Scenario: The owner mutes in Teams
-- **GIVEN** a call in the Teams app with the English interface is recorded, and the Accessibility permission is granted
+- **GIVEN** a call in the Teams app with the English or Russian interface is recorded, and the Accessibility permission is granted
 - **WHEN** the owner mutes at 2:00 and unmutes at 3:00
 - **THEN** microphone-track speech between 2:00 and 3:00 is hidden as "not in transcript"
 - **AND** `vedivox marks` shows that interval with the Teams source

@@ -939,7 +939,7 @@ private struct TranscriptSection: View {
                 SettingsRow(
                     label: "Hide speech while muted in Zoom or Teams",
                     caption: accessibilityGranted
-                        ? "What you say on the mic while muted in Zoom or the new Microsoft Teams stays out of the transcript. English interface only."
+                        ? "What you say on the mic while muted in Zoom or the new Microsoft Teams stays out of the transcript. Zoom in any language, Teams in English or Russian."
                         : "Needs the Accessibility permission, which Vedivox doesn\u{2019}t have yet."
                 ) {
                     HStack(spacing: VedivoxSpace.m) {
@@ -1002,7 +1002,7 @@ private struct TranscriptSection: View {
                 }
                 SettingsRow(
                     label: "Vocabulary",
-                    caption: "Fixes how terms and names are spelled. Edits apply to the next processing and dictation; for an older meeting use Reprocess."
+                    caption: "Fixes how terms and names are spelled, one «term: alias, alias» per line. An alias may be several words. Words of 6 letters or fewer must match exactly, longer ones also match in other forms. Edits apply to the next processing and dictation; for an older meeting use Reprocess."
                 ) {
                     Button("Open") {
                         _ = TermNormalizer.loadVocabulary() // seeds the file from the template if missing
