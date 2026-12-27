@@ -109,6 +109,7 @@ actor TranscriptionPipeline {
     /// `silentCallTrack`: the recording ended with `SilentCallTrack`'s warning
     /// up — the call played, the system track stayed zero.
     /// `choppedCallAudio`: the chopped-call warning was up during the recording.
+    /// `lostAudio`: the disk refused some of the recording.
     func processMeeting(
         meetingId: String,
         micAudioURL: URL,
@@ -116,7 +117,8 @@ actor TranscriptionPipeline {
         suppressEcho: Bool? = nil,
         justRecorded: Bool = false,
         silentCallTrack: Bool = false,
-        choppedCallAudio: Bool = false
+        choppedCallAudio: Bool = false,
+        lostAudio: Bool = false
     ) async throws {
         try await meetingRepo.updateStatus(meetingId, status: .transcribing)
 
@@ -128,6 +130,7 @@ actor TranscriptionPipeline {
             // is not `done`, it needs attention.
             var attention = silentCallTrack ? [SilentCallTrack.attention] : []
             if choppedCallAudio { attention.append(TapChopDetector.attention) }
+            if lostAudio { attention.append(RecordingWriteHealth.attention) }
             if let systemAudioURL {
                 attention += try await processTwoStream(
                     meetingId: meetingId,

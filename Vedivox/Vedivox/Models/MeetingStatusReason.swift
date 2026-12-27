@@ -17,6 +17,8 @@ enum MeetingStatusReason: String, CaseIterable {
     case systemSilentDuringCall = "system silent during call"
     /// The same string as `TapChopDetector.attention` (a test keeps them equal).
     case systemChopped = "system chopped"
+    /// The same string as `RecordingWriteHealth.attention` (a test keeps them equal).
+    case audioNotWritten = "audio not written"
 
     private static let separator = ", "
 
@@ -60,6 +62,9 @@ enum MeetingStatusReason: String, CaseIterable {
             "For a while the call audio came through chopped into short pieces, so part of what the other "
                 + "participants said is missing. If it happens again during a call, switch the speaker in the call app "
                 + "to another device and back."
+        case .audioNotWritten:
+            "Vedivox could not write part of this recording to the disk, usually because it is full. "
+                + "What was said then is lost; silence stands in its place."
         }
     }
 
