@@ -683,7 +683,7 @@ private struct TranscriptHeaderView: View {
                         Label("Reprocess", systemImage: "arrow.clockwise")
                     }
                 }
-                .buttonStyle(.vedivoxGhost)
+                .buttonStyle(VedivoxGhostButtonStyle(showsProgress: isProcessing))
                 .help(isProcessing ? "The meeting is being processed" : "Re-run transcription and diarization")
                 .disabled(isBusy)
                 .popover(isPresented: $showReprocessPopover) {

@@ -1383,7 +1383,7 @@ private struct PrivacySection: View {
                                 await refresh()
                             }
                         }
-                        .buttonStyle(.vedivoxGhost)
+                        .buttonStyle(VedivoxGhostButtonStyle(showsProgress: checkingSystemAudio))
                         .disabled(checkingSystemAudio)
                     case .openSettings:
                         OpenSystemSettingsButton(url: url)
