@@ -69,7 +69,7 @@ Excluded segments SHALL NOT take part in recomputing the canonical speaker embed
 - **THEN** the owner's canonical embedding is recomputed without those segments
 
 ### Requirement: Marks survive reprocessing and meeting operations
-Marks SHALL be kept when a meeting is reprocessed. Trim and split SHALL keep the marks aligned with the audio (shifted, cut, or moved along with the segments).
+Marks SHALL be kept when a meeting is reprocessed. Trim and split SHALL keep the marks aligned with the audio (shifted, cut, or moved along with the segments). Undoing a trim SHALL return the marks as they were before the first trim, those in the parts that were cut off included; a mark removed while the meeting was trimmed SHALL stay removed, and one made then, before a second trim or after it, SHALL move back with its audio. A trim made by a build that did not keep the marks SHALL still undo, leaving them as they are.
 
 #### Scenario: Reprocess does not reset marks
 - **WHEN** a meeting with excluded intervals is processed again
@@ -78,6 +78,11 @@ Marks SHALL be kept when a meeting is reprocessed. Trim and split SHALL keep the
 #### Scenario: Trim shifts marks
 - **WHEN** the user trims the start of a meeting that has excluded intervals before and after the cut
 - **THEN** the intervals inside the remaining range point at the same stretches of audio as before the trim
+
+#### Scenario: Undoing a trim returns the marks
+- **GIVEN** a meeting has hidden intervals before, inside and after the part a trim keeps, and across its edges
+- **WHEN** the meeting is trimmed and the trim is undone
+- **THEN** every interval covers the same stretch of audio as before the trim
 
 ### Requirement: The "not in transcript" toggle during a recording
 During a recording a "not in transcript" toggle SHALL be available: as an item in the menu bar menu and as a global shortcut ("Exclude from Transcript"). Switching it on SHALL start an excluded interval of the microphone track that reaches 15 seconds back before the press. While the toggle is on, the menu bar icon MUST be in its accent (red) state. The toggle SHALL turn itself off after a configurable time ("“Not in transcript” turns off after", 30 minutes by default, Never to disable) with a notification.
@@ -276,3 +281,39 @@ speech; it is gone, and the meeting window is the only place that shows it.
 - **WHEN** the user opens a meeting where foreign speech was hidden without asking
 - **THEN** they see how much speech is hidden ("N foreign-voice segments on the mic hidden")
 - **AND** can bring it back ("Bring back")
+
+#### Scenario: Lines another source hid are not counted
+
+- **GIVEN** the rule hid one foreign line, and another foreign line is hidden by the call's mute
+- **WHEN** the user opens the meeting
+- **THEN** the notice counts one line, the one "Bring back" returns
+
+### Requirement: The answer about foreign speech changes only what the rule hid
+
+"Background" SHALL hide foreign speech with automatic marks, and "Participant"
+(also "Bring back") SHALL only delete the meeting's automatic marks. Both SHALL
+store the ruling and take effect without a reprocess. A line that the call's
+mute, a dictation, the "not in transcript" toggle or the user's own mark hides
+by itself MUST stay hidden. A line the user restored by hand MUST stay visible.
+
+Versions up to 0.6.1 stored the answer as manual marks, which cannot be told
+from the user's own. Those marks SHALL keep their effect: they are neither
+migrated nor removed by a new answer.
+
+#### Scenario: Keep does not bring back muted speech
+
+- **GIVEN** one foreign line is hidden by the rule and another by the call's mute, a dictation, the toggle or by hand
+- **WHEN** the user answers "Participant"
+- **THEN** only the line hidden by the rule comes back
+- **AND** after a reprocess the other line is still hidden
+
+#### Scenario: A line hidden twice
+
+- **GIVEN** the rule hid a line and the user also excluded it by hand
+- **WHEN** the user answers "Participant"
+- **THEN** the line stays hidden
+
+#### Scenario: Hide followed by keep
+
+- **WHEN** foreign speech is hidden with "Background" and then brought back
+- **THEN** the meeting has the same marks and the same visible lines as before "Background"

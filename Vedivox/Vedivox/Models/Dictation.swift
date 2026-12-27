@@ -31,6 +31,9 @@ struct Dictation: Identifiable, Codable, FetchableRecord, PersistableRecord, Equ
     /// Saved by a quit or a crash mid-dictation: the audio is kept,
     /// recognition is still owed, and nothing is ever inserted for it.
     var awaitingTranscription = false
+    /// The microphone's name when the clip gave no text because it was almost
+    /// silent. Nil when there was sound to recognize, or nobody measured.
+    var silentInput: String?
 
     static let databaseTableName = "dictations"
 
@@ -43,9 +46,16 @@ struct Dictation: Identifiable, Codable, FetchableRecord, PersistableRecord, Equ
         static let inserted = Column(CodingKeys.inserted)
         static let audioFileName = Column(CodingKeys.audioFileName)
         static let awaitingTranscription = Column(CodingKeys.awaitingTranscription)
+        static let silentInput = Column(CodingKeys.silentInput)
     }
 
     /// Whether the audio is still around — the deciding factor for offering
     /// re-transcription.
     var hasAudio: Bool { audioFileName != nil }
+
+    /// Why a dictation has no text, for the notification and the history.
+    static func emptyReason(silentInput: String?) -> String {
+        guard let silentInput else { return "Speech not recognized" }
+        return "Input «\(silentInput)» was almost silent — check the microphone, or whether another app is using it"
+    }
 }

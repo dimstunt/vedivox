@@ -6,11 +6,13 @@ struct WebMeetingService: Sendable {
     let id: String
     let name: String
     let isRoom: @Sendable (_ host: String, _ path: String) -> Bool
+    /// A part of a tab title, lowercased, that names the service and not the meeting.
+    let isOwnName: @Sendable (_ part: String) -> Bool
 
     static let googleMeet = WebMeetingService(id: "meet.google.com", name: "Google Meet") { host, path in
         // Room codes look like abc-defg-hij; the homepage, landing and settings do not.
         host == "meet.google.com" && path.contains(#/^/[a-z]{3,4}-[a-z]{3,4}-[a-z]{3,4}/?$/#)
-    }
+    } isOwnName: { ["meet", "google meet"].contains($0) }
 
     /// Rooms are telemost[.360].yandex.<zone>/j/<digits>; the call itself runs in
     /// /private-join/<digits>, some links use /@/j/<digits> (design D3).
@@ -18,6 +20,9 @@ struct WebMeetingService: Sendable {
         // Yandex's own zones only: a free `[a-z]+` zone let telemost.yandex.evil.com in.
         host.contains(#/^telemost\.(360\.)?yandex\.(ru|com|com\.tr|by|kz|uz|az|com\.am|com\.ge|co\.il|md|tj|tm|ee|lv|lt|fr|eu)$/#)
             && path.contains(#/^/(j|@/j|private-join)/[0-9]+/?$/#)
+    } isOwnName: { part in
+        // A room's page calls itself "a call in Yandex Telemost" in the interface language.
+        ["telemost", "телемост"].contains(where: part.contains)
     }
 
     static let all = [googleMeet, telemost]
@@ -31,6 +36,20 @@ struct WebMeetingService: Sendable {
         return all.first { service in
             enabledIds.contains(service.id) && rooms.contains { service.isRoom($0.0, $0.1) }
         }
+    }
+
+    /// The meeting's name from `address<tab>title` lines. With two rooms open
+    /// there is no telling which one the call is in, so neither gives a name.
+    func roomName(in tabs: [String]) -> String? {
+        let rooms = tabs.compactMap { line -> (room: String, title: String)? in
+            let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let url = URLComponents(string: parts[0]),
+                  let host = url.host?.lowercased(), isRoom(host, url.path)
+            else { return nil }
+            return ((url.path as NSString).lastPathComponent, parts[1])
+        }
+        guard Set(rooms.map(\.room)).count == 1 else { return nil }
+        return rooms.lazy.compactMap { CallWindowTitle.tab($0.title, service: self) }.first
     }
 }
 
@@ -68,6 +87,33 @@ struct BrowserTabDetector: Sendable {
         end tell
         return out
         """
+    }
+
+    /// The same walk with each tab's title after its address. The separator is
+    /// made outside `tell`: inside, `tab` is the browser's own class.
+    static func titledScript(for app: String) -> String {
+        """
+        set out to ""
+        set sep to character id 9
+        tell application "\(app)"
+            repeat with w in windows
+                repeat with t in tabs of w
+                    try
+                        set out to out & (URL of t) & sep & (\(app == "Safari" ? "name" : "title") of t) & linefeed
+                    end try
+                end repeat
+            end repeat
+        end tell
+        return out
+        """
+    }
+
+    /// The name of the meeting in this browser's call tab, if its title has one.
+    func roomName(browserName: String, serviceId: String) -> String? {
+        guard let service = WebMeetingService.all.first(where: { $0.id == serviceId }),
+              case .success(let tabs) = Self.run(Self.titledScript(for: browserName))
+        else { return nil }
+        return service.roomName(in: tabs)
     }
 
     /// Why a browser did not answer the tab script: -1743 Automation refused, -1712 timed out.

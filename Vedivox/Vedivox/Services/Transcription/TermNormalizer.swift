@@ -35,15 +35,68 @@ enum TermNormalizer {
         let canonical: String
         /// Normalized match forms — the canonical spelling and every alias.
         let forms: [String]
+        /// Aliases of 2–3 letters: matched exactly, never fuzzily. Only plain
+        /// words, or an alias «VM+» would rewrite every «vm».
+        let shortForms: Set<String>
+        /// The canonical spelling when it is several words, else nil.
+        let canonicalPhrase: Phrase?
+        /// Aliases of several words, matched as a sequence.
+        let aliasPhrases: [Phrase]
 
         init(canonical: String, aliases: [String]) {
             self.canonical = canonical
             forms = ([canonical] + aliases).map(TermNormalizer.normalizeForMatching)
+            shortForms = Set(aliases.map { $0.lowercased() }.filter {
+                (2 ..< TermNormalizer.minimumWordLength).contains($0.count)
+                    && $0.allSatisfy { $0.isLetter || $0.isNumber }
+            })
+            canonicalPhrase = Phrase(canonical)
+            aliasPhrases = aliases.compactMap(Phrase.init)
+        }
+    }
+
+    /// Text cut into words and what stands around them: `gaps[i]` precedes
+    /// `words[i]`, the last gap ends the text.
+    struct Tokens: Sendable, Equatable {
+        private(set) var words: [String] = []
+        private(set) var gaps = [""]
+
+        init(_ text: String) {
+            var inWord = false
+            for character in text {
+                if character.isLetter || character.isNumber {
+                    if !inWord {
+                        words.append("")
+                        gaps.append("")
+                    }
+                    words[words.count - 1].append(character)
+                    inWord = true
+                } else {
+                    gaps[gaps.count - 1].append(character)
+                    inWord = false
+                }
+            }
+        }
+    }
+
+    /// A vocabulary form of two or more words.
+    struct Phrase: Sendable, Equatable {
+        let words: [String]
+        /// What the vocabulary has between the words: `gaps[i]` follows `words[i]`.
+        let gaps: [String]
+
+        init?(_ form: String) {
+            let tokens = Tokens(form.lowercased())
+            guard tokens.words.count > 1 else { return nil }
+            words = tokens.words
+            gaps = Array(tokens.gaps[1 ..< tokens.words.count])
         }
     }
 
     struct Vocabulary: Sendable, Equatable {
         let terms: [Term]
+        /// Lines with no term before the colon.
+        var skippedLines = 0
 
         static let empty = Vocabulary(terms: [])
         var isEmpty: Bool { terms.isEmpty }
@@ -55,14 +108,18 @@ enum TermNormalizer {
         ///     dashboard: дашборд
         static func parse(_ contents: String) -> Vocabulary {
             var terms: [Term] = []
+            var skippedLines = 0
             for rawLine in contents.split(separator: "\n", omittingEmptySubsequences: false) {
                 let line = rawLine.trimmingCharacters(in: .whitespaces)
                 guard !line.isEmpty, !line.hasPrefix("#") else { continue }
 
-                let parts = line.split(separator: ":", maxSplits: 1).map {
+                let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map {
                     $0.trimmingCharacters(in: .whitespaces)
                 }
-                guard let canonical = parts.first, !canonical.isEmpty else { continue }
+                guard let canonical = parts.first, !canonical.isEmpty else {
+                    skippedLines += 1
+                    continue
+                }
 
                 let aliases: [String]
                 if parts.count > 1 {
@@ -75,7 +132,7 @@ enum TermNormalizer {
                 }
                 terms.append(Term(canonical: canonical, aliases: aliases))
             }
-            return Vocabulary(terms: terms)
+            return Vocabulary(terms: terms, skippedLines: skippedLines)
         }
 
         static func load(from url: URL) -> Vocabulary {
@@ -126,7 +183,11 @@ enum TermNormalizer {
         # Matching is fuzzy, so word forms need not be listed: «дашборды» is
         # pulled to the alias «дашборд» by itself. Short words are the
         # exception (6 letters or fewer are matched strictly): list their
-        # forms one by one, as Docker does below.
+        # forms one by one, as Docker does below. Aliases of 2–3 letters work
+        # too, as whole words only; a single letter is ignored.
+        #
+        # A term or an alias may be several words. They match one after another,
+        # with a space or a hyphen between them, each by the rules above.
         #
         # Careful with short and frequent words: an alias that looks like an
         # ordinary word rewrites normal speech. Do not add «прод», «релиз», «баг».
@@ -138,6 +199,8 @@ enum TermNormalizer {
         # dashboard: дашборд, дэшборд
         # Kubernetes: кубернетес, кубернетис
         # PostgreSQL: постгрес, постгре
+        # API: апи, эй пи ай
+        # pull request: пулл реквест, пул реквест
 
         """
 
@@ -154,7 +217,7 @@ enum TermNormalizer {
     static let shortWordLength = 6
     static let shortWordThreshold: Float = 0.92
 
-    /// Words shorter than this are never considered.
+    /// Words shorter than this match an alias exactly or not at all.
     static let minimumWordLength = 4
 
     /// Common Russian words that are never technical terms. Without this,
@@ -177,8 +240,10 @@ enum TermNormalizer {
         to segments: [TranscriptSegment],
         vocabulary: Vocabulary
     ) -> [TranscriptSegment] {
-        segments.map { segment in
-            let rewritten = normalize(segment.text, vocabulary: vocabulary)
+        var replacements = 0
+        let result = segments.map { segment in
+            let (rewritten, count) = rewrite(segment.text, vocabulary: vocabulary)
+            replacements += count
             guard rewritten != segment.text else { return segment }
 
             var updated = segment
@@ -188,12 +253,26 @@ enum TermNormalizer {
             updated.text = rewritten
             return updated
         }
+        Log.info(summary(vocabulary: vocabulary, replacements: replacements))
+        return result
+    }
+
+    /// The log line of one pass: shows whether the file was read and whether
+    /// its terms did anything. «ё» restoration is not counted.
+    static func summary(vocabulary: Vocabulary, replacements: Int) -> String {
+        let skipped = vocabulary.skippedLines > 0 ? " (\(vocabulary.skippedLines) unreadable lines skipped)" : ""
+        return "vocabulary: \(vocabulary.terms.count) terms\(skipped), \(replacements) replacements"
     }
 
     /// Runs the «ё» restoration followed by vocabulary normalization.
     static func normalize(_ text: String, vocabulary: Vocabulary) -> String {
+        rewrite(text, vocabulary: vocabulary).text
+    }
+
+    /// `normalize`, plus how many vocabulary replacements it made.
+    static func rewrite(_ text: String, vocabulary: Vocabulary) -> (text: String, replacements: Int) {
         let withYo = restoreYo(in: text)
-        guard !vocabulary.isEmpty else { return withYo }
+        guard !vocabulary.isEmpty else { return (withYo, 0) }
         return normalizeTerms(in: withYo, vocabulary: vocabulary)
     }
 
@@ -250,39 +329,113 @@ enum TermNormalizer {
 
     // MARK: - Term normalization
 
-    private static func normalizeTerms(in text: String, vocabulary: Vocabulary) -> String {
-        var result = ""
+    private static func normalizeTerms(
+        in text: String, vocabulary: Vocabulary
+    ) -> (text: String, replacements: Int) {
+        let tokens = Tokens(text)
+        let normalized = tokens.words.map(normalizeForMatching)
+        var result = tokens.gaps[0]
         result.reserveCapacity(text.count)
-        var word = ""
+        var replacements = 0
+        var index = 0
 
-        func flushWord() {
-            guard !word.isEmpty else { return }
-            result += bestReplacement(for: word, vocabulary: vocabulary) ?? word
-            word = ""
-        }
-
-        for character in text {
-            if character.isLetter || character.isNumber {
-                word.append(character)
-            } else {
-                flushWord()
-                result.append(character)
+        while index < tokens.words.count {
+            var length = 1
+            var replacement: String?
+            if let phrase = phraseMatch(at: index, normalized: normalized, gaps: tokens.gaps, vocabulary: vocabulary) {
+                length = phrase.length
+                replacement = phrase.replacement
+            } else if !isContractionPart(index, tokens: tokens) {
+                replacement = bestReplacement(for: tokens.words[index], vocabulary: vocabulary)
             }
+
+            if let replacement {
+                result += replacement
+                replacements += 1
+            } else {
+                result += tokens.words[index]
+                for next in index + 1 ..< index + length {
+                    result += tokens.gaps[next] + tokens.words[next]
+                }
+            }
+            index += length
+            result += tokens.gaps[index]
         }
-        flushWord()
-        return result
+        return (result, replacements)
+    }
+
+    /// The «ve» of «we've» is not a word a short alias may claim.
+    private static func isContractionPart(_ index: Int, tokens: Tokens) -> Bool {
+        guard tokens.words[index].count < minimumWordLength else { return false }
+        let apostrophes = ["'", "’"]
+        return (index > 0 && apostrophes.contains(tokens.gaps[index]))
+            || (index + 1 < tokens.words.count && apostrophes.contains(tokens.gaps[index + 1]))
+    }
+
+    /// The longest vocabulary phrase starting at `index`. A nil `replacement`
+    /// means the words are already canonical and stay as they are.
+    private static func phraseMatch(
+        at index: Int, normalized: [String], gaps: [String], vocabulary: Vocabulary
+    ) -> (length: Int, replacement: String?)? {
+        var best: (length: Int, replacement: String?, score: Float)?
+
+        func consider(_ phrase: Phrase, replacement: String?) {
+            let length = phrase.words.count
+            guard index + length <= normalized.count, length >= best?.length ?? 0 else { return }
+
+            var total: Float = 0
+            for offset in 0 ..< length {
+                if offset > 0 {
+                    // Not across a comma or a full stop, unless the form has one («Node.js»).
+                    let gap = gaps[index + offset]
+                    guard gap == "-" || gap == phrase.gaps[offset - 1] || gap.allSatisfy(\.isWhitespace)
+                    else { return }
+                }
+                let word = normalized[index + offset]
+                let form = phrase.words[offset]
+                if word == form {
+                    total += 1
+                    continue
+                }
+                // The canonical spelling only shields itself: fuzzily, it would
+                // turn «pull requests» into «pull request».
+                guard replacement != nil, word.count >= minimumWordLength, !protectedWords.contains(word)
+                else { return }
+                let score = similarity(word, form)
+                guard score >= threshold(for: word) else { return }
+                total += score
+            }
+
+            let score = total / Float(length)
+            if let best, best.length == length, best.score >= score { return }
+            best = (length, replacement, score)
+        }
+
+        // Canonical spellings first: on a tie they win.
+        for term in vocabulary.terms {
+            if let phrase = term.canonicalPhrase { consider(phrase, replacement: nil) }
+        }
+        for term in vocabulary.terms {
+            for phrase in term.aliasPhrases { consider(phrase, replacement: term.canonical) }
+        }
+        return best.map { ($0.length, $0.replacement) }
+    }
+
+    private static func threshold(for word: String) -> Float {
+        word.count <= shortWordLength ? shortWordThreshold : similarityThreshold
     }
 
     /// Returns the canonical spelling when `word` is a close enough match to one
     /// of the vocabulary forms, otherwise nil.
     static func bestReplacement(for word: String, vocabulary: Vocabulary) -> String? {
         let normalized = normalizeForMatching(word)
-        guard normalized.count >= minimumWordLength else { return nil }
+        guard normalized.count >= minimumWordLength else {
+            if vocabulary.terms.contains(where: { $0.forms.first == normalized }) { return nil }
+            return vocabulary.terms.first { $0.shortForms.contains(normalized) }?.canonical
+        }
         guard !protectedWords.contains(normalized) else { return nil }
 
-        let threshold = normalized.count <= shortWordLength
-            ? shortWordThreshold
-            : similarityThreshold
+        let threshold = Self.threshold(for: normalized)
 
         var best: (canonical: String, score: Float)?
         for term in vocabulary.terms {

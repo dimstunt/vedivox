@@ -112,6 +112,18 @@ struct ForeignVoicePolicy {
         mark.track == .mic && (mark.kind == .zoomUnmuted || mark.kind == .ownerLikely)
     }
 
+    /// The foreign lines only this rule hides: what «keep» brings back. A line
+    /// the other marks hide by themselves (mute, dictation, the button, the
+    /// user's hand) stays hidden and is not counted.
+    static func hiddenByRule(_ foreign: [TranscriptSegment], marks: [MeetingMark]) -> [TranscriptSegment] {
+        let others = marks.filter { $0.source != .auto }
+        return foreign.filter {
+            $0.isExcluded && !ExclusionProjection.isExcluded(
+                segmentStart: $0.startTime, segmentEnd: $0.endTime, track: $0.source, marks: others
+            )
+        }
+    }
+
     /// Titles for the meeting's speaker filter, by label. A speaker
     /// whose every segment is hidden says so — picking them shows an empty
     /// transcript and nothing told why — and one of the `undecided` foreign
@@ -197,11 +209,12 @@ struct ForeignVoicePolicy {
     /// 139 mic segments of a meeting, the owner's own speech included.
     func applyDefault(
         meetingId: String,
-        setting: ForeignVoiceDefault = .current
+        setting: ForeignVoiceDefault = .current,
+        ruling: ForeignVoiceDecision? = nil
     ) async throws {
         let meetingRepo = MeetingRepository(db: db)
         guard let meeting = try await meetingRepo.find(meetingId) else { return }
-        let effective: ForeignVoiceDefault = switch meeting.foreignVoiceDecision {
+        let effective: ForeignVoiceDefault = switch ruling ?? meeting.foreignVoiceDecision {
         case .undecided: setting
         case .hidden: .hideSilently
         case .kept: .keepSilently
@@ -233,6 +246,15 @@ struct ForeignVoicePolicy {
             try await meetingRepo.updateForeignVoiceDecision(meetingId, decision)
         }
         Log.info("Foreign voices in \(meetingId): \(foreign.count) segment(s), \(effective.rawValue) → hidden=\(effective.hides) asked=\(effective.asks)")
+    }
+
+    /// The user's answer, «background» or «participant». It only lays or drops
+    /// the rule's own auto marks, so nothing another source hid comes back, and
+    /// a reprocess repeats it from the stored ruling. The ruling is stored last:
+    /// if hiding fails, the question stays open and the meeting is not sent to an agent.
+    func decide(_ decision: ForeignVoiceDecision, meetingId: String) async throws {
+        try await applyDefault(meetingId: meetingId, ruling: decision)
+        try await MeetingRepository(db: db).updateForeignVoiceDecision(meetingId, decision)
     }
 
     /// Takes back what the default hid, and hides nothing: a meeting waiting

@@ -261,6 +261,16 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         post(title: TapChopDetector.bannerTitle, body: TapChopDetector.bannerMessage, id: "call-audio-chopped")
     }
 
+    /// Little room on the disk as a recording starts.
+    func notifyLowSpace(_ warning: String) {
+        post(title: RecordingSpace.title, body: warning, id: "recording-low-space")
+    }
+
+    /// The disk refuses the recording: the window may be closed.
+    func notifyAudioNotSaved(_ message: String) {
+        post(title: RecordingWriteHealth.bannerTitle, body: message, id: "audio-not-saved")
+    }
+
     private func post(title: String, body: String, id: String) {
         let content = UNMutableNotificationContent()
         content.title = title

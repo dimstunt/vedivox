@@ -293,6 +293,9 @@ final class DatabaseMigrationTests: XCTestCase {
 
         let dictation = try queue.read { db in try Dictation.fetchOne(db, key: "d1") }
         XCTAssertEqual(dictation?.awaitingTranscription, false)
+        // v33: nobody measured an old clip, so no input is blamed for it.
+        XCTAssertNotNil(dictation)
+        XCTAssertNil(dictation?.silentInput)
     }
 
     // MARK: - v27: covering index for the listen queue
@@ -351,8 +354,7 @@ final class DatabaseMigrationTests: XCTestCase {
     /// reordering or dropping one makes GRDB refuse that database or run the
     /// renamed step a second time; new migrations go at the end.
     func testRegisteredMigrationsAreFrozen() {
-        let registered = DatabaseManager.migrator.migrations
-        let frozen = [
+        XCTAssertEqual(DatabaseManager.migrator.migrations, [
             "v1-create-schema", "v2-phase3-series-tags", "v3-meeting-tasks", "v4-speaker-profile",
             "v5-cleanup-duplicate-speakers", "v6-meeting-description", "v7-cleanup-phantom-speakers",
             "v8-task-timestamp", "v9-cleanup-phantom-speakers", "v10-cleanup-orphaned-speakers",
@@ -364,9 +366,7 @@ final class DatabaseMigrationTests: XCTestCase {
             "v26-speaker-verdicts", "v27-segments-voice-index", "v28-library-paths-under-the-new-name",
             "v29-meeting-status-reason", "v30-drop-action-items", "v31-drop-extracting-status",
             "v32-dictation-awaiting-transcription", "v33-dictation-silent-input", "v34-generated-notes",
-        ]
-        // shortcut: v33 may be absent, compare with `frozen` itself once its branch is in main.
-        XCTAssertEqual(registered, frozen.filter { $0 != "v33-dictation-silent-input" || registered.contains($0) })
+        ])
     }
 
     /// v23 rewrites meeting_speakers across the whole database: a link with no

@@ -152,6 +152,30 @@ final class AppState {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Shows a meeting asked for from outside the window: a link, the command
+    /// line. The section is named here: ContentView switches to it only when the
+    /// selection changes, so a link to the meeting already selected did nothing.
+    func openMeeting(_ id: String, seekTime: Double?) {
+        pendingSeekTime = seekTime
+        selectedMeetingId = id
+        view = .meetings
+        showMainWindow()
+    }
+
+    /// An import from the menu or a drop: a refusal is said, not swallowed.
+    func importFromWindow(_ url: URL) async {
+        do {
+            _ = try await FileImporter.importFile(url: url, appState: self, pipeline: pipeline)
+        } catch {
+            alertUser("Could not import “\(url.lastPathComponent)”", error.localizedDescription)
+        }
+    }
+
+    /// The Open panel could not hand the file over.
+    func importFailed(_ error: any Error) {
+        alertUser("Could not import the file", error.localizedDescription)
+    }
+
     var meetingSeries: [MeetingSeries] = []
     /// Dictation history, newest first. Loaded when the tab is opened and after
     /// each dictation — small enough that paging would be premature.
@@ -284,9 +308,6 @@ final class AppState {
     /// this run's own work, not a crash to recover from.
     @ObservationIgnored private let launchedAt = Date()
 
-    /// Meetings with a reprocess running — see `reprocessMeeting`.
-    @ObservationIgnored private var reprocessing: Set<String> = []
-
     /// True on the first call only: the launch sequence in `VedivoxApp` runs once
     /// per process, however many times the main window appears.
     func claimLaunchTasks() -> Bool {
@@ -377,9 +398,9 @@ final class AppState {
                 notificationService.notifyDictationFailed(
                     reason: reason, textInClipboard: textInClipboard
                 )
-            case .nothingRecognized:
+            case .nothingRecognized(let silentInput):
                 notificationService.notifyDictationFailed(
-                    reason: "Nothing recognized", textInClipboard: false
+                    reason: Dictation.emptyReason(silentInput: silentInput), textInClipboard: false
                 )
             case .recordingFailed:
                 notificationService.notifyDictationFailed(
@@ -618,7 +639,7 @@ final class AppState {
         // The recording in progress is not an orphan (a command or the hotkey
         // can start one before this runs on a cold start); neither is anything
         // else this run started.
-        let live = reprocessing.union([recordingVM.currentMeetingId].compactMap { $0 })
+        let live = meetingEdit.reprocessing.union([recordingVM.currentMeetingId].compactMap { $0 })
         let orphans = Meeting.orphans(among: meetings, launchedAt: launchedAt, live: live)
         Log.info("Found \(orphans.count) orphaned meetings")
         return orphans
@@ -815,21 +836,19 @@ final class AppState {
     /// the whole batch itself; this is the window's path. Status straight from
     /// the database — the sidebar cache can be stale.
     private func deletableNow(_ ids: Set<String>) async -> Set<String> {
-        var deletable = ids
-        var busy: [String] = []
+        var found: [Meeting] = []
         for id in ids {
-            if let meeting = try? await meetingRepo.find(id), meeting.status.isInProgress {
-                busy.append(meeting.title)
-                deletable.remove(id)
-            }
+            if let meeting = try? await meetingRepo.find(id) { found.append(meeting) }
         }
+        // After the last await: an edit or a reprocess may start during one.
+        let busy = found.filter { $0.status.isInProgress || meetingEdit.holds($0.id) }
         if !busy.isEmpty {
             alertUser(
                 "Still recording or processing — not deleted",
-                busy.joined(separator: ", ") + ". Stop the recording or wait for processing to finish, then delete."
+                busy.map(\.title).joined(separator: ", ") + ". Stop the recording or wait for processing to finish, then delete."
             )
         }
-        return deletable
+        return ids.subtracting(busy.map(\.id))
     }
 
     /// Title for the confirmation dialog: names the meeting when deleting one,
@@ -968,12 +987,12 @@ final class AppState {
             Log.info(message)
             return .failure(message, reason: .notReady)
         }
-        guard reprocessing.insert(meetingId).inserted else {
+        guard meetingEdit.beginReprocess(meetingId) else {
             let message = "Reprocess: meeting \(meetingId) is already being reprocessed"
             Log.info(message)
             return .failure(message, reason: .notReady)
         }
-        defer { reprocessing.remove(meetingId) }
+        defer { meetingEdit.endReprocess(meetingId) }
 
         guard let meeting = await resolveMeeting(meetingId) else {
             let message = "Reprocess: meeting \(meetingId) not found"
@@ -1114,7 +1133,7 @@ final class AppState {
                 busy: {
                     self.recordingVM.isRecording
                         || [.starting, .recording].contains(self.dictationController.state)
-                        || !self.reprocessing.isEmpty
+                        || !self.meetingEdit.reprocessing.isEmpty
                         || !self.modelSteps.isEmpty // a load in flight: let it finish first
                         || !ProcessingMeetings.of(self.meetings, recordingId: nil).isEmpty
                 },
@@ -1248,7 +1267,7 @@ final class AppState {
 
     @ObservationIgnored private var meetingEdit = MeetingEditLock()
     private static let meetingEditBusyMessage =
-        "Another split, trim or merge is running, or Vedivox is finishing an interrupted merge — try again in a moment"
+        "The meeting is being reprocessed, another split, trim or merge is running, or Vedivox is finishing an interrupted merge — try again when it is done"
 
     private func beginMeetingEdit(_ ids: String...) -> Bool { meetingEdit.begin(ids) }
 
@@ -1291,7 +1310,9 @@ final class AppState {
         }
         defer { endMeetingEdit() }
         // The second part is deleted by the undo: no reprocess may write into it meanwhile.
-        if let parts = meetingRepo.splitParts(of: meetingId) { meetingEdit.add([parts.first, parts.second]) }
+        if let parts = meetingRepo.splitParts(of: meetingId), !meetingEdit.add([parts.first, parts.second]) {
+            return alertUser("Could not undo the split", Self.meetingEditBusyMessage)
+        }
         do {
             try await performUndoSplit(meetingId)
         } catch {
@@ -1425,8 +1446,8 @@ final class AppState {
         guard let meeting = try? await meetingRepo.find(id) else {
             return .failure(.failure("Meeting \(id) not found", reason: .notFound))
         }
-        if meeting.status.isInProgress || reprocessing.contains(id) {
-            let message = "Meeting “\(meeting.title)” (\(id)) is \(reprocessing.contains(id) ? "reprocessing" : meeting.status.rawValue); nothing changed"
+        if meeting.status.isInProgress {
+            let message = "Meeting “\(meeting.title)” (\(id)) is \(meeting.status.rawValue); nothing changed"
             Log.error("\(command): \(message)")
             return .failure(.failure(message, reason: .notReady))
         }
@@ -1527,7 +1548,7 @@ final class AppState {
             guard let parts = meetingRepo.splitParts(of: id) else {
                 return refused(command, "Meeting \(id) has no split to undo", .notFound)
             }
-            meetingEdit.add([parts.first, parts.second])
+            guard meetingEdit.add([parts.first, parts.second]) else { return busyEdit(command) }
             for part in [parts.first, parts.second] {
                 if case .failure(let refusal) = await editableMeeting(part, command: command) { return refusal }
             }
@@ -1554,7 +1575,7 @@ final class AppState {
             guard let restored = meetingRepo.mergedMeetingId(of: id) else {
                 return refused(command, "Meeting \(id) has no merge to undo", .notFound)
             }
-            meetingEdit.add([restored])
+            guard meetingEdit.add([restored]) else { return busyEdit(command) }
             if case .failure(let refusal) = await editableMeeting(id, command: command) { return refusal }
             do {
                 try await performUndoMerge(id)
@@ -1713,6 +1734,14 @@ final class AppState {
                     self.menuBarController.updateState(.meetingDetected(name: detection.displayName))
                 }
             },
+            onTitled: { [weak self] detection in
+                guard let self, self.detectedMeeting != nil else { return }
+                self.detectedMeeting = detection
+                if case .meetingDetected = self.menuBarController.state {
+                    self.menuBarController.updateState(.meetingDetected(name: detection.displayName))
+                }
+                Task { await self.nameRecordingByWindow() }
+            },
             onEnded: { [weak self] in
                 guard let self else { return }
                 self.detectedMeeting = nil
@@ -1750,6 +1779,23 @@ final class AppState {
 
         // Start monitoring
         await meetingDetector.start(processMonitor: processMonitor)
+    }
+
+    /// Gives the running recording the name its call's window turned out to have.
+    /// Asked for when the name is found and when a recording has started: the name
+    /// can come while the start is still in flight.
+    func nameRecordingByWindow() async {
+        guard let detection = detectedMeeting, detection.windowTitle != nil,
+              recordingVM.isRecording, let id = recordingVM.currentMeetingId else { return }
+        do {
+            if try await meetingRepo.replaceDefaultTitle(
+                id, detection.appName, with: detection.displayName, recordedSince: detection.detectedAt
+            ) {
+                await refreshAfterExternalChange()
+            }
+        } catch {
+            Log.error("Could not name meeting \(id) by its window: \(error)")
+        }
     }
 
     /// Notifications are how Vedivox says what happened when no window is open: a
@@ -1838,11 +1884,11 @@ final class AppState {
     /// meeting's bounds if that turns up in practice.
     private func markDictation(start: Date, end: Date, text: String) {
         guard recordingVM.isRecording, let meetingId = recordingVM.currentMeetingId,
-              let meetingStart = recordingVM.recordingStartTime else { return }
+              let clock = recordingVM.recordingClock else { return }
         let mark = MeetingMark(
             meetingId: meetingId,
-            startTime: max(0, start.timeIntervalSince(meetingStart)),
-            endTime: max(0, end.timeIntervalSince(meetingStart)),
+            startTime: clock.elapsed(at: start),
+            endTime: clock.elapsed(at: end),
             track: .mic, kind: .excluded, source: .dictation,
             text: text.isEmpty ? nil : text
         )
@@ -1892,12 +1938,12 @@ final class AppState {
     /// silently does nothing is indistinguishable from a broken one, so the
     /// no-op case says so in a notification instead of staying quiet.
     func toggleExclusion() {
-        guard recordingVM.isRecording, let meetingId = recordingVM.currentMeetingId else {
+        guard recordingVM.isRecording, let meetingId = recordingVM.currentMeetingId,
+              let elapsed = recordingVM.recordingClock?.elapsed else {
             Log.info("Exclusion toggle: pressed with no active meeting recording — nothing to exclude")
             notificationService.notifyExclusionUnavailable()
             return
         }
-        let elapsed = recordingVM.recordingDuration
         Log.info("Exclusion toggle: pressed at \(String(format: "%.1f", elapsed))s, meeting \(meetingId), active=\(exclusionToggle.isActive)")
         Task {
             await exclusionToggle.toggle(meetingId: meetingId, elapsed: elapsed)
@@ -1993,9 +2039,7 @@ extension AppState: CommandExecutor {
             Log.error("open_meeting: \(message)")
             return .failure(message, reason: .notFound)
         }
-        pendingSeekTime = seekTime
-        selectedMeetingId = id
-        NSApp.activate(ignoringOtherApps: true)
+        openMeeting(id, seekTime: seekTime)
         return .success("Opened “\(meeting.title)”")
     }
 
@@ -2279,8 +2323,11 @@ extension AppState {
         // A meeting still being written (recording) or processed would lose its
         // rows under the pipeline's feet; orphans from a crash are recovered at
         // launch, so an in-progress status in a running app is real.
-        if let busy = found.first(where: { $0.status.isInProgress }) {
-            let message = "Meeting “\(busy.title)” (\(busy.id)) is \(busy.status.rawValue); nothing deleted"
+        // A reprocess or a split, trim or merge holds the meeting before (and
+        // after) its status says so.
+        if let busy = found.first(where: { $0.status.isInProgress || meetingEdit.holds($0.id) }) {
+            let state = busy.status.isInProgress ? busy.status.rawValue : "being reprocessed or edited"
+            let message = "Meeting “\(busy.title)” (\(busy.id)) is \(state); nothing deleted"
             Log.error("delete_meetings: \(message)")
             return .failure(message, reason: .notReady)
         }
@@ -2314,7 +2361,8 @@ extension AppState {
             return .failure(message, reason: .failed)
         }
         let systemAudio = !recordingVM.systemAudioUnavailable
-        let note = systemAudio ? "" : " (microphone only: system audio unavailable)"
+        let note = (systemAudio ? "" : " (microphone only: system audio unavailable)")
+            + (recordingVM.lowSpaceWarning.map { ". \($0)" } ?? "")
         return .success(
             "Recording started: \(id)\(note)",
             data: ["meeting_id": id, "system_audio": systemAudio ? "1" : "0"]

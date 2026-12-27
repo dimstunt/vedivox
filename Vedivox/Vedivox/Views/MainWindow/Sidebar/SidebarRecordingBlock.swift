@@ -54,10 +54,11 @@ struct SidebarRecordingBlock: View {
                     Button {
                         Task { await recordingVM.stopRecording(appState: appState) }
                     } label: {
-                        Label("Stop", systemImage: "stop.circle.fill")
+                        Label(recordingVM.isStopping ? "Stopping…" : "Stop", systemImage: "stop.circle.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.vedivoxRecord)
+                    .disabled(recordingVM.isStopping)
                     .accessibilityIdentifier("recording.stop")
                     .accessibilityLabel("Stop Recording")
                 }
