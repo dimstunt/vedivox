@@ -8,6 +8,7 @@ actor AudioSessionManager: AudioSessionProtocol {
     private var micCapture = MicrophoneCapture()
     private let systemCapture = SystemAudioCapture()
     private var meetingId: String?
+    private var startHostTime: UInt64 = 0
     /// System audio capture is disabled until Phase 2 (two-stream + diarization)
     var systemAudioEnabled = true
 
@@ -22,6 +23,8 @@ actor AudioSessionManager: AudioSessionProtocol {
     private static let speechLevel: Float = 0.35
     /// The live transcript's consumer of the microphone, while a recording has one.
     private var liveMicSink: LiveAudioSink?
+
+    func recordingAnchor() -> UInt64 { startHostTime }
 
     func systemHeardSound() async -> Bool {
         await systemCapture.heardSound
@@ -55,6 +58,7 @@ actor AudioSessionManager: AudioSessionProtocol {
 
         let audioDir = try DatabaseManager.audioDirectory(for: meetingId)
         let startHostTime = mach_absolute_time()
+        self.startHostTime = startHostTime
 
         var systemURL: URL?
         if systemAudioEnabled {
