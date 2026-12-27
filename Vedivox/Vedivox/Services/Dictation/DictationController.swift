@@ -54,7 +54,8 @@ final class DictationController {
         case insertionFailed(reason: String, textInClipboard: Bool)
         /// Nothing was recognised. The clipboard is left alone: replacing it
         /// with an empty string would destroy whatever the user had there.
-        case nothingRecognized
+        /// `silentInput` names the microphone when the clip was almost silent.
+        case nothingRecognized(silentInput: String?)
         case recordingFailed
         case transcriptionFailed
         case cancelled
@@ -626,9 +627,11 @@ final class DictationController {
             let text = try await pipeline.transcribeDictation(converted)
             if let speech { onFinished?(speech.0, speech.1, text) }
             guard !text.isEmpty else {
-                Log.info("Dictation: empty transcription — keeping the clip in history")
-                onNotice?(.nothingRecognized)
-                await record(text: "", duration: duration(of: clipURL), clipURL: clipURL, outcome: nil)
+                let silentInput = await Self.silentInput(clip: clipURL, input: capture.openedInputName)
+                onNotice?(.nothingRecognized(silentInput: silentInput))
+                await record(
+                    text: "", duration: duration(of: clipURL), clipURL: clipURL, outcome: nil, silentInput: silentInput
+                )
                 return
             }
 
@@ -659,6 +662,25 @@ final class DictationController {
         }
     }
 
+    /// `input` when a clip that gave no text was almost silent, nil when it had
+    /// sound. Measures the recording, not its 16 kHz copy, which is normalized;
+    /// async, to read a long clip off the main thread.
+    nonisolated static func silentInput(clip: URL, input: String) async -> String? {
+        do {
+            let whole = try AudioConverter.trackStats(of: clip)
+            let loudest = try AudioConverter.loudestSecond(of: clip)
+            let levels = [whole.peakDBFS, whole.rmsDBFS, loudest.rmsDBFS].map { String(format: "%.1f", $0) }
+            Log.info(
+                "Dictation: empty transcription from «\(input)», peak \(levels[0]) dBFS, RMS \(levels[1]) dBFS, "
+                    + "loudest second \(levels[2]) dBFS — keeping the clip in history"
+            )
+            return loudest.sounded ? nil : input
+        } catch {
+            Log.error("Dictation: empty transcription from «\(input)», level unknown — \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     // MARK: - History
 
     /// Writes the dictation to history and keeps its audio.
@@ -679,7 +701,8 @@ final class DictationController {
         clipURL: URL,
         outcome: TextInserter.Outcome?,
         createdAt: Date = Date(),
-        awaitingTranscription: Bool = false
+        awaitingTranscription: Bool = false,
+        silentInput: String? = nil
     ) async {
         let id = UUID().uuidString
         let inserted: Bool
@@ -706,7 +729,8 @@ final class DictationController {
                     targetApp: targetApp,
                     inserted: inserted,
                     audioFileName: fileName,
-                    awaitingTranscription: awaitingTranscription
+                    awaitingTranscription: awaitingTranscription,
+                    silentInput: silentInput
                 )
             )
             try await dictationRepo.enforceRetention()

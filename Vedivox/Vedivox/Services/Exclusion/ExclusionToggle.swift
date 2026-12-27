@@ -109,7 +109,8 @@ final class ExclusionToggle {
         }
         Log.info("Exclusion toggle: on, auto-expiry in \(Int(expiry))s")
         expiryTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(expiry))
+            // The recording's own clock: it stands still while the Mac sleeps.
+            try? await Task.sleep(for: .seconds(expiry), clock: .suspending)
             guard !Task.isCancelled, let self, self.isActive else { return }
             // Drop the handle BEFORE deactivating: deactivate cancels
             // `expiryTask`, and cancelling the task we are running in makes

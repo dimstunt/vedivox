@@ -747,6 +747,13 @@ actor DatabaseManager {
             }
         }
 
+        migrator.registerMigration("v33-dictation-silent-input") { db in
+            // Why a dictation has no text: the microphone that was almost silent.
+            try db.alter(table: "dictations") { t in
+                t.add(column: "silentInput", .text)
+            }
+        }
+
         return migrator
     }
 

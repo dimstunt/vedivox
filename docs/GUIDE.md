@@ -252,7 +252,12 @@ vocabulary file — **Settings → Transcript → Vocabulary → Open** — one 
 ```
 GitHub: гитхаб, гитхап
 Docker: докер, докеру, докере
+API: апи, эй пи ай
 ```
+
+A term or an alias may be several words. Longer words also match in their other forms («гитхаба»);
+words of 6 letters or fewer match only as written, so list their forms. An alias needs at least two
+letters, and one that is also an ordinary word rewrites normal speech.
 
 Edits apply to the next processing and the next dictation, no restart needed; for an older
 meeting use Reprocess.
@@ -311,6 +316,10 @@ automatic database backups made before an update.
   in short pieces, and restarting the capture (Vedivox tries three times on its own) did not fix
   it. In the call app, switch the speaker to another device and back; the banner goes away about a
   minute after the sound is whole again. The meeting keeps a "!" because part of the call is lost.
+- "The recording is not being saved" during a recording: usually the disk is full. The
+  banner says how much space to free; then the recording picks up by itself, the lost part becomes
+  silence, and the meeting keeps a "!".
+  A recording that starts with room for less than two hours says so right away.
 - "Updating your library…" on the first launch after an update: Vedivox copies the database into
   `~/Library/Application Support/Vedivox/backups/` (the newest three are kept), then applies the new
   version's changes. A large library takes a minute or two; meetings reappear when it is done.
