@@ -15,6 +15,7 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
   not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
   name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
+- **Recorded or imported**: `vedivox list --json` gives each meeting's `source`, `recording` or `import`.
 
 ### Changed
 
