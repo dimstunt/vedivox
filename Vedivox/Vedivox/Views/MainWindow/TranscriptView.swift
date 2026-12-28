@@ -321,8 +321,15 @@ struct TranscriptView: View {
                 ForeignMicPromptBanner(
                     count: viewModel.foreignMicSegments.count,
                     alreadyHidden: viewModel.hiddenForeignCount > 0,
-                    onExclude: { Task { await viewModel.hideForeignVoices() } },
-                    onKeep: { Task { await viewModel.keepForeignVoices() } }
+                    // The answer is also what a waiting title and summary waits for.
+                    onExclude: { Task {
+                        await viewModel.hideForeignVoices()
+                        appState.runNotes()
+                    } },
+                    onKeep: { Task {
+                        await viewModel.keepForeignVoices()
+                        appState.runNotes()
+                    } }
                 )
                 Divider()
             } else if viewModel.showHiddenForeignNotice {
@@ -683,7 +690,7 @@ private struct TranscriptHeaderView: View {
                         Label("Reprocess", systemImage: "arrow.clockwise")
                     }
                 }
-                .buttonStyle(.vedivoxGhost)
+                .buttonStyle(VedivoxGhostButtonStyle(showsProgress: isProcessing))
                 .help(isProcessing ? "The meeting is being processed" : "Re-run transcription and diarization")
                 .disabled(isBusy)
                 .popover(isPresented: $showReprocessPopover) {

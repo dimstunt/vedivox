@@ -172,6 +172,118 @@ final class TermNormalizerTests: XCTestCase {
         }
     }
 
+    // MARK: - Short terms and phrases (#9)
+
+    /// Short transliterations and phrases next to ordinary terms.
+    private let shortAndLong = TermNormalizer.Vocabulary.parse("""
+        VM: вм, вэ эм
+        API: апи, эй пи ай
+        CI: сиай
+        venv: ве, ve
+        AI: ии
+        Go: гоу
+        C++: си плюс плюс, c++
+        Node.js: нод джей эс
+        Google Cloud: гугл клауд
+        Google Cloud Run: гугл клауд ран
+        pull request: пулл реквест
+        machine learning: машинное обучение
+        dashboard: дашборд
+        """)
+
+    func testShortAliasRewritesAWholeWord() {
+        let cases = [
+            ("Подними вм, потом дёрни апи.", "Подними VM, потом дёрни API."),
+            ("АПИ и Вм", "API и VM"),
+            ("новая вм-ка, старое (апи)", "новая VM-ка, старое (API)"),
+        ]
+        for (input, expected) in cases {
+            XCTAssertEqual(TermNormalizer.normalize(input, vocabulary: shortAndLong), expected)
+        }
+    }
+
+    func testMultiWordAliasRewritesThePhrase() {
+        let cases = [
+            ("Открой гугл клауд, пожалуйста.", "Открой Google Cloud, пожалуйста."),
+            ("это эй пи ай на нод джей эс", "это API на Node.js"),
+            ("пулл-реквест в дашборд", "pull request в dashboard"),
+            // Word forms, by the rules of a lone word.
+            ("в пулл реквесте", "в pull request"),
+            // The longest phrase wins.
+            ("гугл клауд ран", "Google Cloud Run"),
+            ("си плюс плюс", "C++"),
+        ]
+        for (input, expected) in cases {
+            XCTAssertEqual(TermNormalizer.normalize(input, vocabulary: shortAndLong), expected)
+        }
+    }
+
+    /// The point of matching short terms exactly: one edit away from «вм»,
+    /// «апи», «ии» or «ве» lies half of everyday speech.
+    func testShortTermsLeaveOrdinarySpeechAlone() {
+        let speech = [
+            // Russian: neighbours by one letter, and the aliases inside longer words.
+            "Вы же в мае были в море, и вам там было не до него.",
+            "Он вёл две встречи, а мы и они ели и пили чай.",
+            "Капитан запил таблетку, апилка сломалась, термины и линии важны.",
+            "Все, кто был, ушли; я ей не верю, и он ни при чём.",
+            "И и, а, но, да: мы из-за вас так и не поехали.",
+            // English.
+            "I am in, we go on, so let me see if it is an ape or a map.",
+            "We've got a vet, I'm even fine, and we’ve been at the CIA.",
+            "Give me a C, then a B, or vitamin C.",
+        ]
+        for text in speech {
+            XCTAssertEqual(TermNormalizer.normalize(text, vocabulary: shortAndLong), text)
+        }
+    }
+
+    /// Half a phrase, or its words with a pause between them, is not the phrase.
+    func testPhrasesLeaveOrdinarySpeechAlone() {
+        let speech = [
+            "Я открыл гугл. Клауд тут ни при чём.",
+            "Есть гугл, клауд и остальное.",
+            "Эй, пи и ай сюда.",
+            "Это обучение новое, а машинное масло старое.",
+            "Реквест пулл не меняет, плюс плюс два будет два.",
+            "I pull, request it again, and the machine is learning.",
+        ]
+        for text in speech {
+            XCTAssertEqual(TermNormalizer.normalize(text, vocabulary: shortAndLong), text)
+        }
+    }
+
+    /// Canonical phrases stay as typed, plural and case included, and a second
+    /// pass finds nothing to do.
+    func testPhrasesAndShortTermsAreIdempotent() {
+        for text in ["pull requests, Google cloud, vm, api, Node.js, C++, go"] {
+            XCTAssertEqual(TermNormalizer.normalize(text, vocabulary: shortAndLong), text)
+        }
+        let once = TermNormalizer.normalize(
+            "вм, эй пи ай, гугл клауд ран, нод джей эс, си плюс плюс, пулл реквест", vocabulary: shortAndLong
+        )
+        XCTAssertEqual(once, "VM, API, Google Cloud Run, Node.js, C++, pull request")
+        XCTAssertEqual(TermNormalizer.normalize(once, vocabulary: shortAndLong), once)
+    }
+
+    func testCountsReplacementsApartFromYo() {
+        let result = TermNormalizer.rewrite("вс<unk>: вм, гугл клауд и api", vocabulary: shortAndLong)
+        XCTAssertEqual(result.text, "всё: VM, Google Cloud и api")
+        XCTAssertEqual(result.replacements, 2)
+    }
+
+    func testSummaryNamesTermsAndUnreadableLines() {
+        let clean = TermNormalizer.Vocabulary.parse("# note\nVM: вм\n\nDocker")
+        XCTAssertEqual(
+            TermNormalizer.summary(vocabulary: clean, replacements: 3), "vocabulary: 2 terms, 3 replacements"
+        )
+        let broken = TermNormalizer.Vocabulary.parse("VM: вм\n: апи")
+        XCTAssertEqual(
+            TermNormalizer.summary(vocabulary: broken, replacements: 0),
+            "vocabulary: 1 terms (1 unreadable lines skipped), 0 replacements"
+        )
+    }
+
     // MARK: - Similarity arithmetic
 
     /// Pins the reason CTC boosting cannot fix transliteration: across scripts

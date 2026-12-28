@@ -215,7 +215,7 @@ struct OnboardingView: View {
                     hint("macOS asks once per browser whether Vedivox may read its tabs, and only while that browser is open — so the question can pop up during a call. Ask now for the open ones:")
                     if let automationAnswer { hint(automationAnswer) }
                     Button(askingAutomation ? "Waiting for macOS…" : "Ask Now") { askAutomation() }
-                        .buttonStyle(.vedivoxGhost)
+                        .buttonStyle(VedivoxGhostButtonStyle(showsProgress: askingAutomation))
                         .disabled(askingAutomation)
                 }
             }

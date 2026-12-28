@@ -3,12 +3,17 @@ import SwiftUI
 /// Ghost button from the design bundle (`.vedivox-btn--ghost`): card background,
 /// thin border, foreground text; hover lightens the card.
 struct VedivoxGhostButtonStyle: ButtonStyle {
+    /// Disabled because its own action is running, and the label says so: not dimmed.
+    var showsProgress = false
+
     func makeBody(configuration: Configuration) -> some View {
-        GhostBody(configuration: configuration)
+        GhostBody(configuration: configuration, showsProgress: showsProgress)
     }
 
     private struct GhostBody: View {
         let configuration: Configuration
+        let showsProgress: Bool
+        @Environment(\.isEnabled) private var isEnabled
         @State private var hovering = false
 
         var body: some View {
@@ -18,13 +23,13 @@ struct VedivoxGhostButtonStyle: ButtonStyle {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(
-                    hovering || configuration.isPressed ? Color.Vedivox.bgCardHover : Color.Vedivox.bgCard,
+                    (hovering && isEnabled) || configuration.isPressed ? Color.Vedivox.bgCardHover : Color.Vedivox.bgCard,
                     in: RoundedRectangle(cornerRadius: 6)
                 )
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.Vedivox.line))
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
-                .opacity(configuration.isPressed ? 0.85 : 1)
+                .opacity(configuration.isPressed ? 0.85 : (isEnabled || showsProgress ? 1 : 0.4))
         }
     }
 }

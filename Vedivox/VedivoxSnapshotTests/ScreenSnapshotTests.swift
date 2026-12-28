@@ -101,14 +101,21 @@ final class ScreenSnapshotTests: XCTestCase {
         try await snapshotTranscript("transcript-mic-track", editMode: false, track: .mic)
     }
 
+    /// A meeting being processed: the actions are dimmed, «Processing…» is not.
+    func testTranscriptProcessing() async throws {
+        try await snapshotTranscript("transcript-processing", editMode: false, status: .transcribing)
+    }
+
     private func snapshotTranscript(
-        _ name: String, editMode: Bool, track: AudioTrack = .mix, testName: String = #function
+        _ name: String, editMode: Bool, track: AudioTrack = .mix, status: MeetingStatus = .done,
+        testName: String = #function
     ) async throws {
         _ = try await Self.state()
         try await snapshotAllThemes(name, size: CGSize(width: 1180, height: 720), testName: testName) {
             let viewModel = MeetingDetailViewModel()
             return (TranscriptHarness(viewModel: viewModel, editMode: editMode), { () async in
                 viewModel.trackFilter = track
+                viewModel.meeting?.status = status
                 guard track == .mix else { return }
                 // "Thursday" hits three lines, so the ⌘-selected one (Nora's)
                 // and the one under the playhead (the second) both stay visible.

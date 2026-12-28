@@ -700,8 +700,11 @@ final class MeetingDetailViewModel {
         segments.filter { $0.id.map(selectedSegmentIds.contains) ?? false }
     }
 
-    private func applyMarks(kind: MarkKind, to targets: [TranscriptSegment]) async {
-        guard let meetingId = meeting?.id, !targets.isEmpty else { return }
+    /// False when the marks were not stored or the transcript did not follow them.
+    @discardableResult
+    private func applyMarks(kind: MarkKind, to targets: [TranscriptSegment]) async -> Bool {
+        guard let meetingId = meeting?.id else { return false }
+        guard !targets.isEmpty else { return true }
         do {
             for interval in ForeignVoicePolicy.coalescedIntervals(of: targets) {
                 try await markRepo.add(MeetingMark(
@@ -715,8 +718,10 @@ final class MeetingDetailViewModel {
             }
             try await markRepo.reprojectAndRecalc(meetingId: meetingId)
             try await reloadSegments(of: meetingId)
+            return true
         } catch {
             Log.error("Failed to apply \(kind.rawValue) marks: \(error)")
+            return false
         }
     }
 
@@ -736,9 +741,7 @@ final class MeetingDetailViewModel {
     /// setting says to ask. A decision — the user's, a silently applied
     /// default, or «несколько людей на микрофоне» — closes it for good.
     var showForeignPrompt: Bool {
-        meeting?.foreignVoiceDecision == .undecided
-            && ForeignVoiceDefault.current.asks
-            && !foreignMicSegments.isEmpty
+        ForeignVoicePolicy.isQuestionOpen(meeting?.foreignVoiceDecision, foreign: foreignMicSegments)
     }
 
     /// Решение 9: hiding without a word is indistinguishable from losing, so

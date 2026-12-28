@@ -228,6 +228,31 @@ Only when the cursor is not in a text field:
   Several cut points cut from the last back; several meetings join in order of start into the earliest.
   `undo split` takes either part.
 
+## Title and summary through Codex
+
+Off by default. **Settings → Meetings → Title and summary → Codex** turns it on after asking for
+your consent: from then on Vedivox gives the transcript of each new meeting to the `codex` command
+you have installed and signed in, and writes back a title, a summary, decisions, action items and
+topics with timecodes. The text goes to OpenAI under your account and counts toward your plan.
+
+- **What is sent:** the date, the length and the visible lines with the speakers' names as the
+  transcript shows them. Not sent: audio, voice profiles, the calendar, the title, hidden lines.
+  While a meeting asks about other voices on your microphone, it waits for your answer. A line you hide later has already been sent, and what
+  the description says about it stays there until you edit it.
+- **What is kept out:** "Never send this meeting to Codex" under the description, also during the
+  recording; for a series, the same in its settings. Splitting, merging or deleting a series
+  does not lift it.
+- **What is replaced:** only an empty description, a title Vedivox gave itself ("Recording", "Zoom"),
+  and what Codex wrote before, if you have not touched it. A title from the calendar and anything you wrote or changed stay, even a ticked
+  checkbox makes the description yours. Speakers are never changed.
+- **By hand:** "Write Title and Summary" under the description, for an older meeting or one with a
+  "!"; "Write Again" for a generated text you have not touched. Reprocess does not ask Codex again.
+- **When it fails**, the meeting stays as it was and the reason stands under the description with
+  **Retry**. Signed out, over the limit or Codex not found: all waiting meetings stop until Retry, a
+  successful **Check** in Settings or the next launch.
+- Vedivox looks for `codex` in `~/.local/bin`, Homebrew, Volta, Bun and nvm; **Choose…** sets another
+  path. Variables from your shell profile (keys, proxies) do not reach it.
+
 ## Listen
 
 Unnamed voices that sound like a known person, and unnamed voices that sound like no one you
@@ -262,7 +287,12 @@ vocabulary file — **Settings → Transcript → Vocabulary → Open** — one 
 ```
 GitHub: гитхаб, гитхап
 Docker: докер, докеру, докере
+API: апи, эй пи ай
 ```
+
+A term or an alias may be several words. Longer words also match in their other forms («гитхаба»);
+words of 6 letters or fewer match only as written, so list their forms. An alias needs at least two
+letters, and one that is also an ordinary word rewrites normal speech.
 
 Edits apply to the next processing and the next dictation, no restart needed; for an older
 meeting use Reprocess.
@@ -321,6 +351,10 @@ automatic database backups made before an update.
   in short pieces, and restarting the capture (Vedivox tries three times on its own) did not fix
   it. In the call app, switch the speaker to another device and back; the banner goes away about a
   minute after the sound is whole again. The meeting keeps a "!" because part of the call is lost.
+- "The recording is not being saved" during a recording: usually the disk is full. The
+  banner says how much space to free; then the recording picks up by itself, the lost part becomes
+  silence, and the meeting keeps a "!".
+  A recording that starts with room for less than two hours says so right away.
 - "Updating your library…" on the first launch after an update: Vedivox copies the database into
   `~/Library/Application Support/Vedivox/backups/` (the newest three are kept), then applies the new
   version's changes. A large library takes a minute or two; meetings reappear when it is done.

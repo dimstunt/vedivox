@@ -29,6 +29,16 @@ final class RecordingViewModel {
     var systemAudioChopped = false
     /// The chop warning was up at some point: the meeting gets its «!».
     @ObservationIgnored private var choppedCallSeen = false
+    /// The disk refuses the audio (full, most likely): banner, menu bar line,
+    /// one notification per recording.
+    var audioNotSaved = false
+    /// The banner's text for it, by what the disk had left.
+    private(set) var audioNotSavedMessage = ""
+    /// Said when a recording starts with little room on the disk; nil otherwise.
+    private(set) var lowSpaceWarning: String?
+    @ObservationIgnored private var notSavedNotified = false
+    /// Second of the recording at which writes were first seen to fail.
+    @ObservationIgnored private var notSavedSince: TimeInterval?
 
     private let audioSession: any AudioSessionProtocol
     private let meetingRepo: MeetingRepository
@@ -39,8 +49,12 @@ final class RecordingViewModel {
     }
 
     private var timer: Timer?
-    private var isStopping = false
-    private(set) var recordingStartTime: Date?
+    private(set) var isStopping = false
+    /// A start is on its way: the input may take seconds to open.
+    @ObservationIgnored private var isStarting = false
+    @ObservationIgnored private var stopWaitingForStart: CheckedContinuation<Void, Never>?
+    /// The clock of the running recording's files: marks and live text sit on it.
+    private(set) var recordingClock: RecordingClock?
     /// Live text of the recording in progress; nil
     /// outside a recording and when `liveTranscriptEnabled` is off.
     @ObservationIgnored private(set) var liveTranscript: MeetingLiveTranscript?
@@ -69,6 +83,7 @@ final class RecordingViewModel {
     @discardableResult
     func startRecording(
         title: String = "Recording",
+        titleIsUsers: Bool = false,
         calendarEvent: CalendarService.CalendarEvent? = nil,
         foreignVoiceDecision: ForeignVoiceDecision = .undecided,
         appState: AppState
@@ -79,6 +94,17 @@ final class RecordingViewModel {
         // `vedivox record start` at once) must see .recording, or both start the
         // same capture and each gets its own meeting.
         state = .recording
+        isStarting = true
+        defer {
+            isStarting = false
+            stopWaitingForStart?.resume()
+            stopWaitingForStart = nil
+        }
+        lowSpaceWarning = RecordingSpace.warning(freeBytes: RecordingSpace.freeWithPurgeable(at: DataDirectory.root))
+        if let lowSpaceWarning {
+            Log.warning("Recording starts with little space: \(lowSpaceWarning)")
+            appState.notificationService.notifyLowSpace(lowSpaceWarning)
+        }
         await audioSession.reset() // Ensure audio session is .idle before starting
 
         let meetingId = UUID().uuidString
@@ -92,6 +118,7 @@ final class RecordingViewModel {
         await audioSession.setLiveSinks(mic: live?.micSink, system: live?.systemSink)
         do {
             let (micURL, systemURL) = try await audioSession.startRecording(meetingId: meetingId)
+            let clock = RecordingClock(startHostTime: await audioSession.recordingAnchor())
 
             var seriesId: String?
             if let calendarEvent {
@@ -109,7 +136,7 @@ final class RecordingViewModel {
                 status: .recording,
                 foreignVoiceDecision: foreignVoiceDecision
             )
-            try await meetingRepo.create(meeting)
+            try await meetingRepo.create(meeting, placeholderTitle: !titleIsUsers && calendarEvent == nil)
 
             self.currentMeetingId = meetingId
             self.micAudioURL = micURL
@@ -117,16 +144,15 @@ final class RecordingViewModel {
             // systemAudioEnabled is always true (Phase 2), so a nil systemURL
             // here means the tap failed — usually a missing permission.
             self.systemAudioUnavailable = (systemURL == nil)
-            let recordingStart = Date()
-            self.recordingStartTime = recordingStart
-            // Same instant as the marks' clock, so exclusion hides the right speech.
+            self.recordingClock = clock
             self.liveTranscript = live
             // Precise passes read the tails of the files this recording writes.
             await live?.setRefiner { [pipeline = appState.pipeline] tail in
                 await pipeline.refineLiveTail(mic: micURL, system: systemURL, last: tail)
             }
-            await live?.begin()
-            appState.muteMonitor.recordingStarted(meetingId: meetingId, recordingStart: recordingStart)
+            // The same second zero as the marks', so exclusion hides the right speech.
+            await live?.begin(elapsed: clock.elapsed)
+            appState.muteMonitor.recordingStarted(meetingId: meetingId, clock: clock)
 
             await appState.loadMeetings()
             appState.selectedMeetingId = meetingId
@@ -159,17 +185,26 @@ final class RecordingViewModel {
         guard state == .recording, !isStopping else { return false }
         isStopping = true
         defer { isStopping = false }
+        // Stop pressed while the input is still opening: the start cannot be
+        // interrupted. Stopping under it left «Recording» over no capture.
+        // One waiter at most: `isStopping` turns the others away.
+        if isStarting {
+            await withCheckedContinuation { stopWaitingForStart = $0 }
+            guard state == .recording else { return false }
+        }
         if automatic { lastAutoStopAt = Date() } else { lastManualStopAt = Date() }
 
         appState.notificationService.cancelMeetingEndedReminders()
         stopTimer()
-        let startTime = recordingStartTime
-        recordingStartTime = nil
+        let clock = recordingClock
+        recordingClock = nil
         let silentCall = silentCallTrack.warning
         let choppedCall = choppedCallSeen
         appState.menuBarController.setStatusLine(nil)
         appState.stopCallTranslation()
 
+        // Asked before the captures go: they take the answer with them.
+        let lostAudio = await audioSession.writeHealth().lostAudio
         let result = await audioSession.stopRecording()
         let endTime = Date()
         // Off the stop path: processing must not wait for the live model to
@@ -180,7 +215,7 @@ final class RecordingViewModel {
             Task { await live.end() }
         }
         await audioSession.setLiveSinks(mic: nil, system: nil)
-        let duration = startTime.map { endTime.timeIntervalSince($0) } ?? 0
+        let duration = clock?.elapsed ?? 0
 
         guard let meetingId = currentMeetingId else { return true }
 
@@ -234,7 +269,8 @@ final class RecordingViewModel {
                         systemAudioURL: result.systemAudioURL,
                         justRecorded: true,
                         silentCallTrack: silentCall,
-                        choppedCallAudio: choppedCall
+                        choppedCallAudio: choppedCall,
+                        lostAudio: lostAudio
                     )
                 }
                 await MainActor.run {
@@ -246,6 +282,7 @@ final class RecordingViewModel {
                     appState.transcriptVersion += 1
                 }
                 await appState.loadMeetings()
+                await appState.queueNotes(processingMeetingId)
             } catch {
                 Log.error("Transcription failed for \(processingMeetingId): \(error)")
                 try? await self.meetingRepo.updateStatus(processingMeetingId, status: .error)
@@ -283,7 +320,11 @@ final class RecordingViewModel {
         silentCallTrack = SilentCallTrack()
         systemAudioChopped = false
         choppedCallSeen = false
-        recordingStartTime = nil
+        recordingClock = nil
+        lowSpaceWarning = nil
+        audioNotSaved = false
+        notSavedNotified = false
+        notSavedSince = nil
     }
 
     // MARK: - Timer
@@ -291,12 +332,13 @@ final class RecordingViewModel {
     private func startTimer(appState: AppState) {
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self, weak appState] _ in
             Task { @MainActor in
-                guard let self, let start = self.recordingStartTime else { return }
-                self.recordingDuration = Date().timeIntervalSince(start)
+                guard let self, let clock = self.recordingClock else { return }
+                self.recordingDuration = clock.elapsed
                 appState?.menuBarController.updateState(.recording(duration: self.recordingDuration))
                 if let appState, Int(self.recordingDuration) % 5 == 0 {
                     self.checkCallTrack(appState: appState)
                     self.checkChoppedCall(appState: appState)
+                    self.checkWrites(appState: appState)
                 }
             }
         }
@@ -316,7 +358,7 @@ final class RecordingViewModel {
             let warning = silentCallTrack.warning
             guard warning != systemAudioSilent else { return }
             systemAudioSilent = warning
-            appState.menuBarController.setStatusLine(warning ? SilentCallTrack.menuLine : nil)
+            updateStatusLine(appState: appState)
             if warning {
                 Log.warning("System track silent for \(Int(silentCallTrack.callOutputSeconds)) s of call output — system audio access is probably off")
                 appState.notificationService.notifyCallTrackSilent()
@@ -334,10 +376,42 @@ final class RecordingViewModel {
             let chopped = await audioSession.systemCallAudioChopped()
             guard state == .recording, chopped != systemAudioChopped else { return }
             systemAudioChopped = chopped
-            appState.menuBarController.setStatusLine(chopped ? TapChopDetector.menuLine : nil)
+            updateStatusLine(appState: appState)
             guard chopped, !choppedCallSeen else { return }
             choppedCallSeen = true
             appState.notificationService.notifyCallAudioChopped()
+        }
+    }
+
+    /// One line for three warnings: the one that goes leaves the others' up.
+    private func updateStatusLine(appState: AppState) {
+        appState.menuBarController.setStatusLine(RecordingWriteHealth.statusLine(
+            notSaved: audioNotSaved, silentCall: systemAudioSilent, choppedCall: systemAudioChopped
+        ))
+    }
+
+    private func checkWrites(appState: AppState) {
+        Task {
+            let failing = await audioSession.writeHealth().failing
+            guard state == .recording, failing || audioNotSaved else { return }
+            let free = RecordingSpace.freeBytes(at: DataDirectory.root)
+            if failing {
+                let since = notSavedSince ?? recordingDuration
+                notSavedSince = since
+                audioNotSavedMessage = RecordingWriteHealth.bannerMessage(
+                    freeBytes: free, lostSeconds: recordingDuration - since,
+                    silenceIsFree: SilenceHoles.supported(at: DataDirectory.root)
+                )
+            } else {
+                notSavedSince = nil
+            }
+            guard failing != audioNotSaved else { return }
+            audioNotSaved = failing
+            updateStatusLine(appState: appState)
+            Log.info("Recording writes \(failing ? "fail" : "work again"), \(free.map { "\($0) bytes" } ?? "unknown space") free")
+            guard failing, !notSavedNotified else { return }
+            notSavedNotified = true
+            appState.notificationService.notifyAudioNotSaved(audioNotSavedMessage)
         }
     }
 

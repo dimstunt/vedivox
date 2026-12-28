@@ -747,6 +747,28 @@ actor DatabaseManager {
             }
         }
 
+        migrator.registerMigration("v33-dictation-silent-input") { db in
+            // Why a dictation has no text: the microphone that was almost silent.
+            try db.alter(table: "dictations") { t in
+                t.add(column: "silentInput", .text)
+            }
+        }
+
+        migrator.registerMigration("v34-generated-notes") { db in
+            // The last title and description written by Vedivox or an agent, not
+            // by the user: a text that still equals its copy may be replaced.
+            // Neither these nor `neverSend` are in the `Meeting` and
+            // `MeetingSeries` structs, so saving a stale struct cannot reset them.
+            try db.alter(table: "meetings") { t in
+                t.add(column: "generatedTitle", .text)
+                t.add(column: "generatedDescription", .text)
+                t.add(column: "neverSend", .boolean).notNull().defaults(to: false)
+            }
+            try db.alter(table: "meeting_series") { t in
+                t.add(column: "neverSend", .boolean).notNull().defaults(to: false)
+            }
+        }
+
         return migrator
     }
 

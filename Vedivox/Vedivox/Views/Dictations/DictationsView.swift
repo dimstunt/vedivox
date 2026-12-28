@@ -129,7 +129,7 @@ struct DictationRow: View {
     private var emptyText: String {
         dictation.awaitingTranscription
             ? "Not transcribed yet: Vedivox quit during this dictation"
-            : "Nothing recognized"
+            : Dictation.emptyReason(silentInput: dictation.silentInput)
     }
 
     private var actions: some View {

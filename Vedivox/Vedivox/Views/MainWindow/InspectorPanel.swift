@@ -40,6 +40,7 @@ private struct InspectorSectionHeader: View {
 
 private struct DescriptionInspectorSection: View {
     @Bindable var viewModel: MeetingDetailViewModel
+    @AppStorage(NotesAgent.defaultsKey) private var notesAgent = NotesAgent.off.rawValue
     @State private var isEditing = false
     @State private var saveTask: Task<Void, Never>?
     /// The meeting `saveTask` will save into.
@@ -60,6 +61,9 @@ private struct DescriptionInspectorSection: View {
                 editor
             } else {
                 preview
+            }
+            if NotesAgent(rawValue: notesAgent) == .codex, let meeting = viewModel.meeting {
+                NotesStatusRow(meeting: meeting)
             }
         }
         .padding(.horizontal, VedivoxSpace.l)
@@ -124,6 +128,82 @@ private struct DescriptionInspectorSection: View {
             )
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { isEditing = true }
+        }
+    }
+}
+
+/// Where the title and summary of this meeting stand, and the way to ask for
+/// them, stop them or keep the meeting on this Mac.
+private struct NotesStatusRow: View {
+    let meeting: Meeting
+    @Environment(AppState.self) private var appState
+    @State private var state = NotesWriter.State()
+
+    private var keptOut: Bool { state.neverSend || state.seriesNeverSend }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: VedivoxSpace.s) {
+            if !keptOut { status }
+            Toggle(
+                state.seriesNeverSend ? "Never sent to Codex: its series is kept out" : "Never send this meeting to Codex",
+                isOn: Binding(
+                    get: { keptOut },
+                    set: { value in
+                        state.neverSend = value
+                        Task {
+                            await appState.setNeverSend(value, meetingId: meeting.id)
+                            // What is stored, not what was asked for.
+                            await loadState()
+                        }
+                    }
+                )
+            )
+            .disabled(state.seriesNeverSend)
+        }
+        .vedivoxFont(.caption)
+        .foregroundStyle(Color.Vedivox.fgSecondary)
+        .padding(.top, VedivoxSpace.m)
+        .task(id: "\(meeting.id) \(appState.transcriptVersion) \(meeting.seriesId ?? "") \(meeting.description ?? "")") {
+            await loadState()
+        }
+    }
+
+    private func loadState() async {
+        state = await (try? NotesWriter().state(meetingId: meeting.id)) ?? NotesWriter.State()
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        let queue = appState.notes
+        let id = meeting.id
+        if queue.running == id {
+            line("Writing the title and summary…", "Cancel", spinner: true) { queue.cancel(id) }
+        } else if queue.pending.contains(where: { $0.meetingId == id }) {
+            if let stopped = queue.stopped {
+                line("Not written: \(stopped.message).", "Retry") { appState.writeNotes(id) }
+            } else if queue.waiting.contains(id) {
+                line("The summary waits until the question about other voices is settled.", "Cancel") { queue.cancel(id) }
+            } else {
+                line("Waiting to write the title and summary.", "Cancel") { queue.cancel(id) }
+            }
+        } else if let failure = queue.failures[id] {
+            line("Not written: \(failure.message).", "Retry") { appState.writeNotes(id) }
+        } else if state.isGenerated {
+            line("Written by Codex from the transcript; it can be wrong.", "Write Again") { appState.writeNotes(id) }
+        } else if (meeting.description ?? "").isEmpty, !meeting.status.isInProgress, meeting.status != .error {
+            Button("Write Title and Summary") { appState.writeNotes(id) }
+                .buttonStyle(.vedivoxLink)
+        }
+    }
+
+    private func line(
+        _ text: String, _ button: String, spinner: Bool = false, action: @escaping () -> Void
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: VedivoxSpace.s) {
+            if spinner { ProgressView().controlSize(.mini) }
+            Text(text).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(button, action: action).buttonStyle(.vedivoxLink)
         }
     }
 }

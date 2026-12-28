@@ -635,6 +635,100 @@ private struct CalendarGroup: View {
 
 // MARK: - Meetings
 
+/// Title and summary through the user's own agent. Nothing is sent before the
+/// consent alert is accepted.
+private struct NotesGroup: View {
+    @Environment(AppState.self) private var appState
+    @AppStorage(NotesAgent.defaultsKey) private var agent = NotesAgent.off
+    @AppStorage(CodexAgent.pathKey) private var chosenPath = ""
+    @State private var asksConsent = false
+    @State private var checking = false
+    @State private var checkResult: String?
+
+    var body: some View {
+        SettingsGroup(title: "Title and summary") {
+            SettingsRow(
+                label: "Write them after each new meeting",
+                caption: agent == .off
+                    ? "The Codex command line you have installed can write a title, a summary, decisions and action items. Off: nothing leaves this Mac."
+                    : "Codex sends the transcript of each new meeting, speakers' names included, to OpenAI. Keep a meeting out in its Description panel, a series in Series Settings. Your own text is never replaced."
+            ) {
+                VedivoxPicker(selection: Binding(
+                    get: { agent },
+                    set: { value in
+                        if value == .off {
+                            agent = .off
+                            appState.notes.clear()
+                        } else if agent == .off {
+                            asksConsent = true
+                        }
+                    }
+                ), options: [(NotesAgent.off, "Off"), (NotesAgent.codex, "Codex")])
+                    .frame(width: 220)
+            }
+            if agent == .codex {
+                let found = CodexAgent.locate(chosen: chosenPath)
+                SettingsRow(label: "Codex command", caption: found?.path ?? NotesFailure.notInstalled.message) {
+                    HStack(spacing: VedivoxSpace.s) {
+                        if !chosenPath.isEmpty {
+                            Button("Find Automatically") { chosenPath = "" }
+                        }
+                        Button("Choose…") { choose() }
+                    }
+                }
+                SettingsRow(label: "Check", caption: checkResult ?? "Asks Codex about a made-up meeting") {
+                    Button(checking ? "Checking…" : "Check") { Task { await check() } }
+                        .disabled(checking || found == nil)
+                }
+            }
+        }
+        .alert("Send transcripts to OpenAI?", isPresented: $asksConsent) {
+            Button("Send Every New Meeting") { agent = .codex }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("""
+                After each new meeting Vedivox runs your Codex and gives it the transcript. OpenAI receives the text of the \
+                meeting together with the speakers' names, under your account. It counts toward your plan's limits and \
+                is kept as your account's data settings say. It is also what the other people said: make sure you may \
+                share it.
+
+                Not sent: audio, voice profiles, calendar, titles, hidden lines, and anything marked “Never send”. \
+                Lines you hide later have already been sent.
+                """)
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose the codex command"
+        panel.showsHiddenFiles = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        chosenPath = url.path
+        checkResult = nil
+    }
+
+    private func check() async {
+        guard let codex = CodexAgent.locate(chosen: chosenPath) else { return }
+        checking = true
+        defer { checking = false }
+        let prompt = NotesPrompt(meeting: Meeting(title: "", durationSeconds: 60), segments: [
+            TranscriptSegment(id: 1, meetingId: "", speakerLabel: "A", source: .mic, startTime: 0, endTime: 5,
+                              text: "Shall we have the chess club picnic on Saturday? I will bring the boards."),
+            TranscriptSegment(id: 2, meetingId: "", speakerLabel: "B", source: .system, startTime: 5, endTime: 9,
+                              text: "Yes, Saturday at noon. I will bring lemonade."),
+        ])
+        do {
+            let reply = try NotesReply(json: await CodexAgent.ask(prompt, executable: codex), prompt: prompt, meetingId: "")
+            checkResult = "Works. Codex answered: \(reply.title)"
+            // Whatever stopped the queue is gone.
+            appState.notes.resume()
+            appState.runNotes()
+        } catch {
+            checkResult = (error as? NotesFailure ?? .badAnswer).message
+        }
+    }
+}
+
 private struct MeetingsSection: View {
     @Environment(AppState.self) private var appState
     @AppStorage(MeetingAutomation.detectionEnabledKey)
@@ -763,6 +857,8 @@ private struct MeetingsSection: View {
             if detectionEnabled {
                 CalendarGroup()
             }
+
+            NotesGroup()
         }
     }
 
@@ -859,7 +955,7 @@ private struct TranscriptSection: View {
                 }
                 SettingsRow(
                     label: "Vocabulary",
-                    caption: "Fixes how terms and names are spelled. Edits apply to the next processing and dictation; for an older meeting use Reprocess."
+                    caption: "Fixes how terms and names are spelled, one «term: alias, alias» per line. An alias may be several words. Words of 6 letters or fewer must match exactly, longer ones also match in other forms. Edits apply to the next processing and dictation; for an older meeting use Reprocess."
                 ) {
                     Button("Open") {
                         _ = TermNormalizer.loadVocabulary() // seeds the file from the template if missing
@@ -1425,7 +1521,7 @@ private struct PrivacySection: View {
                                 await refresh()
                             }
                         }
-                        .buttonStyle(.vedivoxGhost)
+                        .buttonStyle(VedivoxGhostButtonStyle(showsProgress: checkingSystemAudio))
                         .disabled(checkingSystemAudio)
                     case .openSettings:
                         OpenSystemSettingsButton(url: url)
