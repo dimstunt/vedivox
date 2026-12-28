@@ -207,12 +207,10 @@ struct TranscriptView: View {
                         Image(systemName: editMode ? "square.and.pencil.circle.fill" : "square.and.pencil")
                             .frame(width: 18, height: 18)
                         Text("Edit speakers")
-                            .vedivoxFont(.caption)
                             .fixedSize()
                     }
-                    .foregroundStyle(editMode ? Color.Vedivox.accentText : Color.Vedivox.fgSecondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.vedivoxToolbar(active: editMode))
                 .help(editMode ? "Exit edit mode" : "Select segments to reassign their speaker or hide them")
 
                 if !viewModel.uniqueSpeakerLabels.isEmpty {
@@ -229,11 +227,10 @@ struct TranscriptView: View {
 
                 // one track's lines, and the whole mic track out of the transcript and back.
                 if viewModel.hasBothTracks {
-                    TrackSwitcher(
-                        selected: viewModel.trackFilter,
-                        label: { $0 == .mix ? "All" : $0.rawValue },
-                        help: { $0 == .mix ? "Lines of both tracks" : "\($0.rawValue) lines only" },
-                        choose: { viewModel.trackFilter = $0 }
+                    VedivoxSegments(
+                        selection: $viewModel.trackFilter,
+                        options: AudioTrack.switcherOrder.map { ($0, $0 == .mix ? "All" : $0.rawValue) },
+                        help: { $0 == .mix ? "Lines of both tracks" : "\($0.rawValue) lines only" }
                     )
                     .accessibilityIdentifier("transcript.trackFilter")
                     if viewModel.trackFilter == .mic {
@@ -265,7 +262,6 @@ struct TranscriptView: View {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(Color.Vedivox.fgSecondary)
                     TextField("Search transcript", text: $viewModel.searchText)
-                        .textFieldStyle(.plain)
                         .vedivoxFont(.row)
                         .frame(width: 180)
                         // Esc clears the query, the next one leaves the field (#6).
@@ -283,10 +279,7 @@ struct TranscriptView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, VedivoxSpace.m)
-                .padding(.vertical, VedivoxSpace.s)
-                .background(Color.Vedivox.bgInput, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
-                .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.s).strokeBorder(Color.Vedivox.lineSoft))
+                .vedivoxField()
             }
             .padding(.horizontal)
             .padding(.vertical, VedivoxSpace.xs)
@@ -885,12 +878,7 @@ private struct ReprocessPopoverContent: View {
             Divider()
 
             LabeledContent("Speaker echo") {
-                Picker("", selection: $echoMode) {
-                    ForEach(EchoMode.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                VedivoxSegments(selection: $echoMode, options: EchoMode.allCases.map { ($0, $0.rawValue) })
             }
             .vedivoxFont(.row)
             .help("Mutes the mic track while system audio is playing — for calls without headphones. Auto detects speakers by channel correlation.")
@@ -920,16 +908,10 @@ private struct EditModeBar: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: VedivoxSpace.l) {
-                Picker("", selection: Binding(
+                VedivoxSegments(selection: Binding(
                     get: { viewModel.editMode ?? .split },
                     set: { viewModel.enterEditMode($0) }
-                )) {
-                    Text("Split").tag(MeetingDetailViewModel.EditMode.split)
-                    Text("Trim").tag(MeetingDetailViewModel.EditMode.trim)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .fixedSize()
+                ), options: [(MeetingDetailViewModel.EditMode.split, "Split"), (.trim, "Trim")])
 
                 Divider().frame(height: 20)
 
@@ -953,7 +935,7 @@ private struct EditModeBar: View {
             }
             .padding(.horizontal)
             .padding(.vertical, VedivoxSpace.m)
-            .background(Color.Vedivox.bgHover)
+            .background(Color.Vedivox.bgSidebar)
 
             Divider()
         }
@@ -1127,7 +1109,7 @@ private struct TranscriptSegmentsList: View {
                 Text(failureDescription)
             } actions: {
                 if let id = viewModel.meeting?.id {
-                    Button("Reprocess") { Task { await appState.reprocessMeeting(id) } }
+                    Button("Reprocess") { Task { await appState.reprocessMeeting(id) } }.buttonStyle(.vedivoxGhost)
                 }
             }
         case .done:

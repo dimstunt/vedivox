@@ -15,8 +15,8 @@ closed V, and the dot sits on its tip in a ring of plate colour. Every other siz
 the big drawing. Files of 32 px and less have no shadow and their plate edges on the
 pixel grid. The status bar draws the small cut in Swift, `MenuBarGlyph.swift`.
 
-Coordinates are the 1024 canvas of the macOS icon grid. Colours are the Ink palette's
-dark tokens as sRGB: plate `bg`, rim `line`, yellow `accent`, paper, `recording`.
+Coordinates are the 1024 canvas of the macOS icon grid. Colours are the mark's own, not
+the app's tokens: plate, rim, yellow, paper, the recording red.
 """
 
 import math

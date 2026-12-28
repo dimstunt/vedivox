@@ -2,9 +2,8 @@ import Foundation
 import XCTest
 
 /// Views take colour only from the design system's tokens (`Color.Vedivox.*`,
-///). A system grey or a literal colour in a view ignores the palette
-/// and the theme: it looks right in the one combination it was written in and
-/// wrong in the other three. Scans the sources, so it runs in the headless
+///). A system grey or a literal colour in a view ignores the theme: it looks right in
+/// the one it was written in and wrong in the other. Scans the sources, so it runs in the headless
 /// `make test` gate without compiling a single view.
 final class DesignSystemLiteralTests: XCTestCase {
 

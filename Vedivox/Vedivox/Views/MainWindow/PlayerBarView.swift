@@ -77,11 +77,8 @@ struct PlayerBarView: View {
         Button(action: onPlayPause) {
             Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.Vedivox.accentFg)
-                .frame(width: 28, height: 28)
-                .background(Color.Vedivox.accent, in: Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vedivoxPlay)
         .help(isPlaying ? "Pause (Space)" : "Play (Space)")
     }
 
@@ -92,10 +89,8 @@ struct PlayerBarView: View {
             } label: {
                 Image(systemName: "tortoise.fill")
                     .font(.system(size: 9))
-                    .foregroundStyle(Color.Vedivox.fgSecondary)
-                    .frame(width: 20, height: 20)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.vedivoxIcon)
             .disabled(playbackRate <= Self.ratePresets.first!)
             .help("Slower\(Self.shortcutHint(.playerSlower))")
 
@@ -120,17 +115,19 @@ struct PlayerBarView: View {
             } label: {
                 Image(systemName: "hare.fill")
                     .font(.system(size: 9))
-                    .foregroundStyle(Color.Vedivox.fgSecondary)
-                    .frame(width: 20, height: 20)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.vedivoxIcon)
             .disabled(playbackRate >= Self.ratePresets.last!)
             .help("Faster\(Self.shortcutHint(.playerFaster))")
         }
     }
 
     private var trackSwitcher: some View {
-        TrackSwitcher(selected: activeTrack, label: \.shortLabel, help: \.help, choose: onTrackChange)
+        VedivoxSegments(
+            selection: Binding(get: { activeTrack }, set: onTrackChange),
+            options: AudioTrack.switcherOrder.map { ($0, $0.shortLabel) },
+            help: \.help
+        )
     }
 
     // MARK: - Waveform data
@@ -189,40 +186,6 @@ struct PlayerBarView: View {
         if rate == 1.0 { return "  · normal" }
         if rate == 1.5 { return "  · recommended" }
         return ""
-    }
-}
-
-/// Mix / Mic / Sys in the player; All / Mic / System over the transcript.
-struct TrackSwitcher: View {
-    let selected: AudioTrack
-    let label: (AudioTrack) -> String
-    let help: (AudioTrack) -> String
-    let choose: (AudioTrack) -> Void
-
-    var body: some View {
-        HStack(spacing: VedivoxSpace.xxs) {
-            ForEach(AudioTrack.switcherOrder, id: \.self) { track in
-                Button {
-                    choose(track)
-                } label: {
-                    Text(label(track))
-                        .vedivoxFont(.label)
-                        .fixedSize()
-                        .foregroundStyle(track == selected ? Color.Vedivox.accentFg : Color.Vedivox.fgSecondary)
-                        .padding(.horizontal, VedivoxSpace.m)
-                        .padding(.vertical, VedivoxSpace.xs)
-                        .background(
-                            track == selected ? Color.Vedivox.accent : .clear,
-                            in: RoundedRectangle(cornerRadius: VedivoxRadius.s)
-                        )
-                }
-                .buttonStyle(.plain)
-                .help(help(track))
-            }
-        }
-        .padding(VedivoxSpace.xxs)
-        .background(Color.Vedivox.bgCard, in: RoundedRectangle(cornerRadius: VedivoxRadius.m))
-        .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.m).strokeBorder(Color.Vedivox.lineSoft))
     }
 }
 

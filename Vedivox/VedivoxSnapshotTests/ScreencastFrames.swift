@@ -49,7 +49,7 @@ extension ScreenSnapshotTests {
         ]
         let model = LiveTranscriptScreenModel()
         model.show([])
-        try await render(size: CGSize(width: 760, height: 320), palette: .ink, dark: dark, {
+        try await render(size: CGSize(width: 760, height: 320), dark: dark, {
             (LiveTranscriptContent(model: model), { () async in })
         }, use: { view in
             for (index, turns) in steps.enumerated() {
@@ -66,7 +66,7 @@ extension ScreenSnapshotTests {
     private func transcriptFrames(to out: String, dark: Bool) async throws {
         let theme = dark ? "dark" : "light"
         let viewModel = MeetingDetailViewModel()
-        try await render(size: CGSize(width: 1180, height: 640), palette: .ink, dark: dark, {
+        try await render(size: CGSize(width: 1180, height: 640), dark: dark, {
             (TranscriptHarness(viewModel: viewModel, editMode: false), { () async in
                 let length = viewModel.segments.map(\.endTime).max() ?? 0
                 viewModel.meeting?.durationSeconds = length
@@ -108,7 +108,7 @@ extension ScreenSnapshotTests {
     /// The HUD sized by its content, as `DictationHUDController` shows it,
     /// one frame per word of an English draft.
     private func hudFrames(to out: String) throws {
-        Self.setForThisProcess([VedivoxPalette.defaultsKey: VedivoxPalette.ink.rawValue, "voxTheme": VedivoxTheme.dark.rawValue])
+        Self.setForThisProcess(["voxTheme": VedivoxTheme.dark.rawValue])
         let words = "Thursday works for us. The migration is done, I checked the row counts this morning."
             .split(separator: " ")
         for count in 0 ... words.count {

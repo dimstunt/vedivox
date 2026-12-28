@@ -316,7 +316,7 @@ final class AppState {
     }
 
     init() {
-        // Before the window reads the palette (VedivoxApp's @AppStorage).
+        // Before anything reads the settings.
         PreviousDefaults.pinIfNeeded(legacy: UserDefaults.standard.persistentDomain(forName: LegacyNames.bundleIdentifier))
         AppShortcuts.migrateLegacyRateKeys()
         Self.logBuild()

@@ -41,7 +41,7 @@ struct OnboardingView: View {
         .frame(width: 460)
         .padding(VedivoxSpace.xxxl)
         .background(Color.Vedivox.bgCard, in: RoundedRectangle(cornerRadius: VedivoxRadius.l))
-        .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.l).strokeBorder(Color.Vedivox.line))
+        .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.l).strokeBorder(Color.Vedivox.lineSoft))
         .shadow(radius: 30) // shadow-modal
     }
 

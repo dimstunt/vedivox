@@ -10,6 +10,7 @@ final class RemovedSettingsTests: XCTestCase {
         "recordMicrophone": false,
         "recordSystemAudio": false,
         "voxDensity": "cozy",
+        "voxPalette": "dimstunt",
     ]
 
     func testNoViewReadsARemovedKey() throws {
@@ -38,7 +39,7 @@ final class RemovedSettingsTests: XCTestCase {
 
         PreviousDefaults.pinIfNeeded(defaults)
 
-        XCTAssertEqual(defaults.string(forKey: "voxPalette"), "ink")
         XCTAssertEqual(defaults.string(forKey: "defaultLanguage"), "ru", "a removed key is left as it was")
+        XCTAssertEqual(defaults.string(forKey: "voxPalette"), "dimstunt", "the palette choice too")
     }
 }

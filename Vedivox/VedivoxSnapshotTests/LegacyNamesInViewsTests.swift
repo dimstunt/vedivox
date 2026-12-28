@@ -1,22 +1,9 @@
 import SwiftUI
 import XCTest
 
-/// The view layer's share of what the old name left behind: a palette choice
-/// stored under its old name, and the links the app wrote into descriptions.
+/// The view layer's share of what the old name left behind: the links
+/// the app wrote into descriptions.
 final class LegacyNamesInViewsTests: XCTestCase {
-
-    func testAStoredPaletteChoiceIsReadUnderItsNewName() {
-        XCTAssertEqual(VedivoxPalette(rawValue: "vox"), .mono)
-        XCTAssertEqual(VedivoxPalette(rawValue: "dimstunt"), .ink)
-        XCTAssertEqual(VedivoxPalette(rawValue: "mono"), .mono)
-        XCTAssertEqual(VedivoxPalette(rawValue: "ink"), .ink)
-        XCTAssertNil(VedivoxPalette(rawValue: "sepia"))
-    }
-
-    func testAPaletteChoiceIsWrittenUnderItsNewName() {
-        XCTAssertEqual(VedivoxPalette.allCases.map(\.rawValue), ["mono", "ink"])
-        XCTAssertEqual(VedivoxPalette.allCases.map(\.label), ["Mono", "Ink & Yellow"])
-    }
 
     /// Descriptions written before the rename are in every library that came
     /// over; their timecodes and speaker mentions have to stay live.

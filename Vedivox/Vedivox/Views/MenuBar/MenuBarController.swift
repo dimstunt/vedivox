@@ -95,12 +95,6 @@ final class MenuBarController: NSObject {
         statusItem = nil
     }
 
-    /// The coloured icon states bake `Color.Vedivox` into the image, so a palette
-    /// switch has to redraw it; the main window rebuilds on its own.
-    func paletteDidChange() {
-        updateIcon()
-    }
-
     func updateState(_ newState: State) {
         state = newState
         updateIcon()

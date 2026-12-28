@@ -154,7 +154,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.dimstunt.VedivoxCoreTests
         CODE_SIGN_IDENTITY: "Apple Development"
 
-  # Offscreen snapshots of the main screens in every palette × theme
+  # Offscreen snapshots of the main screens in both themes
   # `make test-snapshots`. Unhosted on purpose: a hosted bundle
   # runs inside Vedivox.app, which opens a window, activates, takes the data
   # directory lock and shares the com.dimstunt.Vedivox defaults with the installed

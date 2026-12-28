@@ -58,7 +58,6 @@ struct SpeakerFilterPopover: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Color.Vedivox.fgSecondary)
                 TextField("Search speakers", text: $query)
-                    .textFieldStyle(.plain)
                     .vedivoxFont(.row)
                     .focused($searchFocused)
                 if !query.isEmpty {
@@ -69,9 +68,7 @@ struct SpeakerFilterPopover: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, VedivoxSpace.m)
-            .padding(.vertical, VedivoxSpace.s)
-            .background(Color.Vedivox.bgInput, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
+            .vedivoxField()
 
             if !selectedIds.isEmpty {
                 Button("Clear (\(selectedIds.count))") { selectedIds.removeAll() }
@@ -209,12 +206,7 @@ private struct SpeakerRow: View {
             }
             .padding(.horizontal, VedivoxSpace.s)
             .padding(.vertical, VedivoxSpace.xs)
-            .contentShape(Rectangle())
-            .background(
-                RoundedRectangle(cornerRadius: VedivoxRadius.xs)
-                    .fill(isSelected ? Color.Vedivox.bgActive : Color.clear)
-            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vedivoxRow(active: isSelected))
     }
 }

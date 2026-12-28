@@ -12,7 +12,7 @@ import XCTest
 ///
 /// Lives in the unhosted VedivoxSnapshotTests (moved from VedivoxTests): the
 /// row prints its date through TimeZone.current and Locale.current, so zone,
-/// locale, palette and theme are pinned here, the same way as ScreenSnapshotTests,
+/// locale and theme are pinned here, the same way as ScreenSnapshotTests,
 /// and `make test-snapshots` checks it without the app as a test host.
 @MainActor
 final class DictationRowSnapshotTests: XCTestCase {
@@ -28,15 +28,15 @@ final class DictationRowSnapshotTests: XCTestCase {
         super.setUp()
         // Same pin as ScreenSnapshotTests.state(): UTC−3 without DST, US English
         // with Portugal's formats (24 h). The argument domain is this process's
-        // alone and outranks the xctest tool's shared defaults; palette and theme
-        // too, since ScreenSnapshotTests leaves the last palette it drew there.
+        // alone and outranks the xctest tool's shared defaults; the theme
+        // too, since ScreenSnapshotTests leaves the last one it drew there.
         setenv("TZ", "America/Montevideo", 1)
         tzset()
         NSTimeZone.resetSystemTimeZone()
         let defaults = UserDefaults.standard
         let domain = defaults.volatileDomain(forName: UserDefaults.argumentDomain).merging([
             "AppleLocale": "en_US@rg=ptzzzz", "AppleLanguages": ["en"],
-            VedivoxPalette.defaultsKey: VedivoxPalette.mono.rawValue, "voxTheme": VedivoxTheme.light.rawValue,
+            "voxTheme": VedivoxTheme.light.rawValue,
         ]) { $1 }
         defaults.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
     }

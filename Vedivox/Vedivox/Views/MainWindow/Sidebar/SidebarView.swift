@@ -74,7 +74,6 @@ struct SidebarView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Color.Vedivox.fgSecondary)
                 TextField("Search meetings", text: $searchText)
-                    .textFieldStyle(.plain)
                     .vedivoxFont(.row)
                     .focused(focus, equals: .search)
                     .accessibilityIdentifier("sidebar.search")
@@ -124,9 +123,7 @@ struct SidebarView: View {
                     )
                 }
             }
-            .padding(.horizontal, VedivoxSpace.m)
-            .padding(.vertical, VedivoxSpace.s)
-            .background(Color.Vedivox.bgInput, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
+            .vedivoxField()
         }
         .padding(VedivoxSpace.l)
     }

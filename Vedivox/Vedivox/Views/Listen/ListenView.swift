@@ -197,6 +197,7 @@ struct ListenView: View {
                         .frame(width: 12)
                     Text("\(item.heading) · \(Self.duration(item.seconds))")
                         .vedivoxFont(.row)
+                        .fontWeight(isSelected ? .semibold : nil)
                         .lineLimit(1)
                     Spacer(minLength: VedivoxSpace.m)
                     if let best = item.candidates.first {

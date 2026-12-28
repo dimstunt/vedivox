@@ -4,9 +4,9 @@ import Observation
 /// The «N meetings were not processed» offer: its state and the
 /// one run of Reprocess over the meetings it names.
 ///
-/// Held by AppState, not by the banner. The main window is rebuilt on ⌘W and
-/// on a palette switch while a run goes on: a banner that kept "running" in
-/// its own `@State` came back with Reprocess enabled, and «Not Now» forgotten.
+/// Held by AppState, not by the banner. The main window is rebuilt after ⌘W
+/// while a run goes on: a banner that kept "running" in its own
+/// `@State` came back with Reprocess enabled, and «Not Now» forgotten.
 @MainActor @Observable
 final class FailedMeetingsOffer {
     /// «Not Now», until the next launch.
