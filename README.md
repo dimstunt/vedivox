@@ -153,7 +153,8 @@ adds and removes excluded intervals. It does not record, and has no counterpart 
 `import_file`, `import_youtube`, `list_series`, `create_series`, `mark_excluded`, `unmark`,
 `list_marks`.
 
-Point an MCP client at the binary by its full path:
+Point an MCP client at the binary by its full path (Settings → Agents → Copy MCP configuration
+gives this text with the path of your copy of the app):
 
 ```json
 {
@@ -195,7 +196,7 @@ The exceptions, so the claim stays honest:
   your meetings is sent. An update downloads from GitHub only when you click Install,
   and its signature is checked before it replaces the app. Turn the check off in
   Settings → About.
-- If you turn on **Title and summary** in Settings → Meetings, Vedivox runs the Codex command
+- If you turn on **Title and summary** in Settings → Agents, Vedivox runs the Codex command
   line you installed after each new meeting, and Codex sends the transcript, speakers' names
   included, to OpenAI under your account. Audio, voice profiles, hidden lines, and meetings
   or series marked "Never send" stay on the Mac. See

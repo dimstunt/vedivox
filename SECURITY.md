@@ -31,7 +31,7 @@ including Vedivox's data directory, so a stricter socket would mostly add fricti
 
 ## Titles and summaries through Codex
 
-Off until you agree to it in Settings → Meetings. Vedivox starts `codex app-server` without a
+Off until you agree to it in Settings → Agents. Vedivox starts `codex app-server` without a
 shell, in an empty temporary folder, with only `PATH`, `HOME`, `USER`, `TMPDIR` and `CODEX_HOME`
 set, and asks for an ephemeral thread with `isolatedDynamicTools`: no tools, no MCP servers, no
 `AGENTS.md`, skills or other instructions of yours. The transcript is sent only after Codex

@@ -198,14 +198,27 @@ final class ScreenSnapshotTests: XCTestCase {
     func testSettingsMeetingsDetecting() async throws {
         Self.setForThisProcess([MeetingAutomation.detectionEnabledKey: true])
         defer { Self.setForThisProcess([MeetingAutomation.detectionEnabledKey: false]) }
-        try await snapshotSettings(.meetings, height: 665)
+        try await snapshotSettings(.meetings, height: 1010)
     }
 
     func testSettingsTranscript() async throws { try await snapshotSettings(.transcript, height: 720) }
-    func testSettingsDictation() async throws { try await snapshotSettings(.dictation, height: 480) }
+    func testSettingsDictation() async throws { try await snapshotSettings(.dictation, height: 700) }
     func testSettingsMyVoice() async throws { try await snapshotSettings(.myVoice, height: 480) }
-    func testSettingsShortcuts() async throws { try await snapshotSettings(.shortcuts, height: 1830) }
+    func testSettingsShortcuts() async throws { try await snapshotSettings(.shortcuts, height: 2160) }
     func testSettingsPrivacy() async throws { try await snapshotSettings(.privacy, height: 620) }
+    func testSettingsAgents() async throws { try await snapshotSettings(.agents, height: 620) }
+    /// Codex chosen, with a command every Mac has in place of a real one: the row shows its path.
+    func testSettingsAgentsCodex() async throws {
+        Self.setForThisProcess([NotesAgent.defaultsKey: NotesAgent.codex.rawValue, CodexAgent.pathKey: "/usr/bin/true"])
+        defer { Self.setForThisProcess([NotesAgent.defaultsKey: NotesAgent.off.rawValue, CodexAgent.pathKey: ""]) }
+        try await snapshotSettings(.agents, height: 730, name: "settings-agents-codex")
+    }
+
+    /// The narrowest pane, the window's 1210 pt less a sidebar of 320: all the tabs fit.
+    func testSettingsNarrowest() async throws {
+        try await snapshotSettings(.dictation, width: 890, height: 500, name: "settings-narrowest")
+    }
+
     func testSettingsAbout() async throws { try await snapshotSettings(.about, height: 640) }
     /// A full-screen window: the column stands in the middle of the pane.
     func testSettingsGeneralWide() async throws {

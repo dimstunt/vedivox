@@ -220,7 +220,7 @@ Only when the cursor is not in a text field:
 
 ## Title and summary through Codex
 
-Off by default. **Settings → Meetings → Title and summary → Codex** turns it on after asking for
+Off by default. **Settings → Agents → Title and summary → Codex** turns it on after asking for
 your consent: from then on Vedivox gives the transcript of each new meeting to the `codex` command
 you have installed and signed in, and writes back a title, a summary, decisions, action items and
 topics with timecodes. The text goes to OpenAI under your account and counts toward your plan.
@@ -322,6 +322,8 @@ automatic database backups made before an update.
   `bin`) holds links to them, so an update brings new commands too. At launch Vedivox turns old
   copies of them in `~/.local/bin` into such links; a program of yours under these names is left
   alone.
+- **Settings → Agents** copies the MCP configuration, the path of the `vedivox` command and the
+  commands that install the Claude Code skills. It only fills the clipboard; you paste them.
 - Turn the daily check off in **Settings → About → Check for updates**; **Check Now** there
   looks once regardless.
 
@@ -330,7 +332,7 @@ automatic database backups made before an update.
 - Logs: **Settings → Storage → Logs → Open Folder**. More detail:
   **Settings → Storage → Debug logging**.
 - Something that needs a macOS permission does nothing (no system audio, dictation not typed,
-  no notifications): **Settings → Privacy & Permissions** lists each permission Vedivox uses, with
+  no notifications): **Settings → Privacy** lists each permission Vedivox uses, with
   Open Settings. System audio and Automation are not reported by macOS. **Check** next to System
   audio asks macOS and listens for a test sound too quiet to hear; silence means it is most
   likely off. A recording that hears the other side confirms it too. A recording without system

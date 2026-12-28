@@ -7,7 +7,7 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Added
 
-- **Title and summary through your own Codex**, off by default (Settings → Meetings). After you
+- **Title and summary through your own Codex**, off by default (Settings → Agents). After you
   agree, each new meeting's transcript, speakers' names included, goes to the Codex command line
   you have installed, and Vedivox writes the title, summary, decisions, action items and topics it
   returns. Codex runs without tools, hidden lines are not sent, any meeting or series can be kept
@@ -18,6 +18,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Changed
 
+- **Settings have tabs on top, cards and pictures.** The sections are a row of tabs, the settings
+  stand in cards, and the theme and the sound while dictating are chosen by pictures. A new section,
+  Agents, copies what Claude Code or another agent needs to read your meetings, and
+  holds Title and summary. Privacy & Permissions is called Privacy. No setting changed its value.
 - **One look instead of two palettes**: a lighter ground, field and button edges you can see, and an
   ink main button in both themes. The Palette setting is gone; whichever was chosen, the app opens
   with the new colors. Buttons now answer to the pointer, a press and keyboard focus the same way

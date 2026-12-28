@@ -5,6 +5,8 @@ import SwiftUI
 // not used. `overline` is the font only — SectionHeader adds uppercase and
 // tracking, since a `.textCase` set here would override an outer one.
 enum VedivoxFont {
+    /// The banner of Settings → Agents.
+    case hero
     case header
     case title
     case transcript
@@ -19,6 +21,7 @@ enum VedivoxFont {
 
     var swiftUIFont: Font {
         switch self {
+        case .hero: .system(size: 30, weight: .bold)
         case .header: .system(size: 22, weight: .semibold)
         case .title: .system(size: 17, weight: .semibold)
         case .transcript: .system(size: 14, weight: .regular)
