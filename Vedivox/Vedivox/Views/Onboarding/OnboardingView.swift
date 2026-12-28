@@ -208,7 +208,6 @@ struct OnboardingView: View {
             VStack(spacing: VedivoxSpace.l) {
                 Toggle("Detect calls automatically", isOn: $enableDetection)
                     .toggleStyle(.switch)
-                    .tint(Color.Vedivox.accent)
                 if enableDetection {
                     // Otherwise the question comes up the first time detection
                     // looks at a browser — on 2026-11-17, an hour into the evening.

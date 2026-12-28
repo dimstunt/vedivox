@@ -12,7 +12,7 @@ A strip 5 pt wide stands to the left of the time. Its color says who speaks. The
 |---|---|
 | `ink` | Text, and the fill of the main button |
 | `muted` | Secondary text |
-| `control` | The edge of a field, button or checkbox |
+| `control` | The edge of a field, button or checkbox, and the fill of a switch that is on |
 | `line` | A divider, never the only edge of a control |
 | `now` | Happens right now: a live recording |
 | `mark` | A found word |

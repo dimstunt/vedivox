@@ -186,11 +186,13 @@ struct VedivoxApp: App {
         WindowGroup(id: "main") {
             ContentView()
                 .environment(appState)
+                // System switches, checkboxes and sliders: a middle tone, because the knob of a switch
+                // stays white in the dark theme too, and `accent` is almost white there.
+                .tint(Color.Vedivox.line)
                 // The theme reaches the window only through NSApp.appearance
                 // (applyToApp below), never .preferredColorScheme: after Light,
                 // .preferredColorScheme(nil) left the window light instead of
                 // following macOS for System.
-                .tint(Color.Vedivox.accent)
                 .vedivoxWindowBackground()
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 .onChange(of: vedivoxTheme, initial: true) { _, theme in
