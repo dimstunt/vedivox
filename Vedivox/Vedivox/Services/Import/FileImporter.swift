@@ -80,6 +80,7 @@ enum FileImporter {
                 try await pipeline.processImportedFile(meetingId: meetingId, fileURL: destURL)
                 appState.transcriptVersion += 1
                 await appState.loadMeetings()
+                await appState.queueNotes(meetingId)
             } catch {
                 Log.error("Import transcription failed: \(error)")
                 appState.transcriptVersion += 1

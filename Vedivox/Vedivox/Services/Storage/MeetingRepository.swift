@@ -33,8 +33,15 @@ struct MeetingRepository {
 
     /// Insert a new meeting and give it a series by auto-rule right away — a
     /// meeting nobody renames used to stay outside its series.
-    func create(_ meeting: Meeting) async throws {
-        try await save(meeting)
+    /// `placeholderTitle`: the title is the app's own («Recording», «Zoom»), so
+    /// an agent may replace it.
+    func create(_ meeting: Meeting, placeholderTitle: Bool = false) async throws {
+        try await db.writer.write { db in
+            try meeting.save(db)
+            if placeholderTitle {
+                try db.execute(sql: "UPDATE meetings SET generatedTitle = title WHERE id = ?", arguments: [meeting.id])
+            }
+        }
         try? await SeriesRepository(db: db).applyAutoRule(meetingId: meeting.id, title: meeting.title)
     }
 
@@ -452,19 +459,29 @@ struct MeetingRepository {
 
     // MARK: - Series & Rename
 
+    /// The user's own text from here on: an agent no longer replaces it.
     func updateDescription(_ id: String, description: String?) async throws {
         try await db.writer.write { db in
             try db.execute(
-                sql: "UPDATE meetings SET description = ? WHERE id = ?",
+                sql: """
+                    UPDATE meetings SET description = ?1,
+                        generatedDescription = CASE WHEN description IS ?1 THEN generatedDescription END
+                    WHERE id = ?2
+                    """,
                 arguments: [description, id]
             )
         }
     }
 
+    /// The user's own title from here on: an agent no longer replaces it.
     func updateTitle(_ id: String, title: String) async throws {
         try await db.writer.write { db in
             try db.execute(
-                sql: "UPDATE meetings SET title = ? WHERE id = ?",
+                sql: """
+                    UPDATE meetings SET title = ?1,
+                        generatedTitle = CASE WHEN title = ?1 THEN generatedTitle END
+                    WHERE id = ?2
+                    """,
                 arguments: [title, id]
             )
         }
@@ -528,6 +545,20 @@ struct MeetingRepository {
     }
 
     // MARK: - Split
+
+    /// Speech moved between meetings takes «Never send» with it, whether the
+    /// meeting itself was kept out or its series. Only ever sets the flag.
+    private static func copyNeverSend(_ db: Database, from source: String, to target: String) throws {
+        try db.execute(
+            sql: """
+                UPDATE meetings SET neverSend = 1 WHERE id = ? AND EXISTS (
+                    SELECT 1 FROM meetings m LEFT JOIN meeting_series s ON s.id = m.seriesId
+                    WHERE m.id = ? AND (m.neverSend OR s.neverSend)
+                )
+                """,
+            arguments: [target, source]
+        )
+    }
 
     /// Split a meeting at a given time. Returns (meeting1, meeting2).
     /// Audio files are trimmed; originals saved as `*_presplit.m4a`.
@@ -609,6 +640,7 @@ struct MeetingRepository {
                 meeting1.systemAudioPath = meeting1.systemAudioPath.map { _ in audioDir1.appendingPathComponent("system.m4a").path }
                 try meeting1.update(db)
                 try meeting2.insert(db)
+                try Self.copyNeverSend(db, from: meetingId, to: meeting2Id)
 
                 // Segments past the split point move to meeting2, shifted.
                 for var seg in try Self.segments(db, for: meetingId) where seg.startTime >= atTime {
@@ -726,6 +758,7 @@ struct MeetingRepository {
         // Move sibling segments back (shift times by +splitTime)
         let siblingSegments = try await segments(for: siblingId)
         try await db.writer.write { db in
+            try Self.copyNeverSend(db, from: siblingId, to: meetingId)
             for seg in siblingSegments {
                 if let id = seg.id {
                     try db.execute(
@@ -1247,6 +1280,7 @@ struct MeetingRepository {
                         """, arguments: [earlyId, lateId, speakerId, earlyId, speakerId])
                 }
                 try meeting1.update(db)
+                try Self.copyNeverSend(db, from: lateId, to: earlyId)
                 try db.execute(sql: "DELETE FROM meeting_speakers WHERE meetingId = ?", arguments: [lateId])
                 try db.execute(
                     sql: "INSERT OR IGNORE INTO meeting_tags (meetingId, tagId) SELECT ?, tagId FROM meeting_tags WHERE meetingId = ?",
@@ -1466,6 +1500,7 @@ struct MeetingRepository {
             // One transaction, meeting2 first: its segments reference its row.
             try await db.writer.write { db in
                 try meeting2.insert(db)
+                try Self.copyNeverSend(db, from: meetingId, to: meeting2Id)
                 for tagId in meeting2TagIds {
                     // A tag deleted since the merge is not brought back.
                     try db.execute(

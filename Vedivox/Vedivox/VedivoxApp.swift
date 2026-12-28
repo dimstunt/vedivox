@@ -302,6 +302,7 @@ struct VedivoxApp: App {
                         // called nothing and no meeting was detected.
                         await appState.recoverOrphanedRecordings(orphans)
                         appState.runOwnerChangeReprocess()
+                        appState.runNotes()
                     }
                 }
                 .onDrop(of: [.fileURL], isTargeted: nil) { providers in

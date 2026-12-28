@@ -452,6 +452,23 @@ final class ForeignVoicePolicyTests: XCTestCase {
         XCTAssertTrue(kept.isEmpty)
     }
 
+    /// Nothing was hidden, so the question stays open: a stored «hidden» would
+    /// let the summary agent have the foreign lines.
+    func testHide_thatFails_leavesTheQuestionOpen() async throws {
+        let f = try await makeFixture()
+        try await f.db.writer.write { db in
+            try db.execute(sql: """
+                CREATE TRIGGER no_marks BEFORE INSERT ON meeting_marks BEGIN SELECT RAISE(ABORT, 'full'); END
+                """)
+        }
+        do {
+            try await f.policy.decide(.hidden, meetingId: f.meeting.id)
+            XCTFail("the marks could not be stored")
+        } catch {}
+        let ruling = try await decision(f)
+        XCTAssertEqual(ruling, .undecided)
+    }
+
     /// Builds up to 0.6.1 wrote the answer as manual marks, which cannot be told
     /// from the user's own. They keep their effect: an old «keep» stays visible,
     /// an old «hide» stays hidden and is not offered as something «keep» restores.

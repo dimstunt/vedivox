@@ -365,7 +365,7 @@ final class DatabaseMigrationTests: XCTestCase {
             "v23-reconcile-meeting-speakers", "v24-mark-text", "v25-drop-empty-segments",
             "v26-speaker-verdicts", "v27-segments-voice-index", "v28-library-paths-under-the-new-name",
             "v29-meeting-status-reason", "v30-drop-action-items", "v31-drop-extracting-status",
-            "v32-dictation-awaiting-transcription", "v33-dictation-silent-input",
+            "v32-dictation-awaiting-transcription", "v33-dictation-silent-input", "v34-generated-notes",
         ])
     }
 
