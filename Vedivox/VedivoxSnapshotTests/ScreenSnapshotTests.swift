@@ -79,6 +79,20 @@ final class ScreenSnapshotTests: XCTestCase {
         try await snapshotTranscript("transcript-mic-track", editMode: false, track: .mic)
     }
 
+    /// Hidden lines shown again, dimmed, and a dictation between the lines, with no search.
+    func testTranscriptHidden() async throws {
+        _ = try await Self.state()
+        try await snapshotAllThemes("transcript-hidden", size: CGSize(width: 1180, height: 720)) {
+            let viewModel = MeetingDetailViewModel()
+            return (TranscriptHarness(viewModel: viewModel, editMode: false), { () async in
+                guard viewModel.segments.count > 2 else { return }
+                viewModel.segments[2].isExcluded = true
+                viewModel.showExcluded = true
+                viewModel.dictations = [MeetingMark(meetingId: Self.meetingId, startTime: 46, text: "Reply to the vendor after lunch.")]
+            })
+        }
+    }
+
     /// A meeting being processed: the actions are dimmed, «Processing…» is not.
     func testTranscriptProcessing() async throws {
         try await snapshotTranscript("transcript-processing", editMode: false, status: .transcribing)

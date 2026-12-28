@@ -41,7 +41,7 @@ SIZES = {
         "space-l": "l", "space-xl": "xl", "space-2xl": "xxl", "space-3xl": "xxxl",
     },
     "VedivoxRadius": {"radius": "s"},
-    "VedivoxSize": {"control-height": "control"},
+    "VedivoxSize": {"control-height": "control", "strip": "strip"},
 }
 
 
