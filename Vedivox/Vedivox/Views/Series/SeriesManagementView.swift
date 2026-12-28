@@ -614,7 +614,7 @@ private struct SeriesEditorSheet: View {
                 if !isNew, NotesAgent.current != .off {
                     GridRow {
                         label("Summaries")
-                        Toggle("Never send these meetings to Codex", isOn: Binding(
+                        Toggle("Never send these meetings to an AI agent", isOn: Binding(
                             get: { neverSend ?? false }, set: { neverSend = $0 }
                         ))
                         .disabled(neverSend == nil)

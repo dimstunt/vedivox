@@ -180,7 +180,7 @@ Recording, transcription and speaker recognition run on the Mac with Core ML.
 Audio, transcripts, voice profiles and the database stay in
 `~/Library/Application Support/Vedivox/`. There is no account, telemetry, analytics,
 crash reporting or auto-install. No language model is built in, and the code calls no
-cloud or LLM API; writing summaries through your own Codex is off by default (below). The MCP
+cloud or LLM API; writing summaries through your own `codex` or `claude` is off by default (below). The MCP
 server speaks stdio and the app's control channel is a Unix socket readable
 only by you; nothing listens on the network.
 
@@ -195,11 +195,11 @@ The exceptions, so the claim stays honest:
   your meetings is sent. An update downloads from GitHub only when you click Install,
   and its signature is checked before it replaces the app. Turn the check off in
   Settings → About.
-- If you turn on **Title and summary** in Settings → Meetings, Vedivox runs the Codex command
-  line you installed after each new meeting, and Codex sends the transcript, speakers' names
-  included, to OpenAI under your account. Audio, voice profiles, hidden lines, and meetings
+- If you turn on **Title and summary** in Settings → Meetings, Vedivox runs the `codex` or
+  `claude` command you installed after each new meeting, and it sends the transcript,
+  speakers' names included, to OpenAI or Anthropic under your account. Audio, voice profiles, hidden lines, and meetings
   or series marked "Never send" stay on the Mac. See
-  [the guide](docs/GUIDE.md#title-and-summary-through-codex).
+  [the guide](docs/GUIDE.md#title-and-summary-through-codex-or-claude).
 - `vedivox feedback` writes a zip with logs to your Desktop. Nothing is sent, but
   the logs contain meeting titles, speaker names and file paths — read it before
   you share it.
