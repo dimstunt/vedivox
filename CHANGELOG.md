@@ -77,6 +77,8 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   saved (a banner, the menu bar, one notification) and picks up by itself once there is space, with
   silence in place of what was lost, so the two tracks stay in step. The meeting keeps a "!". A
   recording that starts with room for less than two hours says how much fits.
+- **Buttons that cannot be pressed look it.** While a meeting is being recorded or processed, Trim / Split,
+  Copy and Export are dimmed. They used to look ready and do nothing.
 
 ## 0.6.1 — 2026-12-09
 

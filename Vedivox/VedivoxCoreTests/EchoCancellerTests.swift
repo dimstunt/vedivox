@@ -182,12 +182,39 @@ final class EchoCancellerTests: XCTestCase {
         return segments
     }
 
+    /// Counts the audio the recogniser is done with.
+    private actor CountingRecogniser: LiveRecognising {
+        private let inner: LiveWindowRecogniser
+        private(set) var readiness: MeetingLiveTranscript.Readiness = .loading
+        private(set) var processed = 0
+
+        init(_ inner: LiveWindowRecogniser) { self.inner = inner }
+
+        func prepare() async {
+            await inner.prepare()
+            readiness = await inner.readiness
+        }
+
+        func append(_ samples: [Float], endingAt elapsed: TimeInterval) async -> [LivePiece] {
+            let pieces = await inner.append(samples, endingAt: elapsed)
+            processed += samples.count
+            return pieces
+        }
+
+        func removeEcho(of call: LiveEchoReference, origin: TimeInterval) async {
+            await inner.removeEcho(of: call, origin: origin)
+        }
+    }
+
+    private struct NotProcessedInTime: Error { let processed: Int, fed: Int }
+
     /// Feeds both taps in blocks of their own sizes, the way a recording does,
     /// and returns the moments the microphone's live text has words at.
     private func quickText(mic: [Float], system: [Float]) async throws -> [TimeInterval] {
         let now = OSAllocatedUnfairLock(initialState: 100.0)
+        let recogniser = CountingRecogniser(LiveWindowRecogniser(load: {}, transcribe: { Self.loudSeconds($0) }))
         let live = MeetingLiveTranscript(
-            mic: LiveWindowRecogniser(load: {}, transcribe: { Self.loudSeconds($0) }),
+            mic: recogniser,
             system: LiveWindowRecogniser(load: {}, transcribe: { _ in [] }),
             passInterval: .seconds(3600), capacity: mic.count,
             clock: { now.withLock { $0 } }
@@ -208,9 +235,17 @@ final class EchoCancellerTests: XCTestCase {
         }
         now.withLock { $0 = 100 }
         await live.begin()
-        try await Task.sleep(for: .milliseconds(2500))
-        let entries = await live.snapshot().log.entries
+        let fed = events.filter { $0.sink === live.micSink }.reduce(0) { $0 + $1.track.count }
+        let deadline = ContinuousClock.now + .seconds(60)
+        while await recogniser.processed < fed {
+            guard ContinuousClock.now < deadline else {
+                throw NotProcessedInTime(processed: await recogniser.processed, fed: fed)
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        // Waits for the feed loop, so the last block's words are in the log.
         await live.end()
+        let entries = await live.snapshot().log.entries
         return entries.filter { $0.track == .mic }.map { ($0.start + $0.end) / 2 }.sorted()
     }
 
