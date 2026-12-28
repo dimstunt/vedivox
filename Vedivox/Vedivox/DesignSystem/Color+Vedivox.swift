@@ -40,11 +40,11 @@ extension Color {
         static let selectionLine = fg
 
         /// An error or a loss. Never a live recording, which is `recording`.
-        static let danger = Color(light: 0xa82a2a, dark: 0xef5b5b)
-        static let dangerSoft = danger.opacity(0.18)
-        static let warning = Color(light: 0xa84c1e, dark: 0xe2a64f)
+        static let danger = Color(light: 0x852535, dark: 0xf6a3af)
+        static let dangerSoft = danger.opacity(0.1)
+        static let warning = Color(light: 0x78440f, dark: 0xe7b369)
         static let warningSoft = warning.opacity(0.12)
-        static let success = Color(light: 0x2b7550, dark: 0x6ec28f)
+        static let success = Color(light: 0x1c5e39, dark: 0x81d39f)
         static let scrim = Color.black.opacity(0.45)
     }
 
