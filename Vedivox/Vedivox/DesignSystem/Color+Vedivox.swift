@@ -46,6 +46,24 @@ extension Color {
         static let warningSoft = warning.opacity(0.12)
         static let success = Color(light: 0x1c5e39, dark: 0x81d39f)
         static let scrim = Color.black.opacity(0.45)
+
+        /// Drawings in Settings: the same in both themes.
+        enum Picture {
+            static let straw = oklch(0.90, 0.075, 90)
+            static let dusk = oklch(0.78, 0.06, 268)
+            static let night = oklch(0.55, 0.08, 268)
+            static let rose = oklch(0.87, 0.05, 25)
+            static let mint = oklch(0.88, 0.05, 165)
+            static let wave = oklch(0.38, 0.06, 268)
+            static let hero = oklch(0.25, 0.02, 265)
+            static let onHero = oklch(0.96, 0.01, 100)
+            static let voices = [oklch(0.70, 0.12, 255), oklch(0.74, 0.10, 175), oklch(0.70, 0.13, 310)]
+
+            /// The little app window of the theme pictures.
+            static func ground(dark: Bool) -> Color { dark ? oklch(0.215, 0.012, 265) : oklch(0.99, 0.002, 120) }
+            static func sidebar(dark: Bool) -> Color { dark ? oklch(0.17, 0.012, 265) : oklch(0.94, 0.008, 110) }
+            static func text(dark: Bool) -> Color { dark ? oklch(0.45, 0.015, 265) : oklch(0.80, 0.01, 265) }
+        }
     }
 
     // Per-speaker color from the persistent hue (0..<360), in OKLCH so every

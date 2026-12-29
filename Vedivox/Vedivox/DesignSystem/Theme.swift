@@ -8,7 +8,7 @@ enum VedivoxTheme: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .system: "System"
+        case .system: "Same as the system"
         case .light: "Light"
         case .dark: "Dark"
         }

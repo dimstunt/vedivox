@@ -1,7 +1,7 @@
 import AppKit
 import CoreServices
 
-/// What Settings → Privacy & Permissions shows per grant: one mark,
+/// What Settings → Privacy shows per grant: one mark,
 /// a caption whose first words name the status, and one button.
 enum PermissionFacts {
     enum Grant: Equatable {

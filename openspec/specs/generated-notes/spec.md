@@ -10,7 +10,7 @@ Gives a processed meeting a title and a summary through a command line agent the
 Generated notes SHALL be off by default. Turning them on MUST first say what is sent, speakers' names included, to whom, and that other participants' words are included. After that every newly recorded or imported meeting that ends processing as `done` SHALL be queued. A reprocess and the meetings from before the consent MUST NOT be queued automatically. Turning notes off SHALL stop the request in progress and empty the queue.
 
 #### Scenario: Consent refused
-- **WHEN** the user picks Codex in Settings and presses Cancel in the consent alert
+- **WHEN** the user picks Codex in Settings → Agents and presses Cancel in the consent alert
 - **THEN** the setting stays Off and no process is started
 
 #### Scenario: A meeting with a lost part
