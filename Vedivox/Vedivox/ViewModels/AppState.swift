@@ -111,6 +111,9 @@ final class AppState {
     var renameRequestMeetingId: String?
     /// Sidebar context-menu «Настройки встречи…» → MeetingEditSheet.
     var meetingEditRequestId: String?
+    /// The meeting whose Reprocess popover is open: set by the header's button
+    /// and by the sidebar menu.
+    var reprocessRequestMeetingId: String?
     /// Set once a dictation lost its text to the clipboard for lack of
     /// Accessibility permission. Drives a persistent banner: the system prompt
     /// appears only once per app, so after that the only route is System Settings

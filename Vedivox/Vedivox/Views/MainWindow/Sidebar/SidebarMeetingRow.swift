@@ -108,6 +108,14 @@ struct SidebarMeetingRow: View {
             } label: {
                 Label("Meeting Settings…", systemImage: "slider.horizontal.3")
             }
+            // Opens the popover of the header's Reprocess button, which asks first.
+            Button {
+                onSelect()
+                appState.reprocessRequestMeetingId = meeting.id
+            } label: {
+                Label("Reprocess…", systemImage: "arrow.clockwise")
+            }
+            .disabled(meeting.status.isInProgress)
             seriesSubmenu
             Button {
                 Task { await appState.exportMeeting(meeting.id) }

@@ -105,7 +105,7 @@ final class DictationRowSnapshotTests: XCTestCase {
         window.contentView = hosting
         let directory = ProcessInfo.processInfo.environment["VEDIVOX_SNAPSHOT_DIR"].flatMap { $0.isEmpty ? nil : $0 }
         if let failure = verifySnapshot(
-            of: hosting, as: .image(precision: 0.995), named: name,
+            of: stableImage(of: hosting), as: .image, named: name,
             snapshotDirectory: directory, file: file, testName: testName, line: line
         ) {
             XCTFail(failure, file: file, line: line)
