@@ -46,6 +46,7 @@ private struct NavItem: View {
                     .frame(width: 16, alignment: .center)
                 Text(label)
                     .vedivoxFont(.row)
+                    .fontWeight(active ? .semibold : nil)
                 Spacer(minLength: 4)
                 if let count { VedivoxCountBadge(count: count) }
             }

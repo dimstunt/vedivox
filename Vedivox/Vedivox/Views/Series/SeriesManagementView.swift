@@ -168,7 +168,7 @@ struct SeriesManagementView: View {
             } label: {
                 Label("New Series", systemImage: "plus")
             }
-            .controlSize(.small)
+            .buttonStyle(.vedivoxGhost)
         }
         .padding(.horizontal, VedivoxSpace.xxl)
         .padding(.vertical, VedivoxSpace.l)
@@ -182,7 +182,6 @@ struct SeriesManagementView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Color.Vedivox.fgSecondary)
                 TextField("Search (⌘F)", text: $query)
-                    .textFieldStyle(.plain)
                     .vedivoxFont(.row)
                     .focused($searchFocused)
                 if !query.isEmpty {
@@ -193,9 +192,7 @@ struct SeriesManagementView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, VedivoxSpace.m)
-            .padding(.vertical, VedivoxSpace.s)
-            .background(Color.Vedivox.bgInput, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
+            .vedivoxField()
             .padding(VedivoxSpace.l)
 
             ScrollView {
@@ -231,6 +228,7 @@ struct SeriesManagementView: View {
                 VStack(alignment: .leading, spacing: VedivoxSpace.xxs) {
                     Text(series.name)
                         .vedivoxFont(.label)
+                        .fontWeight(isActive ? .semibold : nil)
                         .foregroundStyle(Color.Vedivox.fg)
                         .lineLimit(1)
                     Text("\(info.meetingCount) meeting\(info.meetingCount == 1 ? "" : "s")")
@@ -247,13 +245,8 @@ struct SeriesManagementView: View {
             }
             .padding(.horizontal, VedivoxSpace.m)
             .padding(.vertical, VedivoxSpace.s)
-            .contentShape(Rectangle())
-            .background(
-                RoundedRectangle(cornerRadius: VedivoxRadius.s)
-                    .fill(isActive ? Color.Vedivox.bgActive : Color.clear)
-            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vedivoxRow(active: isActive))
         .contextMenu {
             Button("Configure…") {
                 creatingNew = false
@@ -339,7 +332,7 @@ struct SeriesManagementView: View {
             } label: {
                 Label("Configure", systemImage: "slider.horizontal.3")
             }
-            .controlSize(.small)
+            .buttonStyle(.vedivoxGhost)
         }
     }
 
@@ -357,7 +350,7 @@ struct SeriesManagementView: View {
                 .padding(.horizontal, VedivoxSpace.s)
                 .padding(.vertical, VedivoxSpace.xxs)
                 .background(Color.Vedivox.bgInput, in: RoundedRectangle(cornerRadius: VedivoxRadius.xs))
-                .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.xs).strokeBorder(Color.Vedivox.line))
+                .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.xs).strokeBorder(Color.Vedivox.lineSoft))
         }
     }
 
@@ -398,10 +391,8 @@ struct SeriesManagementView: View {
                         }
                         .padding(.horizontal, VedivoxSpace.m)
                         .padding(.vertical, VedivoxSpace.s)
-                        .contentShape(Rectangle())
-                        .background(Color.Vedivox.bgCard, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.vedivoxRow(active: false))
                 }
             }
         }
@@ -414,7 +405,7 @@ struct SeriesManagementView: View {
                 .foregroundStyle(Color.Vedivox.fgSecondary)
             Text("\(count)")
                 .vedivoxFont(.caption)
-                .foregroundStyle(Color.Vedivox.fgQuaternary)
+                .foregroundStyle(Color.Vedivox.fgSecondary)
         }
     }
 
@@ -632,6 +623,7 @@ private struct SeriesEditorSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { onCancel() }
+                    .buttonStyle(.vedivoxGhost)
                     .keyboardShortcut(.cancelAction)
                 Button(isNew ? "Create" : "Save") {
                     var updated = series
@@ -655,6 +647,7 @@ private struct SeriesEditorSheet: View {
                         saving = false
                     }
                 }
+                .buttonStyle(.vedivoxProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !ruleIsValid || saving)
             }

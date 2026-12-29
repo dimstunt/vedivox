@@ -38,12 +38,12 @@ struct SpeakerFilterChips: View {
                     .foregroundStyle(Color.Vedivox.fg)
                 Text("\(chip.meetingCount)")
                     .vedivoxFont(.caption)
-                    .foregroundStyle(Color.Vedivox.fgQuaternary)
+                    .foregroundStyle(Color.Vedivox.fgSecondary)
             }
             .padding(.horizontal, VedivoxSpace.m)
             .padding(.vertical, VedivoxSpace.xs)
             .background(isOn ? fill : Color.Vedivox.bgCard, in: Capsule())
-            .overlay(Capsule().strokeBorder(isOn ? accent : Color.Vedivox.lineSoft))
+            .overlay(Capsule(style: .circular).strokeBorder(isOn ? accent : Color.Vedivox.line))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

@@ -19,9 +19,6 @@ enum LegacyNames {
     /// Automatic database backups: `Vox-<stamp>.sqlite`.
     static let backupPrefix = "Vox-"
 
-    /// Stored palette choices and what the same palettes are called now.
-    static let paletteRawValues = ["vox": "mono", "dimstunt": "ink"]
-
     /// Files in the data directory that carried the old name, with their names
     /// of today. A database's write-ahead log and its index come before the
     /// database: SQLite finds them by the database's name, so the database must

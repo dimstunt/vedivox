@@ -268,7 +268,6 @@ final class DataDirectoryMigrationTests: XCTestCase {
         let legacy: [String: Any] = [
             "KeyboardShortcuts_dictation": "{\"carbonKeyCode\":49}",
             "selectedMicDeviceUID": "BuiltInMicrophoneDevice",
-            "voxPalette": "dimstunt",
             "voxTheme": "light",
             "meetingDetectionEnabled": true,
             "onboardingCompleted": true,
@@ -278,7 +277,6 @@ final class DataDirectoryMigrationTests: XCTestCase {
 
         XCTAssertEqual(carried["KeyboardShortcuts_dictation"] as? String, "{\"carbonKeyCode\":49}")
         XCTAssertEqual(carried["selectedMicDeviceUID"] as? String, "BuiltInMicrophoneDevice")
-        XCTAssertEqual(carried["voxPalette"] as? String, "dimstunt")
         XCTAssertEqual(carried["meetingDetectionEnabled"] as? Bool, true)
         XCTAssertNil(carried["voxTheme"], "a setting already made under the new name wins")
         XCTAssertNil(carried["onboardingCompleted"], "the permissions are gone with the identifier: onboarding walks through them again")

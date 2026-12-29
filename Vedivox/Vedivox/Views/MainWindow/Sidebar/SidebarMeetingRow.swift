@@ -53,6 +53,7 @@ struct SidebarMeetingRow: View {
 
                 Text(meeting.title.isEmpty ? "Untitled" : meeting.title)
                     .vedivoxFont(.row)
+                    .fontWeight(active ? .semibold : nil)
                     .foregroundStyle(active ? Color.Vedivox.fg : Color.Vedivox.fgSecondary)
                     .lineLimit(1)
             }

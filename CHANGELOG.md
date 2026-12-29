@@ -18,6 +18,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Changed
 
+- **One look instead of two palettes**: a lighter ground, field and button edges you can see, and an
+  ink main button in both themes. The Palette setting is gone; whichever was chosen, the app opens
+  with the new colors. Buttons now answer to the pointer, a press and keyboard focus the same way
+  everywhere, and red means a live recording: Start Recording no longer has any.
 - **Vocabulary takes aliases of several words and short terms**: `API: апи, эй пи ай` now works.
   Aliases of 2–3 letters match only as whole words, exactly as written; words in a phrase follow
   the same rules as single ones. Such lines in an existing file did nothing before and start to

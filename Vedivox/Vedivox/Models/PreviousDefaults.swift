@@ -1,7 +1,6 @@
 import Foundation
 
-/// Defaults that changed for the public release (items 1.3 and
-/// 2.10): the palette was Ink, and cmux sat in the system-audio
+/// A default that changed for the public release: cmux sat in the system-audio
 /// exclusions. An untouched setting is not stored, so a new default alone
 /// would quietly change an install that never chose; this writes the old
 /// value there, once, before anything reads it.
@@ -10,7 +9,6 @@ enum PreviousDefaults {
 
     static var values: [String: String] {
         [
-            "voxPalette": "ink",
             SystemCaptureExclusions.defaultsKey: SystemCaptureExclusions.encode(
                 ["com.obsproject.obs-studio", "com.cmuxterm.app"]
             ),

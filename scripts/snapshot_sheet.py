@@ -3,7 +3,7 @@
 # dependencies = ["pillow"]
 # ///
 """Contact sheet of the screen snapshots (VedivoxSnapshotTests): one
-row per screen, one column per palette × theme.
+row per screen, one column per theme.
 
     uv run scripts/snapshot_sheet.py                 # contact-sheet.html next to the PNGs
     uv run scripts/snapshot_sheet.py --embed out.html  # standalone page, images inlined
@@ -23,8 +23,8 @@ SNAPSHOTS = (
     pathlib.Path(__file__).resolve().parent.parent / "Vedivox/VedivoxSnapshotTests/__Snapshots__/ScreenSnapshotTests"
 )
 ORDER = ["sidebar-idle", "sidebar-recording", "transcript", "transcript-edit", "series", "speakers", "settings-general"]
-COLUMNS = [("mono", "light"), ("mono", "dark"), ("ink", "light"), ("ink", "dark")]
-NAME = re.compile(r"^test\w+\.(?P<screen>[\w-]+)_(?P<palette>mono|ink)_(?P<theme>light|dark)\.png$")
+COLUMNS = ("light", "dark")
+NAME = re.compile(r"^test\w+\.(?P<screen>[\w-]+)_(?P<theme>light|dark)\.png$")
 
 
 def inline(path: pathlib.Path) -> str:
@@ -41,14 +41,14 @@ def main() -> None:
     parser.add_argument("--embed", type=pathlib.Path, help="write a standalone page with the images inlined")
     args = parser.parse_args()
 
-    shots: dict[str, dict[tuple[str, str], pathlib.Path]] = {}
+    shots: dict[str, dict[str, pathlib.Path]] = {}
     for path in sorted(SNAPSHOTS.glob("*.png")):
         if match := NAME.match(path.name):
-            shots.setdefault(match["screen"], {})[(match["palette"], match["theme"])] = path
+            shots.setdefault(match["screen"], {})[match["theme"]] = path
     if not shots:
         raise SystemExit(f"no snapshots in {SNAPSHOTS} — run make test-snapshots RECORD=1")
 
-    head = "".join(f"<th>{'Ink' if p == 'ink' else 'Mono'} · {t}</th>" for p, t in COLUMNS)
+    head = "".join(f"<th>{t}</th>" for t in COLUMNS)
     rows = []
     for screen, cells in sorted(shots.items(), key=lambda kv: ORDER.index(kv[0]) if kv[0] in ORDER else len(ORDER)):
         tds = []
@@ -58,7 +58,7 @@ def main() -> None:
             tds.append(f"<td>{f'<img src={html.escape(src, quote=True)!r} loading=lazy>' if src else '—'}</td>")
         rows.append(f"<tr><th scope=row>{html.escape(screen)}</th>{''.join(tds)}</tr>")
 
-    page = f"""<title>Vedivox Palette Snapshots</title>
+    page = f"""<title>Vedivox Snapshots</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 :root {{ --bg: #f4f4f1; --fg: #1a1a1a; --muted: #5c5c57; --line: #dcdcd6 }}
@@ -71,8 +71,8 @@ th {{ text-align: left; font-weight: 600; padding: 6px 8px; color: var(--muted);
 td {{ padding: 6px 8px; vertical-align: top; border-top: 1px solid var(--line) }}
 img {{ display: block; width: 420px; max-width: none; border: 1px solid var(--line); border-radius: 6px }}
 </style>
-<h1>Vedivox — screens in every palette and theme</h1>
-<p>Offscreen renders from VedivoxSnapshotTests (make test-snapshots): the app as drawn, not token values. Columns: palette · theme.</p>
+<h1>Vedivox — screens in both themes</h1>
+<p>Offscreen renders from VedivoxSnapshotTests (make test-snapshots): the app as drawn, not token values.</p>
 <div class="scroll"><table><tr><th></th>{head}</tr>{"".join(rows)}</table></div>
 """
     out = args.embed or SNAPSHOTS / "contact-sheet.html"

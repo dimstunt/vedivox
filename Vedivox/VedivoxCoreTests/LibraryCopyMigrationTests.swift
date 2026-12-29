@@ -124,9 +124,6 @@ final class LibraryCopyMigrationTests: XCTestCase {
         let carried = try XCTUnwrap(LegacySettings.adopt(into: defaults, domain: suite, legacy: legacySettings))
         XCTAssertEqual(carried, legacySettings.count - LegacySettings.leftBehind.filter { legacySettings[$0] != nil }.count)
         XCTAssertFalse(defaults.bool(forKey: "onboardingCompleted"))
-        // The palette view (not in this target) reads an old stored value through this table.
-        let palette = defaults.string(forKey: "voxPalette")
-        if let palette { XCTAssertNotNil(LegacyNames.paletteRawValues[palette] ?? (["mono", "ink"].contains(palette) ? palette : nil)) }
 
         print("""
             library copy: moved in \(String(format: "%.3f", moveSeconds)) s; \(meetingsBefore) meetings; \
@@ -134,8 +131,7 @@ final class LibraryCopyMigrationTests: XCTestCase {
             present in the copy found at their new paths; migrations applied before: \(applied.count), \
             copy taken before \(first); rows kept: \(rowsBefore.sorted { $0.key < $1.key }); lines \(linesBefore) → \
             \(linesBefore - emptyLines); decoded: \(decoded); \
-            settings carried: \(carried) of \(legacySettings.count); palette: \
-            \(palette ?? "-") → \(palette.map { LegacyNames.paletteRawValues[$0] ?? $0 } ?? "-")
+            settings carried: \(carried) of \(legacySettings.count)
             """)
     }
 }

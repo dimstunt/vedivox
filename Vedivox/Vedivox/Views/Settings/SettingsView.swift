@@ -82,6 +82,7 @@ struct SettingsView: View {
                 // stands in the middle of the pane, not against the section list.
                 .frame(maxWidth: 720, alignment: .leading)
                 .frame(maxWidth: .infinity)
+                .buttonStyle(.vedivoxGhost)
             }
             .background(Color.Vedivox.bg)
         }
@@ -102,18 +103,14 @@ struct SettingsView: View {
                             .foregroundStyle(section == item ? Color.Vedivox.fg : Color.Vedivox.fgSecondary)
                         Text(item.label)
                             .vedivoxFont(.row)
+                            .fontWeight(section == item ? .semibold : nil)
                             .foregroundStyle(section == item ? Color.Vedivox.fg : Color.Vedivox.fgSecondary)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, VedivoxSpace.m)
                     .padding(.vertical, VedivoxSpace.s)
-                    .contentShape(Rectangle())
-                    .background(
-                        RoundedRectangle(cornerRadius: VedivoxRadius.s)
-                            .fill(section == item ? Color.Vedivox.bgActive : Color.clear)
-                    )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.vedivoxRow(active: section == item))
                 .accessibilityIdentifier("settings.section.\(item.rawValue)")
             }
             Spacer()
@@ -331,7 +328,6 @@ struct VoiceEnrollmentPanel: View {
 private struct GeneralSection: View {
     @Environment(AppState.self) private var appState
     @AppStorage("voxTheme") private var vedivoxTheme: VedivoxTheme = .dark
-    @AppStorage(VedivoxPalette.defaultsKey) private var vedivoxPalette: VedivoxPalette = .mono
     @AppStorage("menuBarAlwaysVisible") private var menuBarAlwaysVisible = true
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
@@ -340,10 +336,6 @@ private struct GeneralSection: View {
             SettingsGroup(title: "Appearance") {
                 SettingsRow(label: "Theme") {
                     VedivoxPicker(selection: $vedivoxTheme, options: VedivoxTheme.allCases.map { ($0, $0.label) })
-                    .frame(width: 160)
-                }
-                SettingsRow(label: "Palette", caption: "Mono is monochrome; Ink & Yellow is ink blue with yellow accents") {
-                    VedivoxPicker(selection: $vedivoxPalette, options: VedivoxPalette.allCases.map { ($0, $0.label) })
                     .frame(width: 160)
                 }
             }
@@ -1209,7 +1201,7 @@ private struct ShortcutsSection: View {
                 .padding(.horizontal, VedivoxSpace.m)
                 .padding(.vertical, VedivoxSpace.xs)
                 .background(Color.Vedivox.bgInput, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
-                .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.s).strokeBorder(Color.Vedivox.line))
+                .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.s).strokeBorder(Color.Vedivox.lineSoft))
         }
     }
 }

@@ -325,7 +325,7 @@ test-ui: generate
 		-destination 'platform=macOS' -derivedDataPath build $(SPM_FLAGS) \
 		-only-testing:VedivoxTests $(SIGN_FLAGS) -quiet
 
-# Offscreen snapshots of the main screens in every palette × theme
+# Offscreen snapshots of the main screens in both themes
 # (VedivoxSnapshotTests). Unhosted: no app process, no window, no
 # activation, the xctest tool's defaults and a throwaway data directory — safe
 # to run while Vedivox is in use: each run gets a fresh VEDIVOX_DATA_DIR under $$TMPDIR.

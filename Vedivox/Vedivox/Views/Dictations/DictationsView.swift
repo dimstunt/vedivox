@@ -122,7 +122,7 @@ struct DictationRow: View {
         }
         .padding(VedivoxSpace.l)
         .background(Color.Vedivox.bgCard, in: RoundedRectangle(cornerRadius: VedivoxRadius.m))
-        .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.m).strokeBorder(Color.Vedivox.line))
+        .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.m).strokeBorder(Color.Vedivox.lineSoft))
     }
 
     /// Owed a recognition and having had none are different stories.

@@ -10,19 +10,12 @@ struct SidebarRecordingBlock: View {
         appState.shortcutText(.toggleRecording).map { "Start Recording (\($0))" } ?? "Start Recording"
     }
 
-    /// Start is the neutral primary button with a recording-red mark; solid red
-    /// is kept for Stop, so red on screen means a recording is live
-    /// (option A).
+    /// Start is the main button with no red in it: red on screen means a recording is live.
     private var startButton: some View {
         Button {
             Task { await recordingVM.startRecording(appState: appState) }
         } label: {
-            Label {
-                Text("Start Recording")
-            } icon: {
-                Image(systemName: "record.circle")
-                    .foregroundStyle(Color.Vedivox.recordingMark)
-            }
+            Label("Start Recording", systemImage: "record.circle")
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.vedivoxProminent)
@@ -89,7 +82,7 @@ struct SidebarRecordingBlock: View {
                         .vedivoxFont(.caption)
                         .foregroundStyle(Color.Vedivox.fgSecondary)
                     Button("Dismiss") { recordingVM.reset() }
-                        .controlSize(.small)
+                        .buttonStyle(.vedivoxGhost)
                 }
             }
 

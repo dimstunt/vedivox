@@ -335,7 +335,7 @@ struct DictationHUDView: View {
         .padding(.horizontal, VedivoxSpace.xl)
         .padding(.vertical, VedivoxSpace.l)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: VedivoxRadius.l))
-        .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.l).strokeBorder(Color.Vedivox.line))
+        .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.l).strokeBorder(Color.Vedivox.lineSoft))
     }
 
     private var statusRow: some View {

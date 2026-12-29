@@ -75,11 +75,7 @@ private struct DescriptionInspectorSection: View {
             .vedivoxFont(.tabular)
             .frame(minHeight: 120, maxHeight: 280)
             .scrollContentBackground(.hidden)
-            .padding(VedivoxSpace.xs)
-            .background(
-                RoundedRectangle(cornerRadius: VedivoxRadius.s)
-                    .fill(Color.Vedivox.bgInput)
-            )
+            .vedivoxField()
             .onChange(of: viewModel.descriptionText) { _, text in
                 guard let id = viewModel.meeting?.id else { return }
                 // A newer edit of the same meeting replaces the pending save.
@@ -120,6 +116,7 @@ private struct DescriptionInspectorSection: View {
                     }
                 }
             )
+            .tint(Color.Vedivox.accentText) // links: the window tint is too pale for text
             .padding(VedivoxSpace.s)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
