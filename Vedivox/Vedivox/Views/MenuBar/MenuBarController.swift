@@ -115,16 +115,16 @@ final class MenuBarController: NSObject {
         guard let button = statusItem?.button else { return }
         switch state {
         case .idle:
-            // «Они» is lit only when there is a call to record.
-            button.image = MenuBarGlyph.image(them: MenuBarGlyph.dimmed, lamp: .ring, label: "Vedivox")
+            // An ear goes up only when there is somebody to hear.
+            button.image = MenuBarGlyph.image(me: false, them: false, head: .ring, label: "Vedivox")
             button.title = ""
         case .meetingDetected:
-            button.image = MenuBarGlyph.image(lamp: .ring, label: "Meeting detected")
+            button.image = MenuBarGlyph.image(head: .ring, label: "Meeting detected")
             button.title = ""
         case .recording(let duration):
             if let ended = meetingEnded, ended.highlighted {
                 button.image = MenuBarGlyph.image(
-                    lamp: .solid,
+                    head: .solid,
                     color: NSColor(Color.Vedivox.warning),
                     label: "Meeting ended, still recording"
                 )
@@ -132,12 +132,12 @@ final class MenuBarController: NSObject {
                 // A template image is monochrome by definition — the status bar
                 // ignores contentTintColor for it, so the red is baked in.
                 button.image = MenuBarGlyph.image(
-                    lamp: .solid,
+                    head: .solid,
                     color: NSColor(Color.Vedivox.recording),
                     label: "Recording (excluded from transcript)"
                 )
             } else {
-                button.image = MenuBarGlyph.image(lamp: .solid, label: "Recording")
+                button.image = MenuBarGlyph.image(head: .solid, label: "Recording")
             }
             if let left = meetingEnded?.secondsLeft {
                 button.title = " stop in \(left)s"
@@ -148,8 +148,8 @@ final class MenuBarController: NSObject {
             }
         case .dictating(let isProcessing):
             button.image = isProcessing
-                ? MenuBarGlyph.image(lamp: .arc, label: "Transcribing")
-                : MenuBarGlyph.image(them: 0, lamp: .solid, label: "Dictation")
+                ? MenuBarGlyph.image(head: .arc, label: "Transcribing")
+                : MenuBarGlyph.image(them: false, head: .solid, label: "Dictation")
             button.title = ""
         }
         button.contentTintColor = nil
