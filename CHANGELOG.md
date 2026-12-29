@@ -18,6 +18,7 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **More in the right-click menus**: a dictation has Copy Text, Re-transcribe and Delete, a meeting in
   the sidebar has Reprocess, and in Edit speakers the whole line opens the same menu as in reading. On a
   selected line, Mark as Me, Exclude and Restore act on the whole selection.
+- **Recorded or imported**: `vedivox list --json` gives each meeting's `source`, `recording` or `import`.
 
 ### Changed
 
