@@ -124,6 +124,19 @@ struct CLIExitCodeTests {
         }
     }
 
+    @Test("list --json tells a recorded meeting from an imported one")
+    func listSource() throws {
+        let db = try makeTestDB()
+        _ = try insertMeeting(db: db, id: "R", startTime: Date(timeIntervalSince1970: 1))
+        _ = try insertMeeting(db: db, id: "I", startTime: Date(timeIntervalSince1970: 2), source: "import")
+        let document = try CLICommands.list(
+            statuses: [], dateFrom: nil, dateTo: nil, series: nil, speaker: nil,
+            limit: 20, sort: "oldest", json: true, db: db
+        )
+        let rows = try #require(try JSONSerialization.jsonObject(with: Data(document.utf8)) as? [[String: Any]])
+        #expect(rows.map { $0["source"] as? String } == ["recording", "import"])
+    }
+
     @Test("code 3: lower-layer unavailability maps to 3")
     func unavailable() {
         #expect(cliFailure(from: MCPError.databaseNotFound(path: "/x")).code == 3)
