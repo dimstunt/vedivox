@@ -1168,7 +1168,7 @@ private struct TranscriptSegmentsList: View {
     private var segmentsList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: editMode ? 8 : 16) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     if editMode {
                         ForEach(Array(viewModel.filteredSegments.enumerated()), id: \.element.id) { index, segment in
                             segmentRow(for: segment, at: index)
@@ -1443,26 +1443,27 @@ private struct DictationPlaque: View {
 
     var body: some View {
         Button(action: onSeek) {
-            HStack(alignment: .firstTextBaseline, spacing: VedivoxSpace.m) {
-                Image(systemName: "mic.badge.xmark")
-                    .foregroundStyle(Color.Vedivox.fgSecondary)
-                VStack(alignment: .leading, spacing: VedivoxSpace.xxs) {
-                    Text("Dictation · \(TranscriptSegment.formatTime(mark.startTime))")
+            HStack(alignment: .top, spacing: VedivoxSpace.l) {
+                Text(TranscriptSegment.windowTime(mark.startTime))
+                    .vedivoxFont(.timecode)
+                    .padding(.vertical, VedivoxSpace.xxs)
+                    .transcriptTime()
+                VStack(alignment: .leading, spacing: 0) {
+                    Label("Dictation", systemImage: "mic.badge.xmark")
                         .vedivoxFont(.overline)
-                        .foregroundStyle(Color.Vedivox.fgSecondary)
+                        .padding(.vertical, VedivoxSpace.xxs)
                     if let text = mark.text {
                         Text(text)
                             .vedivoxFont(.row)
-                            .foregroundStyle(Color.Vedivox.fgSecondary)
                             .textSelection(.enabled)
                     }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, VedivoxSpace.l)
-            .padding(.vertical, VedivoxSpace.s)
-            .background(Color.Vedivox.bgCard, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
+            .foregroundStyle(Color.Vedivox.fgSecondary)
+            .speakerStrip(Color.Vedivox.lineSoft)
             .contentShape(Rectangle())
+            .transcriptColumn()
         }
         .buttonStyle(.plain)
         .help("Dictated while recording — kept out of the transcript")

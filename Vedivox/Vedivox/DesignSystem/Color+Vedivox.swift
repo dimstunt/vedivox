@@ -34,10 +34,8 @@ extension Color {
         static let accent = fg
         /// The action colour as text or a mark on a ground: links, checked boxes, the active chunk.
         static let accentText = fg
-        /// Fill of multi-selected segments and of the chunk under the playhead.
+        /// Fill of multi-selected segments (with a `line` edge) and of the chunk under the playhead (without).
         static let selection = bgActive
-        /// Ring around a selected segment: `selection` alone is the fill of the segment under the playhead.
-        static let selectionLine = fg
 
         /// An error or a loss. Never a live recording, which is `recording`.
         static let danger = Color(light: 0x852535, dark: 0xf6a3af)

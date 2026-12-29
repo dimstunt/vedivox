@@ -93,8 +93,7 @@ struct VedivoxCountBadge: View {
     }
 }
 
-/// The uppercase label above a group (design system: SectionHeader).
-/// Pass the text in Title Case; the style uppercases it.
+/// The label above a group (design system: SectionHeader), in sentence case.
 struct VedivoxSectionHeader: View {
     let title: String
     var count: Int?
@@ -103,8 +102,6 @@ struct VedivoxSectionHeader: View {
         HStack(spacing: VedivoxSpace.s) {
             Text(title)
                 .vedivoxFont(.overline)
-                .tracking(0.44) // 0.04em at 11pt
-                .textCase(.uppercase)
                 .foregroundStyle(Color.Vedivox.fgSecondary)
             if let count { VedivoxCountBadge(count: count) }
         }

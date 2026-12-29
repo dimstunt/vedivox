@@ -35,4 +35,5 @@ extension VedivoxRadius {
 
 extension VedivoxSize {
     static let control: CGFloat = 28
+    static let strip: CGFloat = 5
 }

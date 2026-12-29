@@ -19,6 +19,11 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Changed
 
+- **The transcript reads as one page.** Lines have no boxes: a strip in the speaker's color runs down the
+  left edge, then the time, then the name above the text. The live text of a recording looks the same.
+  In Edit speakers a selected line is filled and framed across its whole width, and the confidence
+  dot stands on the name's line. A right click anywhere beside the words opens the line's menu.
+- **Group titles are no longer in capitals**, dates in the meeting list included.
 - **Settings have tabs on top, cards and pictures.** The sections are a row of tabs, the settings
   stand in cards, and the theme and the sound while dictating are chosen by pictures. A new section,
   Agents, copies what Claude Code or another agent needs to read your meetings, and

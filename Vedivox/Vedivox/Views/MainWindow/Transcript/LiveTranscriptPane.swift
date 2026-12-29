@@ -78,7 +78,7 @@ struct LiveTranscriptContent: View {
     private func turns(_ rows: [LiveTranscriptScreenModel.Row]) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: VedivoxSpace.xl) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { LiveTurnRow(row: $0) }
                     // On screen while the reader is at the end of the text; its
                     // leaving is how the pane knows they scrolled up to read.
@@ -98,32 +98,33 @@ struct LiveTranscriptContent: View {
 }
 
 /// One turn, laid out as a run of the finished transcript: who and when on
-/// the left, the text on the right.
+/// the left, the name above the text.
 private struct LiveTurnRow: View {
     let row: LiveTranscriptScreenModel.Row
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        HStack(alignment: .top, spacing: VedivoxSpace.xl) {
-            VStack(alignment: .trailing, spacing: VedivoxSpace.m) {
+        HStack(alignment: .top, spacing: VedivoxSpace.l) {
+            Text(row.time)
+                .vedivoxFont(.timecode)
+                .foregroundStyle(Color.Vedivox.fgSecondary)
+                .padding(.vertical, VedivoxSpace.xxs)
+                .transcriptTime()
+
+            VStack(alignment: .leading, spacing: 0) {
                 Text(displayName)
                     .vedivoxFont(.overline)
                     .foregroundStyle(nameColour)
                     .padding(.vertical, VedivoxSpace.xxs)
-                Text(row.time)
-                    .vedivoxFont(.timecode)
-                    .foregroundStyle(Color.Vedivox.fgSecondary)
-                    .padding(.vertical, VedivoxSpace.xxs)
+                Text(row.text)
+                    .vedivoxFont(.body)
+                    .lineSpacing(2)
+                    .textSelection(.enabled)
+                    .foregroundStyle(Color.Vedivox.fg)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(width: 120, alignment: .trailing)
-
-            Text(row.text)
-                .vedivoxFont(.body)
-                .lineSpacing(2)
-                .textSelection(.enabled)
-                .foregroundStyle(Color.Vedivox.fg)
-                .transcriptBubble(scheme)
         }
+        .speakerStrip(nameColour)
         .transcriptColumn()
     }
 

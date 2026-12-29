@@ -24,7 +24,7 @@ The things Vedivox does that a button label won't tell you. Two minutes to read.
   after the limit set in Settings → Transcript (30 min by default, or Never); a new limit
   applies the next time you turn it on.
 - **Dictation during a meeting** (⇧⌘2 while recording) stays out of the meeting transcript:
-  in its place the transcript shows a "Dictation" plaque with the dictated text. Your words
+  in its place the transcript shows a "Dictation" line with the dictated text. Your words
   are still in the audio; to bring them back, show excluded lines (the eye button) and
   choose Restore to Transcript.
 - **Background sound while dictating** (Settings → Dictation → While dictating). *Pause
