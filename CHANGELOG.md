@@ -22,6 +22,7 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Changed
 
+- **A new app icon**: a hare looking out from behind the horizon, on a red disc. The menu bar sign is the same.
 - **The transcript reads as one page.** Lines have no boxes: a strip in the speaker's color runs down the
   left edge, then the time, then the name above the text. The live text of a recording looks the same.
   In Edit speakers a selected line is filled and framed across its whole width, and the confidence
