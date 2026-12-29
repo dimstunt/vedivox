@@ -127,8 +127,9 @@ code, kbd { font-family: var(--mono); font-size: 0.88em; }
 
 /* Header */
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
-.brand { display: block; color: var(--fg); }
-.brand svg { inline-size: 9rem; }
+.brand { display: flex; align-items: center; gap: 0.6rem; color: var(--fg); }
+.brand img { inline-size: 2.5rem; }
+.brand svg { inline-size: 8rem; }
 
 /* An assistant exchange, drawn as a terminal session */
 .chat { display: grid; gap: 0.9rem; align-content: start; padding: 1.25rem 1.4rem; border-radius: 0.9rem; background: var(--ink); color: oklch(0.88 0.02 103); font: 400 var(--step--1)/1.55 var(--mono); }
@@ -244,8 +245,9 @@ footer a { display: inline-block; padding-block: 0.4rem; }
 
 <header class="top">
   <a class="brand" href="#" aria-label="Vedivox">
-    <!-- The sign stands in for the first letter: docs/images/vedivox-wordmark-*.svg (scripts/app_icon.py) with the text colour -->
-    <svg viewBox="-2 -52 683.1 154" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"><path d="M11 -22.4L49.7 56.5" stroke="#e2cc47"/><path d="M116.9 -22.4L78.1 56.5"/><path d="M124.5 50H202.5A39 39 0 1 0 192.8 75.7"/><circle cx="276.5" cy="50" r="39"/><path d="M315.5 -39V89"/><path d="M359.5 11V89"/><path d="M395.5 11L433.8 89L472.1 11"/><circle cx="535.1" cy="50" r="39"/><path d="M604.1 11L668.1 89M668.1 11L604.1 89"/></g><circle cx="63.9" cy="85.3" r="14.7" fill="#f84b4b"/><circle cx="359.5" cy="-21.2" r="14.7" fill="#f84b4b"/></svg>
+    <!-- The word of docs/images/vedivox-header-*.svg (scripts/app_icon.py) with the text colour -->
+    <img src="assets/icon.svg" alt="" width="40" height="40">
+    <svg viewBox="0 -50 666.2 200" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"><path d="M11 11L49.3 89L87.6 11"/><path d="M111.6 50H189.6A39 39 0 1 0 180 75.7"/><path d="M302.6 -39V89"/><path d="M346.6 11V89"/><path d="M382.6 11L421 89L459.3 11"/><path d="M591.3 11L655.3 89M655.3 11L591.3 89"/><circle cx="263.6" cy="50" r="39"/><circle cx="522.3" cy="50" r="39"/></g><circle cx="346.6" cy="-21.2" r="14.7" fill="#f84b4b"/></svg>
   </a>
   <nav aria-label="Sections">
     <a href="#speakers">Speakers</a>

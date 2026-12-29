@@ -172,7 +172,6 @@ targets:
           - VedivoxApp.swift
           - Info.plist
           - Vedivox.entitlements
-          - Assets.xcassets
     dependencies:
       - package: FluidAudio
       - package: GRDB
