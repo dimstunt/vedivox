@@ -191,8 +191,10 @@ Only when the cursor is not in a text field:
 - **⌘-click a phrase** — copies its text (no timecode); playback stays put. Single words
   cannot be selected with the mouse — the phrase is one link; Copy Text in the right-click
   menu copies the whole turn with timecodes.
-- **Right-click a timecode** — Copy Timecode, Copy Link to Moment (a `vedivox://` link that opens
-  this meeting at this second), Copy Text, Jump Here.
+- **Right-click beside the words** — the line's menu: Rename Speaker, Mark as Me, Exclude from
+  Transcript, Copy Text, Copy Timecode, Copy Link to Moment (a `vedivox://` link that opens this
+  meeting at this second), Jump Here, Split Here. In Edit speakers, on a selected line, the items with
+  a number act on all the selected lines.
 - **Edit speakers** (the pencil next to "Speaker:") — ⌘-click / ⇧-click segments to select several,
   then reassign the speaker, mark as you, or exclude them in the bar that appears.
 - **Double-click the description** in the inspector to edit it.

@@ -11,7 +11,13 @@ struct TranscriptSegmentRow: View {
     var onSpeakerReassign: ((String, String) -> Void)? // (speakerId, speakerName)
     var onSpeakerReassignNew: ((String) -> Void)?
     var onMarkAsMe: (() -> Void)?
+    /// The menu's Mark as Me on a selected line; the popover's keeps to this line's speaker.
+    var onMarkSelectedAsMe: (() -> Void)?
+    let onExclude: () -> Void
+    let onInclude: () -> Void
+    let onSplitHere: () -> Void
     var isSelected: Bool = false
+    var selectedCount = 0
     var onSelect: ((NSEvent.ModifierFlags) -> Void)?
 
     @Environment(\.colorScheme) private var scheme
@@ -35,25 +41,6 @@ struct TranscriptSegmentRow: View {
             .onHover { hovering in
                 if hovering { NSCursor.pointingHand.push() }
                 else { NSCursor.pop() }
-            }
-            .contextMenu {
-                Button("Copy Timecode") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(segment.formattedTimeRange, forType: .string)
-                }
-                Button("Copy Link to Moment") {
-                    let link = "vedivox://meeting/\(segment.meetingId)?t=\(Int(segment.startTime))"
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(link, forType: .string)
-                }
-                Divider()
-                Button("Copy Text") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(segment.text, forType: .string)
-                }
-                Button("Jump Here") {
-                    onTimecodeTap(segment.startTime)
-                }
             }
             .transcriptTime()
 
@@ -152,6 +139,24 @@ struct TranscriptSegmentRow: View {
         .overlay { if isSelected { Rectangle().strokeBorder(Color.Vedivox.line) } }
         .transcriptColumn()
         .contentShape(Rectangle())
+        .contextMenu {
+            TranscriptLineMenu(
+                isExcluded: segment.isExcluded,
+                selectedCount: isSelected ? selectedCount : 0,
+                onRename: { showSpeakerRename = true },
+                onMarkAsMe: isSelected ? onMarkSelectedAsMe : onMarkAsMe,
+                onExclude: onExclude,
+                onInclude: onInclude,
+                onCopyText: {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(segment.text, forType: .string)
+                },
+                timecode: segment.formattedTimeRange,
+                link: "vedivox://meeting/\(segment.meetingId)?t=\(Int(segment.startTime))",
+                onJump: { onTimecodeTap(segment.startTime) },
+                onSplitHere: onSplitHere
+            )
+        }
         .onTapGesture {
             let flags = NSApp.currentEvent?.modifierFlags ?? []
             if flags.contains(.command) || flags.contains(.shift) {

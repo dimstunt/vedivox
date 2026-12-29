@@ -534,7 +534,6 @@ private struct TranscriptHeaderView: View {
     @State private var editingTitle: String = ""
     @State private var isEditing = false
     @State private var isEditingDate = false
-    @State private var showReprocessPopover = false
     /// When processing of the open meeting ended.
     @State private var finishedAt: Date?
     @State private var showUndoSplitConfirm = false
@@ -670,7 +669,7 @@ private struct TranscriptHeaderView: View {
                 .disabled(isBusy)
 
                 Button {
-                    showReprocessPopover = true
+                    appState.reprocessRequestMeetingId = meeting.id
                 } label: {
                     // The button that started the run shows it going.
                     if isProcessing {
@@ -686,10 +685,13 @@ private struct TranscriptHeaderView: View {
                 .buttonStyle(VedivoxGhostButtonStyle(showsProgress: isProcessing))
                 .help(isProcessing ? "The meeting is being processed" : "Re-run transcription and diarization")
                 .disabled(isBusy)
-                .popover(isPresented: $showReprocessPopover) {
+                .popover(isPresented: Binding(
+                    get: { appState.reprocessRequestMeetingId == meeting.id },
+                    set: { if !$0 { appState.reprocessRequestMeetingId = nil } }
+                )) {
                     ReprocessPopoverContent(
                         onReprocess: { suppressEcho in
-                            showReprocessPopover = false
+                            appState.reprocessRequestMeetingId = nil
                             onReprocess(suppressEcho)
                         }
                     )
@@ -1206,10 +1208,7 @@ private struct TranscriptSegmentsList: View {
                                         )
                                     }
                                 },
-                                onSplitHere: {
-                                    viewModel.enterEditMode(.split)
-                                    viewModel.splitTime = run.startTime
-                                },
+                                onSplitHere: { splitHere(run.startTime) },
                                 onExclude: {
                                     let targets = run.segments
                                     Task { await viewModel.excludeSegments(targets) }
@@ -1322,6 +1321,11 @@ private struct TranscriptSegmentsList: View {
         }
     }
 
+    private func splitHere(_ time: TimeInterval) {
+        viewModel.enterEditMode(.split)
+        viewModel.splitTime = time
+    }
+
     private func segmentRow(for segment: TranscriptSegment, at index: Int) -> some View {
         let isSelected = segment.id.map { viewModel.selectedSegmentIds.contains($0) } ?? false
         let inEditMode = viewModel.editMode != nil
@@ -1386,7 +1390,22 @@ private struct TranscriptSegmentsList: View {
                         await offerUndo(await viewModel.markSpeakerAsMe(segment: segment), named: "Mark as Me")
                     }
                 } : nil,
+                onMarkSelectedAsMe: viewModel.meSpeaker != nil ? {
+                    Task { await viewModel.markSelectedAsMe() }
+                } : nil,
+                onExclude: {
+                    Task {
+                        if isSelected { await viewModel.excludeSelectedSegments() } else { await viewModel.excludeSegments([segment]) }
+                    }
+                },
+                onInclude: {
+                    Task {
+                        if isSelected { await viewModel.includeSelectedSegments() } else { await viewModel.includeSegments([segment]) }
+                    }
+                },
+                onSplitHere: { splitHere(segment.startTime) },
                 isSelected: isSelected,
+                selectedCount: viewModel.selectedSegmentIds.count,
                 onSelect: segment.id.map { segmentId in
                     { (flags: NSEvent.ModifierFlags) in
                         handleSegmentSelect(segmentId: segmentId, index: index, flags: flags)

@@ -15,6 +15,9 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
   not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
   name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
+- **More in the right-click menus**: a dictation has Copy Text, Re-transcribe and Delete, a meeting in
+  the sidebar has Reprocess, and in Edit speakers the whole line opens the same menu as in reading. On a
+  selected line, Mark as Me, Exclude and Restore act on the whole selection.
 
 ### Changed
 
