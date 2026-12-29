@@ -22,9 +22,9 @@ the pre-commit checklist are in [CONTRIBUTING.md](CONTRIBUTING.md); this file do
 
 - `make test` — headless logic suite (`VedivoxCoreTests`), the gate; CI runs it as `make test TEAM=-`.
 - `make test-mcp` — CLI and MCP package tests.
-- `make test-snapshots [RECORD=1]` — main screens offscreen in both themes. `RECORD=1` rewrites
-  every reference, render noise included: run it without `RECORD` first to see which ones fail, and after
-  recording `git checkout` all the others.
+- `make test-snapshots [RECORD=1]` — main screens offscreen in both themes. The images do not
+  depend on the monitor or the mouse and are compared pixel by pixel. `RECORD=1` rewrites every
+  reference; an unchanged screen gives the same file, so `git status` lists only what changed.
 - `make app` — Release build without installing; `make install` — into `/Applications` and `~/.local/bin`.
 - `VedivoxCoreTests` compiles only `Models/`, `Services/` and `ListenViewModel.swift`. A green
   `make test` says nothing about `AppState`, the other view models or the views: after touching

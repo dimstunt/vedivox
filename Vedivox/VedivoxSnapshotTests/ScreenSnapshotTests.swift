@@ -432,7 +432,7 @@ final class ScreenSnapshotTests: XCTestCase {
                 // refuses xctest a write into the checkout.
                 let directory = ProcessInfo.processInfo.environment["VEDIVOX_SNAPSHOT_DIR"].flatMap { $0.isEmpty ? nil : $0 }
                 if let failure = verifySnapshot(
-                    of: hosting, as: .image(precision: 0.995),
+                    of: stableImage(of: hosting), as: .image,
                     named: "\(name)_\(dark ? "dark" : "light")",
                     snapshotDirectory: directory, file: file, testName: testName, line: line
                 ) {
@@ -526,6 +526,9 @@ final class ScreenSnapshotTests: XCTestCase {
         setenv("TZ", "America/Montevideo", 1)
         tzset()
         NSTimeZone.resetSystemTimeZone()
+        // Scroll bars over the content, as without a mouse: with one plugged in
+        // macOS gives them a column of their own, and the content moves aside.
+        setForThisProcess(["AppleShowScrollBars": "WhenScrolling"])
         setForThisProcess(["AppleLocale": "en_US@rg=ptzzzz", "AppleLanguages": ["en"]])
 
         try await seed()
