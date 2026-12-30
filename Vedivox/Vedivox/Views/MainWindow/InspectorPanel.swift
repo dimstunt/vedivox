@@ -116,7 +116,6 @@ private struct DescriptionInspectorSection: View {
                     }
                 }
             )
-            .tint(Color.Vedivox.accentText) // links: the window tint is too pale for text
             .padding(VedivoxSpace.s)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(

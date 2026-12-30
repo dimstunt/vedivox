@@ -1459,12 +1459,15 @@ private struct TranscriptSegmentsList: View {
 private struct DictationPlaque: View {
     let mark: MeetingMark
     let onSeek: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         Button(action: onSeek) {
             HStack(alignment: .top, spacing: VedivoxSpace.l) {
                 Text(TranscriptSegment.windowTime(mark.startTime))
                     .vedivoxFont(.timecode)
+                    .foregroundStyle(hovering ? Color.Vedivox.link : Color.Vedivox.fgSecondary)
+                    .underline(hovering)
                     .padding(.vertical, VedivoxSpace.xxs)
                     .transcriptTime()
                 VStack(alignment: .leading, spacing: 0) {
@@ -1485,6 +1488,7 @@ private struct DictationPlaque: View {
             .transcriptColumn()
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .help("Dictated while recording — kept out of the transcript")
     }
 }

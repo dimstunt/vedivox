@@ -101,6 +101,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   saved (a banner, the menu bar, one notification) and picks up by itself once there is space, with
   silence in place of what was lost, so the two tracks stay in step. The meeting keeps a "!". A
   recording that starts with room for less than two hours says how much fits.
+- **Links and time codes in a description look like links**: blue and underlined, not the color of the text
+  around them. Every time code looks the same; some used to be small and on a gray plate. The time beside a
+  line of the transcript turns blue under the pointer.
+- **A numbered list in a description is a list.** Its items used to run together into one paragraph.
 - **Buttons that cannot be pressed look it.** While a meeting is being recorded or processed, Trim / Split,
   Copy and Export are dimmed. They used to look ready and do nothing.
 

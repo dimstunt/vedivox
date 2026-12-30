@@ -36,11 +36,9 @@ struct SmartRunRow: View {
             } label: {
                 Text(TranscriptSegment.windowTimeRange(run.startTime, run.endTime))
                     .vedivoxFont(.timecode)
-                    .foregroundStyle(Color.Vedivox.fgSecondary)
                     .padding(.vertical, VedivoxSpace.xxs)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.vedivoxTime())
             .onHover { hovering in
                 if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
             }
