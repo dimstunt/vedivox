@@ -311,6 +311,28 @@ models (about 1.2 GB, more once you change the dictation chunk size, in the `mod
 Vedivox's data; deleted, they are downloaded again when needed) and the
 automatic database backups made before an update.
 
+## Agents that read your meetings
+
+**Settings → Agents → Connect an agent** adds Vedivox to an agent in one click. Click **Added** and
+then **Remove** to undo it. An agent sees the text of the meetings it opens and can edit them.
+
+- **Claude Code** gets the MCP server and the skills, through its own `claude` command; the skills
+  are downloaded from GitHub. Start a new session after it.
+- **Claude** (the app): Vedivox adds one entry, `vedivox`, to `claude_desktop_config.json` and keeps the
+  previous file next to it as `claude_desktop_config.json.vedivox-backup`. Quit and reopen Claude after it.
+- **Codex** gets the MCP server through its own `codex` command. Start a new session after it.
+- **Update** means that the agent has the path of another copy of Vedivox. **Name in use** means that it has
+  a server of someone else's under the name `vedivox`; Vedivox does not touch it.
+- **Try again** means that Claude Code has the server but not the skills: a click gets the skills, and
+  **Remove** under the tiles undoes the half that is there. **No answer** means that Codex did not say
+  which servers it has; a click shows why, and nothing is changed.
+- Skills you installed from another marketplace, or with `install.sh`, count and stay after Remove.
+- For any other agent, **Copy MCP configuration** and paste it into the agent's settings.
+- **The vedivox command → Install** puts a link to the command into `~/.local/bin`, and says so if your
+  terminal does not look there. A program of yours under that name is left alone.
+- Open Vedivox from Applications first: from a disk image, or before macOS has let the app stay in its place,
+  the path would soon stop working, so nothing can be added.
+
 ## Updates
 
 - **Vedivox → Check for Updates…** (right under About) looks for a newer version now. When
@@ -324,8 +346,6 @@ automatic database backups made before an update.
   `bin`) holds links to them, so an update brings new commands too. At launch Vedivox turns old
   copies of them in `~/.local/bin` into such links; a program of yours under these names is left
   alone.
-- **Settings → Agents** copies the MCP configuration, the path of the `vedivox` command and the
-  commands that install the Claude Code skills. It only fills the clipboard; you paste them.
 - Turn the daily check off in **Settings → About → Check for updates**; **Check Now** there
   looks once regardless.
 

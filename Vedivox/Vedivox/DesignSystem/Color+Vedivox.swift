@@ -57,6 +57,12 @@ extension Color {
             static let onHero = oklch(0.96, 0.01, 100)
             static let voices = [oklch(0.70, 0.12, 255), oklch(0.74, 0.10, 175), oklch(0.70, 0.13, 310)]
 
+            /// The plates of the agents, and what is drawn on them.
+            static let claude = hex(0xd97757)
+            static let onClaude = hex(0xffffff)
+            static let codex = hex(0xffffff)
+            static let onCodex = hex(0x111111)
+
             /// The little app window of the theme pictures.
             static func ground(dark: Bool) -> Color { dark ? oklch(0.215, 0.012, 265) : oklch(0.99, 0.002, 120) }
             static func sidebar(dark: Bool) -> Color { dark ? oklch(0.17, 0.012, 265) : oklch(0.94, 0.008, 110) }

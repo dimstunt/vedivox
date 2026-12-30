@@ -90,6 +90,7 @@ final class AppState {
     var seriesInfos: [SeriesInfo]?
     var seriesDetail: (seriesId: String, meetings: [Meeting], chips: SpeakerChipFilter)?
     var settingsSection: SettingsView.Section = .general
+    var agents = AgentConnections()
     /// Bumped by Settings → Shortcuts on every change. `shortcut(_:)` reads it,
     /// so menus and views showing a reassignable shortcut redraw.
     var shortcutsRevision = 0

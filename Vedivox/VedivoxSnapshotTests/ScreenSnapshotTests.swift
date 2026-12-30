@@ -220,12 +220,65 @@ final class ScreenSnapshotTests: XCTestCase {
     func testSettingsMyVoice() async throws { try await snapshotSettings(.myVoice, height: 480) }
     func testSettingsShortcuts() async throws { try await snapshotSettings(.shortcuts, height: 2160) }
     func testSettingsPrivacy() async throws { try await snapshotSettings(.privacy, height: 620) }
-    func testSettingsAgents() async throws { try await snapshotSettings(.agents, height: 620) }
+    /// Nothing connected yet.
+    func testSettingsAgents() async throws { try await snapshotSettings(.agents, height: 700) }
+
+    func testSettingsAgentsAdded() async throws {
+        try await snapshotAgents("settings-agents-added", height: 730) {
+            $0.states = [.claudeCode: .added, .claude: .added, .codex: .outdated]
+            $0.command = .added
+            $0.result = .success("Vedivox is added to Claude Code. Start a new session to use it.")
+        }
+    }
+
+    /// A failure and a missing agent, in the narrowest pane.
+    func testSettingsAgentsFailed() async throws {
+        try await snapshotAgents("settings-agents-failed", width: 890, height: 770) {
+            $0.states = [.claudeCode: .absent, .claude: .missing, .codex: .absent]
+            $0.busy = [.codex]
+            $0.command = .taken
+            $0.result = .failure(AgentFailure(message: "Claude Code did not answer in time. Check your connection and try again."))
+            $0.commandResult = .failure(AgentFailure(message: "~/.local/bin/vedivox belongs to another program, and Vedivox left it as it is. Rename it and try again."))
+        }
+    }
+
+    /// Claude Code has the server but not the skills: the tile goes on, and Remove is there too.
+    func testSettingsAgentsHalf() async throws {
+        try await snapshotAgents("settings-agents-half", width: 890, height: 770) {
+            $0.states = [.claudeCode: .partial, .claude: .absent, .codex: .unknown]
+            $0.result = .failure(AgentFailure(message: "Claude Code can read your meetings now, but the Vedivox skills are not installed. Claude Code did not answer in time. Check your connection and try again."))
+        }
+    }
+
+    /// Opened from a disk image: nothing can be added.
+    func testSettingsAgentsBlocked() async throws {
+        try await snapshotAgents("settings-agents-blocked", width: 1600, height: 770) {
+            $0.blocker = "Vedivox is open from a disk image or a temporary folder, and agents would lose it. Quit it, move it to Applications and open it from there."
+        }
+    }
+
+    private func snapshotAgents(
+        _ name: String, width: CGFloat = 1000, height: CGFloat, testName: String = #function, _ change: (AgentConnections) -> Void
+    ) async throws {
+        let state = try await Self.state()
+        change(state.agents)
+        defer { state.agents = Self.agents() }
+        try await snapshotSettings(.agents, width: width, height: height, name: name, testName: testName)
+    }
+
+    /// Set by hand: the agents of this Mac are neither read nor changed.
+    private static func agents() -> AgentConnections {
+        let agents = AgentConnections(connect: nil)
+        agents.states = [.claudeCode: .absent, .claude: .absent, .codex: .absent]
+        agents.command = .absent
+        return agents
+    }
+
     /// Codex chosen, with a command every Mac has in place of a real one: the row shows its path.
     func testSettingsAgentsCodex() async throws {
         Self.setForThisProcess([NotesAgent.defaultsKey: NotesAgent.codex.rawValue, CodexAgent.pathKey: "/usr/bin/true"])
         defer { Self.setForThisProcess([NotesAgent.defaultsKey: NotesAgent.off.rawValue, CodexAgent.pathKey: ""]) }
-        try await snapshotSettings(.agents, height: 730, name: "settings-agents-codex")
+        try await snapshotSettings(.agents, height: 810, name: "settings-agents-codex")
     }
 
     /// The narrowest pane, the window's 1210 pt less a sidebar of 320: all the tabs fit.
@@ -533,6 +586,7 @@ final class ScreenSnapshotTests: XCTestCase {
 
         try await seed()
         let state = AppState()
+        state.agents = agents()
         await state.loadMeetings()
         await state.loadSeries()
         await SpeakerHue.reload()
