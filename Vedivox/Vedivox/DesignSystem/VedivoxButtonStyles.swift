@@ -108,6 +108,20 @@ extension ButtonStyle where Self == VedivoxGhostButtonStyle {
     static var vedivoxGhost: VedivoxGhostButtonStyle { VedivoxGhostButtonStyle() }
 }
 
+/// A large button with a picture and a state in it. A `marked` one has an ink edge.
+struct VedivoxTileButtonStyle: ButtonStyle {
+    var marked = false
+    /// Disabled because its own action is running, and the label says so: not dimmed.
+    var showsProgress = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: VedivoxRadius.m)
+        configuration.label
+            .modifier(ButtonStates(look: .outlined, shape: shape, pressed: configuration.isPressed, showsProgress: showsProgress))
+            .overlay { if marked { shape.strokeBorder(Color.Vedivox.fg, lineWidth: 2) } }
+    }
+}
+
 /// The main button, one for each area: an ink fill. Replaces `.borderedProminent`,
 /// which paints the macOS system accent.
 struct VedivoxProminentButtonStyle: ButtonStyle {

@@ -46,6 +46,14 @@ about what was said, so a generated description is marked as such.
 
 Vedivox never sees your Codex login. What OpenAI does with the text is set by your account there.
 
+## Connecting an agent
+
+Only a click in Settings → Agents changes another program's settings. Claude Code and Codex are
+changed by their own commands, started without a shell. For the Claude app Vedivox edits the `vedivox`
+entry of `claude_desktop_config.json`, keeps a copy of the previous file next to it with the same
+permissions, and leaves a file it cannot parse as it is. The `vedivox` link in `~/.local/bin` never
+replaces another program. After Install, Vedivox starts your login shell once to read its `PATH`.
+
 ## What is in scope
 
 Vedivox runs on your Mac and is not sandboxed, so these are the surfaces that matter:

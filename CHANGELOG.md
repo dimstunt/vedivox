@@ -12,6 +12,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   you have installed, and Vedivox writes the title, summary, decisions, action items and topics it
   returns. Codex runs without tools, hidden lines are not sent, any meeting or series can be kept
   out, and your own title and description are never replaced.
+- **Connect an agent in one click** (Settings → Agents): press Claude Code, Claude or Codex, and Vedivox
+  adds itself to that agent, with the skills for Claude Code; press again to remove it. Everything
+  else in the agent's settings stays. **Install** next to it puts the `vedivox` command into
+  `~/.local/bin`. For other agents there is Copy MCP configuration.
 - **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
   not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
   name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
@@ -33,7 +37,7 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **Group titles are no longer in capitals**, dates in the meeting list included.
 - **Settings have tabs on top, cards and pictures.** The sections are a row of tabs, the settings
   stand in cards, and the theme and the sound while dictating are chosen by pictures. A new section,
-  Agents, copies what Claude Code or another agent needs to read your meetings, and
+  Agents, connects Claude Code or another agent to your meetings, and
   holds Title and summary. Privacy & Permissions is called Privacy. No setting changed its value.
 - **One look instead of two palettes**: a lighter ground, field and button edges you can see, and an
   ink main button in both themes. The Palette setting is gone; whichever was chosen, the app opens

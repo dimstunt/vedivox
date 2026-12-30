@@ -76,15 +76,36 @@ The settings of a section SHALL be grouped in cards: a title in sentence case, o
 
 ### Requirement: The Agents section separates reading from sending
 
-The Agents section SHALL keep two things apart: agents that read the meetings, and the summaries Vedivox itself asks an agent for (generated-notes). For the first it SHALL offer to copy the MCP configuration, the path of the `vedivox` command and the commands that install the Claude Code skills. Copying SHALL only put text on the clipboard and say that it did; it MUST NOT change the settings or files of another program. The paths SHALL be those of the commands inside the running app, the configuration SHALL be valid JSON, and a space or a quote in the path MUST NOT break the command in a shell.
+The Agents section SHALL keep two things apart: agents that read the meetings, and the summaries Vedivox itself asks an agent for (generated-notes). That an agent sees the text of the meetings and can edit them SHALL be said above the tiles that connect it.
 
-#### Scenario: The app is in a folder with a space
+#### Scenario: Before the first click
 
-- **GIVEN** Vedivox runs from `/Applications/My Apps`
-- **WHEN** the user presses Copy command and pastes the text into a terminal with ` list` after it
-- **THEN** the `vedivox` inside that app runs
+- **WHEN** the user opens Agents
+- **THEN** the text about what an agent sees and can change stands above the tiles, and nothing has been added yet
 
-#### Scenario: Copying
+### Requirement: An agent is connected in one click
 
-- **WHEN** the user presses Copy MCP configuration
-- **THEN** the button says Copied for a moment, and no file is written
+The section SHALL have a tile for Claude Code, the Claude app and Codex, each with its state read from that agent's settings when the section opens and after every action: Add, Added, Update (the path of another copy of our server), Name in use (a server that is not ours), or Not on this Mac, which cannot be pressed. Add and Update SHALL set the agent up without further steps; a click on Added SHALL only open a line with a Remove button, and that button removes. A tile whose command runs SHALL be busy and SHALL NOT start it again, and a command SHALL have a time limit. What happened and what to do next SHALL stand under the tiles and be announced to VoiceOver.
+
+Claude Code is Added only with both the MCP server and the skills. For the Claude app only the `vedivox` key of `mcpServers` SHALL change: the rest, the permissions and a link in place of the file stay, a copy is kept, the write is atomic, and a file of another shape MUST NOT be changed. An entry or a file of another program MUST NOT be replaced or removed. Nothing SHALL be added while the app runs from a read-only volume, and the section says why. For other agents the section SHALL offer to copy the MCP configuration as valid JSON.
+
+#### Scenario: Half of Claude Code
+
+- **GIVEN** the MCP server was added and the skills could not be downloaded
+- **WHEN** the command ends
+- **THEN** the message says which half is there, the tile says Add, and a second click does only the missing half
+
+#### Scenario: The settings file of Claude is broken
+
+- **WHEN** the user presses Claude and `claude_desktop_config.json` is not valid JSON
+- **THEN** the file stays as it was, and the message says so and how to correct it
+
+### Requirement: The vedivox command is installed from the section
+
+Install SHALL link `~/.local/bin/vedivox` to the command inside the running app and then say Installed. A file or link of another program under that name MUST NOT be replaced. When the user's terminal does not look in that folder, the message SHALL say so and give the line to add.
+
+#### Scenario: Another program has the name
+
+- **GIVEN** `~/.local/bin/vedivox` is not ours
+- **WHEN** the user presses Install
+- **THEN** it stays as it was, and the message says why

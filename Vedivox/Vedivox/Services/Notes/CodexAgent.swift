@@ -5,24 +5,15 @@ import Foundation
 enum CodexAgent {
     static let pathKey = "codexPath"
 
-    /// The path chosen in Settings, else the usual places. An app opened from
-    /// Finder does not get the terminal's PATH, and a login shell would run the
-    /// user's profile to find it.
+    /// The path chosen in Settings, else the usual places.
     static func locate(
         chosen: String? = UserDefaults.standard.string(forKey: pathKey),
         home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> URL? {
-        let fm = FileManager.default
         if let chosen, !chosen.isEmpty {
-            return fm.isExecutableFile(atPath: chosen) ? URL(fileURLWithPath: chosen) : nil
+            return FileManager.default.isExecutableFile(atPath: chosen) ? URL(fileURLWithPath: chosen) : nil
         }
-        let nvm = home.appendingPathComponent(".nvm/versions/node")
-        let nodes = ((try? fm.contentsOfDirectory(atPath: nvm.path)) ?? [])
-            .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
-        let folders = [".local/bin", ".volta/bin", ".bun/bin"].map { home.appendingPathComponent($0) }
-            + ["/opt/homebrew/bin", "/usr/local/bin"].map { URL(fileURLWithPath: $0) }
-            + nodes.map { nvm.appendingPathComponent("\($0)/bin") }
-        return folders.map { $0.appendingPathComponent("codex") }.first { fm.isExecutableFile(atPath: $0.path) }
+        return AgentCommand.find("codex", in: AgentCommand.folders(home: home))
     }
 
     /// One answer: no shell, the text through stdin, an empty folder to work in
@@ -37,12 +28,7 @@ enum CodexAgent {
         process.executableURL = executable
         process.arguments = ["app-server"]
         process.currentDirectoryURL = folder
-        let own = ProcessInfo.processInfo.environment
-        // An npm install is a `node` script with node in the same folder.
-        let path = [executable.deletingLastPathComponent().path, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
-        process.environment = ["HOME", "USER", "TMPDIR", "CODEX_HOME"].reduce(into: ["PATH": path.joined(separator: ":")]) {
-            $0[$1] = own[$1]
-        }
+        process.environment = AgentCommand.environment(for: executable, keeping: ["HOME", "USER", "TMPDIR", "CODEX_HOME"])
         let input = Pipe()
         let output = Pipe()
         process.standardInput = input
@@ -74,7 +60,7 @@ enum CodexAgent {
                 // Before the group waits for its children: both end once the process does.
                 defer {
                     group.cancelAll()
-                    stop(process)
+                    AgentCommand.stop(process)
                 }
                 group.addTask { try await converse(session, chunks: chunks, stdin: stdin) }
                 group.addTask {
@@ -85,7 +71,7 @@ enum CodexAgent {
                 return answer
             }
         } onCancel: {
-            stop(process)
+            AgentCommand.stop(process)
         }
     }
 
@@ -115,14 +101,5 @@ enum CodexAgent {
         try Task.checkCancellation()
         // Not a word from it: no app server in this version, or not Codex at all.
         throw session.hasStarted ? NotesFailure.unavailable : .needsUpdate
-    }
-
-    private static func stop(_ process: Process) {
-        guard process.isRunning else { return }
-        process.terminate()
-        let id = process.processIdentifier
-        DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
-            if process.isRunning { kill(id, SIGKILL) }
-        }
     }
 }

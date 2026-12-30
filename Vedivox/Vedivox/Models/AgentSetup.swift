@@ -1,28 +1,22 @@
 import Foundation
 
-/// What Settings → Agents puts on the clipboard. The commands are named by their place inside this copy of the
-/// app, so the text is right wherever the app is and whether or not anything links to them (`HELPERS` in the Makefile).
+/// What Settings → Agents gives to agents. The commands are named by their place inside this copy of the app,
+/// so the text is right wherever the app is and whether or not anything links to them (`HELPERS` in the Makefile).
 enum AgentSetup {
     static func mcpConfiguration(app: URL) throws -> String {
-        let servers = ["mcpServers": ["vedivox": ["command": helper("vedivox-mcp", in: app)]]]
+        let servers = ["mcpServers": ["vedivox": ["command": server(in: app).path]]]
         let json = try JSONSerialization.data(withJSONObject: servers, options: [.prettyPrinted, .withoutEscapingSlashes])
         return String(decoding: json, as: UTF8.self)
     }
 
-    /// For a shell: a path with a space or a quote in it stays one word.
-    static func command(app: URL) -> String {
-        let path = helper("vedivox", in: app)
-        let isPlain = path.range(of: #"^[A-Za-z0-9/._-]+$"#, options: .regularExpression) != nil
-        return isPlain ? path : "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
-    }
+    static func helpers(in app: URL) -> URL { app.appendingPathComponent("Contents/Helpers") }
+    static func server(in app: URL) -> URL { helpers(in: app).appendingPathComponent("vedivox-mcp") }
 
-    /// The plugin of the README, for a terminal: Claude Code takes two pasted `/plugin` lines as one message.
-    static let skillsInstall = """
-    claude plugin marketplace add dimstunt/vedivox
-    claude plugin install vedivox@vedivox
-    """
-
-    private static func helper(_ name: String, in app: URL) -> String {
-        app.appendingPathComponent("Contents/Helpers/\(name)").path
-    }
+    /// The plugin of the README, as arguments of `claude`. It holds the skills only, not the MCP server.
+    static let skillsInstall = [
+        ["plugin", "marketplace", "add", "dimstunt/vedivox"],
+        ["plugin", "install", "vedivox@vedivox"],
+    ]
+    /// Undoes both lines: the plugin goes with its marketplace, which has no other.
+    static let skillsRemove = ["plugin", "marketplace", "remove", "vedivox"]
 }

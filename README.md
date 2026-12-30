@@ -129,7 +129,8 @@ Ready-made Claude Code skills live in
 [skills/vedivox](skills/vedivox), [skills/vedivox-live](skills/vedivox-live) (help during a
 call) and [skills/vedivox-enrich](skills/vedivox-enrich) (a title and a timestamped description
 for a meeting). This repository is also a Claude Code plugin marketplace, so the skills install
-and update as a plugin. In Claude Code:
+and update as a plugin. **Settings → Agents → Claude Code** installs them together with the MCP server
+in one click. By hand, in Claude Code:
 
 ```
 /plugin marketplace add dimstunt/vedivox
@@ -153,8 +154,9 @@ adds and removes excluded intervals. It does not record, and has no counterpart 
 `import_file`, `import_youtube`, `list_series`, `create_series`, `mark_excluded`, `unmark`,
 `list_marks`.
 
-Point an MCP client at the binary by its full path (Settings → Agents → Copy MCP configuration
-gives this text with the path of your copy of the app):
+Settings → Agents adds the server to Claude Code, the Claude app or Codex in one click. For another MCP
+client, point it at the binary by its full path (Copy MCP configuration there gives this text with
+the path of your copy of the app):
 
 ```json
 {
@@ -201,6 +203,8 @@ The exceptions, so the claim stays honest:
   included, to OpenAI under your account. Audio, voice profiles, hidden lines, and meetings
   or series marked "Never send" stay on the Mac. See
   [the guide](docs/GUIDE.md#title-and-summary-through-codex).
+- If you add Vedivox to an agent in Settings → Agents, that agent can read and edit your meetings, and
+  what it does with the text is up to it. Adding Claude Code also makes it download the skills from GitHub.
 - `vedivox feedback` writes a zip with logs to your Desktop. Nothing is sent, but
   the logs contain meeting titles, speaker names and file paths — read it before
   you share it.
