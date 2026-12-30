@@ -7,18 +7,18 @@ struct AgentsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: VedivoxSpace.xl) {
-                VoiceBars(heights: [20, 44, 70, 38, 56, 30, 62, 84, 46, 26, 40, 72, 52, 34, 18], barWidth: 6) {
-                    Color.Vedivox.Picture.voices[$0 / 5]
-                }
-                Text("Agents")
-                    .vedivoxFont(.hero)
-                    .foregroundStyle(Color.Vedivox.Picture.onHero)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            .padding(.horizontal, VedivoxSpace.xxxl)
-            .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
-            .background(Color.Vedivox.Picture.hero, in: RoundedRectangle(cornerRadius: VedivoxRadius.m))
+            Text("Agents")
+                .vedivoxFont(.hero)
+                .foregroundStyle(Color.Vedivox.Picture.ink)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.vertical, 7)
+                .padding(.horizontal, VedivoxSpace.l)
+                .background(Color.Vedivox.Picture.paper, in: RoundedRectangle(cornerRadius: 2))
+                .padding(VedivoxSpace.xxl)
+                .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
+                // 720 pt wide, and the column is never wider: a narrow one cuts it on the left.
+                .background(alignment: .trailing) { Image(decorative: "AgentsHares", bundle: Bundle(for: AppState.self)) }
+                .clipShape(RoundedRectangle(cornerRadius: VedivoxRadius.m))
 
             // Above the tiles: what an agent sees and can do is to be read before the click.
             Text("Ask Claude Code or another agent what was discussed, who said it and what you promised. An agent sees the text of the meetings that it opens, and can also edit them, such as a title or a speaker\u{2019}s name. What it does with the text depends on that agent.")
