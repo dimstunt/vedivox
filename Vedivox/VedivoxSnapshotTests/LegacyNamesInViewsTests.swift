@@ -16,7 +16,7 @@ final class LegacyNamesInViewsTests: XCTestCase {
             XCTAssertEqual(String(rendered.characters), "Start 0:05 with the host", seek)
             XCTAssertEqual(
                 rendered.runs.compactMap(\.link).map(\.absoluteString),
-                ["vediseek://seek?t=5.0", "vedispeaker://S1"],
+                ["vediseek://seek?t=5", "vedispeaker://S1"],
                 "whatever the stored link says, the rendered one is in today's form"
             )
         }

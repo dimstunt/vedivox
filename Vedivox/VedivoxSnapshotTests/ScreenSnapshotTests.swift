@@ -62,7 +62,7 @@ final class ScreenSnapshotTests: XCTestCase {
         XCTAssertEqual(runs.first?.0, "Mark Levin")
         XCTAssertEqual(runs.first?.1.inlinePresentationIntent, .stronglyEmphasized)
         XCTAssertEqual(runs.last?.0, "3:05")
-        XCTAssertEqual(runs.last?.1.link, URL(string: "vediseek://seek?t=185.0"))
+        XCTAssertEqual(runs.last?.1.link, URL(string: "vediseek://seek?t=185"))
     }
 
     /// What opens something looks like it, a speaker's name keeps the speaker's color.
@@ -71,6 +71,36 @@ final class ScreenSnapshotTests: XCTestCase {
         let links = text.runs.filter { $0.link != nil }
         XCTAssertEqual(links.map { $0.foregroundColor == Color.Vedivox.link }, [true, true, false])
         XCTAssertEqual(links.map { $0.underlineStyle != nil }, [true, true, false])
+    }
+
+    /// Every form a time code comes in: typed by hand, from before the rename, from the summary and the
+    /// enrich skill, with the brackets in the label. A plate and small digits used to be on the first two only.
+    func testMarkdownTimeCodesLookTheSame() {
+        let forms = [
+            "[30:11](vediseek://seek?t=1811)", "[30:11](vediseek://seek?t=1811.5)", "[30:11](voxseek://seek?t=1811)", // rename:keep
+            "[30:11](vedivox://meeting/M1?t=1811)", "[[30:11]](vediseek://seek?t=1811)",
+        ]
+        for place in ["%", "**%** text", "- text %", "- [ ] text %", "1. text %", "## Topic %"] {
+            for form in forms {
+                let block = parseMarkdown(place.replacingOccurrences(of: "%", with: form), hooks: .init(scheme: .light)).first
+                let text: AttributedString? = switch block {
+                case .heading(_, let text), .paragraph(let text): text
+                case .list(let items): items.first?.text
+                case .checklist(let items): items.first?.text
+                case .rule, nil: nil
+                }
+                let links = text?.runs.filter { $0.link != nil } ?? []
+                XCTAssertEqual(links.count, 1, "\(place) \(form)")
+                XCTAssertEqual(links.first?.foregroundColor, Color.Vedivox.link, "\(place) \(form)")
+                XCTAssertNotNil(links.first?.underlineStyle, "\(place) \(form)")
+                // The size and the ground of the text around it.
+                XCTAssertNil(links.first?.font, "\(place) \(form)")
+                XCTAssertNil(links.first?.backgroundColor, "\(place) \(form)")
+                XCTAssertEqual(links.first?.inlinePresentationIntent, place.hasPrefix("**") ? .stronglyEmphasized : nil, "\(place) \(form)")
+            }
+        }
+        // Without an address it is text: nothing to open.
+        XCTAssertFalse(renderInline("[30:11] text", hooks: .init(scheme: .light)).runs.contains { $0.link != nil })
     }
 
     func testSidebarIdle() async throws {
@@ -441,13 +471,13 @@ final class ScreenSnapshotTests: XCTestCase {
         The launch plan is in [the shared document](https://example.com/plan), agreed at [0:42](vediseek://seek?t=42).
 
         ## Decisions
-        - Launch moves to Thursday [1:10](vediseek://seek?t=70)
+        - Launch moves to Thursday [1:10](vedivox://meeting/M1?t=70)
         - [ ] Ping the beta group [2:30](vediseek://seek?t=150)
 
-        ## Next steps
+        ### Next steps [3:00](vediseek://seek?t=180)
         In this order:
         1. **Mark Levin** writes the release notes and sends them to everyone for a last look before the freeze [3:05](vediseek://seek?t=185)
-        2. **Nora Bellini** fixes the price in the onboarding copy [4:20](vediseek://seek?t=260)
+        2. **Nora Bellini** fixes the price in the onboarding copy **[4:20](vedivox://meeting/M1?t=260)**
 
         9. Check the beta list
         10. Archive the old page, the one with [last year’s prices](https://example.com/old)
