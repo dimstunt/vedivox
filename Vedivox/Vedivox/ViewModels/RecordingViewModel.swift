@@ -201,6 +201,7 @@ final class RecordingViewModel {
         let silentCall = silentCallTrack.warning
         let choppedCall = choppedCallSeen
         appState.menuBarController.setStatusLine(nil)
+        appState.stopCallTranslation()
 
         // Asked before the captures go: they take the answer with them.
         let lostAudio = await audioSession.writeHealth().lostAudio

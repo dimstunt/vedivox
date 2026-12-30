@@ -68,6 +68,32 @@ final class ModelLoadGuardTests: XCTestCase {
         XCTAssertEqual(loadGuard.begin(.liveDictation), .clearCache)
     }
 
+    /// Dictation and call translation load variants of one model: the one that
+    /// loads well used to reset the count of the one that crashes the app.
+    func testVariantsCountTheirDeathsApart() {
+        for expected in [ModelLoadGuard.Plan.normal, .clearCache, .redownload, .withoutNeuralEngine] {
+            _ = loadGuard.begin(.liveDictation, variant: "2240ms")
+            loadGuard.end(.liveDictation, variant: "2240ms", succeeded: true)
+            XCTAssertEqual(loadGuard.begin(.liveDictation, variant: "1120ms"), expected) // and dies here
+        }
+        XCTAssertEqual(loadGuard.begin(.liveDictation, variant: "2240ms"), .normal)
+    }
+
+    /// A Mac already kept off the Neural Engine stays off it after the update.
+    func testAVariantStartsFromTheCountOfItsStage() {
+        for _ in 0 ... 3 { _ = loadGuard.begin(.liveDictation) }
+        loadGuard.end(.liveDictation, succeeded: true)
+        XCTAssertEqual(loadGuard.begin(.liveDictation, variant: "1120ms"), .withoutNeuralEngine)
+    }
+
+    /// The death of the one model there was used to cost each variant its files.
+    func testADeathBeforeTheUpdateIsAnsweredOnce() {
+        for _ in 0 ... 1 { _ = loadGuard.begin(.liveDictation) }
+        XCTAssertEqual(loadGuard.begin(.liveDictation, variant: "2240ms"), .redownload)
+        loadGuard.end(.liveDictation, variant: "2240ms", succeeded: true)
+        XCTAssertEqual(loadGuard.begin(.liveDictation, variant: "1120ms"), .normal)
+    }
+
     /// Quit during a long first load: the app terminates normally and drops the marks.
     func testQuitIsNotACrash() {
         _ = loadGuard.begin(.transcription)

@@ -101,34 +101,36 @@ enum ModelStore {
     /// Runs one model load inside the crash guard: asks it for the plan,
     /// reports `.preparing` first and `.finished` last, logs both ends.
     /// `body` gets the plan (its compute units are the body's to apply) and
-    /// the report function for what happens in between.
+    /// the report function for what happens in between. `variant` is the
+    /// subfolder of the stage's folder, for a stage with several models.
     static func load<T>(
         _ stage: ModelLoadStage,
+        variant: String? = nil,
         onProgress: (@Sendable (ModelLoadProgress) -> Void)?,
         isolation: isolated (any Actor)? = #isolation,
         _ body: (ModelLoadGuard.Plan, @escaping Report) async throws -> T
     ) async throws -> T {
         let startedAt = Date()
-        let plan = begin(stage)
+        let plan = begin(stage, variant)
         let report: Report = { activity in
             onProgress?(ModelLoadProgress(stage: stage, activity: activity, recovery: plan))
         }
         report(.preparing)
         do {
             let result = try await body(plan, report)
-            end(stage, startedAt: startedAt, error: nil)
+            end(stage, variant, startedAt: startedAt, error: nil)
             report(.finished(succeeded: true))
             return result
         } catch {
-            end(stage, startedAt: startedAt, error: error)
+            end(stage, variant, startedAt: startedAt, error: error)
             report(.finished(succeeded: false))
             throw error
         }
     }
 
     /// Asks the crash guard and carries out its plan.
-    private static func begin(_ stage: ModelLoadStage, guard loadGuard: ModelLoadGuard = .shared) -> ModelLoadGuard.Plan {
-        let plan = loadGuard.begin(stage)
+    private static func begin(_ stage: ModelLoadStage, _ variant: String?, guard loadGuard: ModelLoadGuard = .shared) -> ModelLoadGuard.Plan {
+        let plan = loadGuard.begin(stage, variant: variant)
         switch plan {
         case .normal:
             break
@@ -137,7 +139,7 @@ enum ModelStore {
             dropCompiledCache()
         case .redownload:
             Log.error("Models: the \(stage.displayName) died loading twice in a row — moving its files to the Trash and downloading again")
-            trash(folder(stage))
+            trash(variant.map { folder(stage).appendingPathComponent($0, isDirectory: true) } ?? folder(stage))
             dropCompiledCache()
         case .withoutNeuralEngine:
             Log.error("Models: the \(stage.displayName) crashed the app after a fresh download too — loading it without the Neural Engine")
@@ -145,8 +147,8 @@ enum ModelStore {
         return plan
     }
 
-    private static func end(_ stage: ModelLoadStage, startedAt: Date, error: Error?, guard loadGuard: ModelLoadGuard = .shared) {
-        loadGuard.end(stage, succeeded: error == nil)
+    private static func end(_ stage: ModelLoadStage, _ variant: String?, startedAt: Date, error: Error?, guard loadGuard: ModelLoadGuard = .shared) {
+        loadGuard.end(stage, variant: variant, succeeded: error == nil)
         let seconds = String(format: "%.1f", Date().timeIntervalSince(startedAt))
         if let error {
             Log.error("Models: \(stage.displayName) failed to load after \(seconds) s — \(error.localizedDescription)")

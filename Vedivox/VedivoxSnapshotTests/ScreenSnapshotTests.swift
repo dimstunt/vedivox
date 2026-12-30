@@ -268,6 +268,23 @@ final class ScreenSnapshotTests: XCTestCase {
         }
     }
 
+    /// The subtitles of a call: a final phrase, one the translator failed on,
+    /// the grey draft, and a reason in place of the text.
+    func testCallTranslationPanel() async throws {
+        let speaking = CallTranslationModel()
+        speaking.screen = .init(status: .listening, finished: [
+            .init(id: 0, original: "Buenas tardes, ¿en qué puedo ayudarle?", translation: "Добрый день, чем могу помочь?"),
+            .init(id: 1, original: "Un momento.", translation: nil),
+        ], draft: .init(id: 2, original: "Tiene que traer el documento original y", translation: "Нужно принести оригинал документа и"))
+        let refusing = CallTranslationModel()
+        refusing.screen = .init(status: .unavailable(
+            CallTranslation.obstacle(systemSupported: true, enabled: true, liveText: true, systemTrack: false) ?? ""
+        ))
+        for (name, model) in [("call-translation", speaking), ("call-translation-unavailable", refusing)] {
+            try await snapshotAllThemes(name, size: CallTranslationPanelController.size) { CallTranslationView(model: model) }
+        }
+    }
+
     // Every Settings section at the defaults, tall enough to show it whole
     // (the settings review). Storage is left out: it prints the data
     // directory, a fresh random path on every run.
@@ -284,7 +301,7 @@ final class ScreenSnapshotTests: XCTestCase {
     func testSettingsTranscript() async throws { try await snapshotSettings(.transcript, height: 720) }
     func testSettingsDictation() async throws { try await snapshotSettings(.dictation, height: 700) }
     func testSettingsMyVoice() async throws { try await snapshotSettings(.myVoice, height: 480) }
-    func testSettingsShortcuts() async throws { try await snapshotSettings(.shortcuts, height: 2160) }
+    func testSettingsShortcuts() async throws { try await snapshotSettings(.shortcuts, height: 2190) }
     func testSettingsPrivacy() async throws { try await snapshotSettings(.privacy, height: 620) }
     /// Nothing connected yet.
     func testSettingsAgents() async throws { try await snapshotSettings(.agents, height: 700) }

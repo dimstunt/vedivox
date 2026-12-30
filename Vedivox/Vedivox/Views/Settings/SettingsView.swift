@@ -456,6 +456,7 @@ private struct RecordingSection: View {
                 }
             }
 
+            CallTranslationGroup()
             SystemCaptureExclusionsGroup()
         }
         .task {
@@ -487,6 +488,47 @@ private struct RecordingSection: View {
     private func rememberSelectedName() {
         if let device = inputDevices.first(where: { $0.uid == selectedDeviceUID }) {
             selectedDeviceName = device.name
+        }
+    }
+}
+
+private struct CallTranslationGroup: View {
+    @Environment(AppState.self) private var appState
+    @AppStorage(CallTranslation.enabledKey) private var enabled = false
+    @AppStorage(CallTranslation.sourceKey) private var source = CallTranslation.Language.spanish.rawValue
+    @AppStorage(CallTranslation.targetKey) private var target = CallTranslation.Language.russian
+    /// Why this pair would not be translated: a missing pack is better found here than on the call.
+    @State private var obstacle: String?
+
+    private static let languages = CallTranslation.Language.allCases.map { ($0, $0.title) }
+    private static let sources = [(CallTranslation.detected, "Detect automatically")] + languages.map { ($0.0.rawValue, $0.1) }
+
+    var body: some View {
+        SettingsGroup(title: "Call translation") {
+            SettingsRow(
+                label: "Translate the other side",
+                caption: "Shows what the other side of a call says, translated, in a panel above all windows. "
+                    + "Turn it on during a recording with Translate the Call in the menu bar. Works on this Mac; "
+                    + "the text is never saved. Needs macOS 26 and may download a 640 MB speech model."
+            ) {
+                Toggle("", isOn: $enabled).toggleStyle(.switch)
+                    .onChange(of: enabled) { _, on in appState.callTranslationAllowed(on) }
+            }
+            if enabled {
+                SettingsRow(label: "They speak") {
+                    VedivoxPicker(selection: $source, options: Self.sources).frame(width: 200)
+                }
+                SettingsRow(label: "Translate to", caption: obstacle) {
+                    VedivoxPicker(selection: $target, options: Self.languages).frame(width: 200)
+                }
+                .task(id: [source, target.rawValue]) {
+                    if #available(macOS 26.0, *) {
+                        obstacle = await AppleCallTranslator(source: CallTranslation.Language(rawValue: source), target: target).obstacle()
+                    } else {
+                        obstacle = CallTranslation.obstacle(systemSupported: false, enabled: true, liveText: true, systemTrack: true)
+                    }
+                }
+            }
         }
     }
 }
@@ -1052,6 +1094,7 @@ private struct ShortcutsSection: View {
         .playerSlower: "When the cursor is not in a text field",
         .playerFaster: "When the cursor is not in a text field",
         .toggleExclusion: "While a meeting is recording",
+        .toggleCallTranslation: "While a meeting is recording",
         .holdDictation: DictationKeyField.holdCaption,
         .findInView: "Meetings, speakers, series — in the open section",
     ]

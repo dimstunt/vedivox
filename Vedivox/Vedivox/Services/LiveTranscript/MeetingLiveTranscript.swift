@@ -45,6 +45,10 @@ actor MeetingLiveTranscript {
     /// Attached to the captures before they start; see `AudioSessionManager.setLiveSinks`.
     nonisolated let micSink: LiveAudioSink
     nonisolated let systemSink: LiveAudioSink
+    /// The call track once more, for call translation: a bounded queue of its
+    /// own, filled from the recording start because a tap takes its sink only
+    /// then. Turning translation on mid-call finds the last half-minute here.
+    nonisolated let callBacklog: LiveAudioBacklog
     /// What the call played: without headphones the microphone hears it too.
     private let call = LiveEchoReference()
 
@@ -98,7 +102,9 @@ actor MeetingLiveTranscript {
     ) {
         let backlogs = (mic: LiveAudioBacklog(capacity: capacity), system: LiveAudioBacklog(capacity: capacity))
         micSink = Self.sink(into: backlogs.mic, clock: clock)
-        systemSink = Self.sink(into: backlogs.system, call: call, clock: clock)
+        let translation = LiveAudioBacklog(capacity: capacity)
+        callBacklog = translation
+        systemSink = Self.sink(into: backlogs.system, translation: translation, call: call, clock: clock)
         streams = [
             Stream(track: .mic, backlog: backlogs.mic, recogniser: mic),
             Stream(track: .system, backlog: backlogs.system, recogniser: system),
@@ -108,12 +114,14 @@ actor MeetingLiveTranscript {
     }
 
     private static func sink(
-        into backlog: LiveAudioBacklog, call: LiveEchoReference? = nil, clock: @escaping @Sendable () -> TimeInterval
+        into backlog: LiveAudioBacklog, translation: LiveAudioBacklog? = nil, call: LiveEchoReference? = nil,
+        clock: @escaping @Sendable () -> TimeInterval
     ) -> LiveAudioSink {
         LiveAudioSink(
             onSamples: {
                 let now = clock()
                 backlog.push($0, capturedAt: now)
+                translation?.push($0, capturedAt: now)
                 call?.push($0, capturedAt: now)
             },
             onFeedDuration: { backlog.noteFeed(seconds: $0) }
