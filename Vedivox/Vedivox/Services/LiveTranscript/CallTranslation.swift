@@ -59,8 +59,9 @@ enum CallTranslation {
     /// The language of a phrase by its text. Short words such as «No» or «Да» belong
     /// to several, so an unsure answer keeps the language of the phrases before.
     struct LanguageDetector {
-        /// On test speech in seven languages 99 % of the answers above it were right.
-        private static let sure = 0.8
+        /// On read speech in seven languages 99 % of the answers above it were right.
+        /// One-word answers err more: at 0.8 «Завтра» alone turned Russian into Ukrainian.
+        private static let sure = 0.9
         private var current: Language?
 
         mutating func language(of text: String) -> Language? {

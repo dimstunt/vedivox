@@ -104,7 +104,13 @@ actor CallPrompter {
                 try await Deadline.run(limit: Self.previousLimit) { await previous.value }
             } catch {
                 if !Task.isCancelled {
-                    giveUp("The speech model is still busy with the previous translation. This one starts when it is free.")
+                    Log.info("Call translation: waiting for the previous session to end")
+                    // Mostly its load of the model, which cannot be cancelled. Not
+                    // «unavailable»: the reports of this session's own load follow.
+                    show {
+                        $0.status = .preparing("The speech model is still loading or finishing the previous translation. "
+                            + "Translation starts when it is ready.")
+                    }
                 }
                 // Still waited for, cancelled or not: the next session waits
                 // for this one, and must not get to a recogniser in use.
@@ -276,8 +282,9 @@ struct CallRecogniser: CallRecognising {
     func prepare(onStatus: @escaping @Sendable (String) -> Void) async -> String? {
         await transcriber.prepare(chunkSize: .ms1120, language: language?.speechHint ?? "auto", onState: { state in
             switch state {
-            case .downloading(let fraction):
-                onStatus("Loading the speech model…" + (fraction.map { " \(Int($0 * 100))%" } ?? ""))
+            // No percentage: a load already running reports its progress only to
+            // whoever started it, and here the number would stand still.
+            case .downloading: onStatus("Loading the speech model…")
             case .preparing: onStatus("Preparing the speech model…")
             case .idle, .ready, .unavailable: break
             }

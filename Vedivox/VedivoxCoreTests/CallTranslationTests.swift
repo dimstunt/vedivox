@@ -381,7 +381,7 @@ final class CallTranslationTests: XCTestCase {
         defer { session.cancel() }
 
         await waitUntil("the reason", seconds: 10) {
-            if case .unavailable(let reason) = screens.all.last?.status { return reason.contains("still busy") }
+            if case .preparing(let reason) = screens.all.last?.status { return reason.contains("still loading or finishing") }
             return false
         }
         let calls = await recogniser.calls
@@ -473,6 +473,9 @@ final class CallTranslationTests: XCTestCase {
         XCTAssertEqual(detector.language(of: "No."), .spanish)
         XCTAssertEqual(detector.language(of: "Good morning, how can I help you?"), .english)
         XCTAssertEqual(detector.language(of: "No."), .english)
+        // Ukrainian at 0.83, and wrong: one word is not enough to change the language.
+        XCTAssertEqual(detector.language(of: "Добрый день, чем я могу вам помочь?"), .russian)
+        XCTAssertEqual(detector.language(of: "Завтра."), .russian)
     }
 
     func testAPhraseSaysWhatIsMissingForItsLanguage() async {

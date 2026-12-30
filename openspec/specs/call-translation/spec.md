@@ -135,9 +135,9 @@ live` MUST NOT return them.
 
 When translation cannot work, the panel SHALL say why instead of staying empty: macOS is older than 26, call
 translation is off in Settings, live transcript is off for this recording, the recording has no system
-audio, the language pack is not installed, macOS does not translate this pair, the speech model is loading
-or could not be loaded, the model stopped working, the translator does not answer, the
-model is still busy with the previous translation. A phrase the translator
+audio, the language pack is not installed, macOS does not translate this pair, the speech model is loading,
+is still finishing the previous translation or could not be loaded, the model stopped working, the
+translator does not answer. A phrase the translator
 failed on SHALL be shown in the original. The rest of the app SHALL work on every macOS version it supports.
 
 This requirement exists because an empty panel during a call reads as "they are silent".
