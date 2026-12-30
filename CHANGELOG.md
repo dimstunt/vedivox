@@ -12,6 +12,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   you have installed, and Vedivox writes the title, summary, decisions, action items and topics it
   returns. Codex runs without tools, hidden lines are not sent, any meeting or series can be kept
   out, and your own title and description are never replaced.
+- **Connect an agent in one click** (Settings → Agents): press Claude Code, Claude or Codex, and Vedivox
+  adds itself to that agent, with the skills for Claude Code; press **Added** and then **Remove** to undo it. Everything
+  else in the agent's settings stays. **Install** next to it puts the `vedivox` command into
+  `~/.local/bin`. For other agents there is Copy MCP configuration.
 - **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
   not in the listen queue, and `vedivox speaker set <id>` changes the Russian name, the English
   name and the nickname one by one. `vedivox speakers --json` also gives `name_en`.
@@ -38,7 +42,7 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **Group titles are no longer in capitals**, dates in the meeting list included.
 - **Settings have tabs on top, cards and pictures.** The sections are a row of tabs, the settings
   stand in cards, and the theme and the sound while dictating are chosen by pictures. A new section,
-  Agents, copies what Claude Code or another agent needs to read your meetings, and
+  Agents, connects Claude Code or another agent to your meetings, and
   holds Title and summary. Privacy & Permissions is called Privacy. No setting changed its value.
 - **One look instead of two palettes**: a lighter ground, field and button edges you can see, and an
   ink main button in both themes. The Palette setting is gone; whichever was chosen, the app opens
@@ -102,6 +106,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   saved (a banner, the menu bar, one notification) and picks up by itself once there is space, with
   silence in place of what was lost, so the two tracks stay in step. The meeting keeps a "!". A
   recording that starts with room for less than two hours says how much fits.
+- **Links and time codes in a description look like links**: blue and underlined, not the color of the text
+  around them. Every time code looks the same; some used to be small and on a gray plate. The time beside a
+  line of the transcript turns blue under the pointer.
+- **A numbered list in a description is a list.** Its items used to run together into one paragraph.
 - **Buttons that cannot be pressed look it.** While a meeting is being recorded or processed, Trim / Split,
   Copy and Export are dimmed. They used to look ready and do nothing.
 

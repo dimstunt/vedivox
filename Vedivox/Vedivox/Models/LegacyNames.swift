@@ -16,6 +16,10 @@ enum LegacyNames {
     /// `vox://meeting/<id>?t=<seconds>`, as copied into notes and tasks.
     static let urlScheme = "vox"
 
+    /// The MCP server in an agent's settings, and its command.
+    static let mcpServer = "vox"
+    static let mcpCommand = "vox-mcp"
+
     /// Automatic database backups: `Vox-<stamp>.sqlite`.
     static let backupPrefix = "Vox-"
 

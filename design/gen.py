@@ -24,6 +24,7 @@ RULES: list[tuple[str, tuple[str, ...], float]] = [
     ("now", ("surface", "chrome", "raised"), 4.5),  # the recording time is text
     ("control", ("surface", "chrome", "raised"), 3),
     ("focus", ("surface", "chrome", "raised"), 3),
+    ("link", GROUNDS, 4.5),
     ("selected", ("hover",), 1.2),  # below this a hovered row reads as a second active row
     ("hover", ("surface", "chrome", "raised"), 1.1),  # below this hover cannot be seen on a card
 ]
@@ -33,7 +34,7 @@ SPEAKER = {"light": (0.37, 0.14), "dark": (0.80, 0.11)}
 COLORS = {
     "surface": "bg", "chrome": "bgSidebar", "raised": "bgCard", "hover": "bgHover", "selected": "bgActive",
     "line": "lineSoft", "control": "line", "ink": "fg", "muted": "fgSecondary", "on-ink": "accentFg",
-    "now": "recording", "on-now": "onRecording", "focus": "focus", "mark": "highlight",
+    "now": "recording", "on-now": "onRecording", "focus": "focus", "link": "link", "mark": "highlight",
 }
 SIZES = {
     "VedivoxSpace": {

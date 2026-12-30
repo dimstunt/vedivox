@@ -62,11 +62,13 @@ struct DescriptionMarkdownView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .list(let items):
-            VStack(alignment: .leading, spacing: VedivoxSpace.xxs) {
+            // A grid: the text of 9. and 10. starts on one line.
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: VedivoxSpace.s, verticalSpacing: VedivoxSpace.xxs) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline, spacing: VedivoxSpace.s) {
-                        Text("•").foregroundStyle(Color.Vedivox.fgSecondary)
-                        Text(item).textSelection(.enabled)
+                    GridRow {
+                        Text(item.marker).monospacedDigit().foregroundStyle(Color.Vedivox.fgSecondary)
+                            .gridColumnAlignment(.trailing)
+                        Text(item.text).textSelection(.enabled)
                     }
                 }
             }

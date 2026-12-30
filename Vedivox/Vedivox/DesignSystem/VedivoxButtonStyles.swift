@@ -108,6 +108,20 @@ extension ButtonStyle where Self == VedivoxGhostButtonStyle {
     static var vedivoxGhost: VedivoxGhostButtonStyle { VedivoxGhostButtonStyle() }
 }
 
+/// A large button with a picture and a state in it. A `marked` one has an ink edge.
+struct VedivoxTileButtonStyle: ButtonStyle {
+    var marked = false
+    /// Disabled because its own action is running, and the label says so: not dimmed.
+    var showsProgress = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: VedivoxRadius.m)
+        configuration.label
+            .modifier(ButtonStates(look: .outlined, shape: shape, pressed: configuration.isPressed, showsProgress: showsProgress))
+            .overlay { if marked { shape.strokeBorder(Color.Vedivox.fg, lineWidth: 2) } }
+    }
+}
+
 /// The main button, one for each area: an ink fill. Replaces `.borderedProminent`,
 /// which paints the macOS system accent.
 struct VedivoxProminentButtonStyle: ButtonStyle {
@@ -269,17 +283,22 @@ extension ButtonStyle where Self == VedivoxFloatingIconButtonStyle {
 /// An action inside text. Exists because macOS's `.buttonStyle(.link)` paints
 /// `NSColor.linkColor` (system blue) and ignores the environment tint.
 struct VedivoxLinkButtonStyle: ButtonStyle {
+    var color = Color.Vedivox.accentText
+    var hoverColor = Color.Vedivox.accentText
+
     func makeBody(configuration: Configuration) -> some View {
-        LinkBody(configuration: configuration)
+        LinkBody(configuration: configuration, color: color, hoverColor: hoverColor)
     }
 
     private struct LinkBody: View {
         let configuration: Configuration
+        let color: Color
+        let hoverColor: Color
         @State private var hovering = false
 
         var body: some View {
             configuration.label
-                .foregroundStyle(Color.Vedivox.accentText)
+                .foregroundStyle(hovering ? hoverColor : color)
                 .underline(hovering)
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
@@ -290,4 +309,8 @@ struct VedivoxLinkButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == VedivoxLinkButtonStyle {
     static var vedivoxLink: VedivoxLinkButtonStyle { VedivoxLinkButtonStyle() }
+    /// The time beside a line of the transcript: quiet until the pointer is on it.
+    static func vedivoxTime(active: Bool = false) -> VedivoxLinkButtonStyle {
+        VedivoxLinkButtonStyle(color: active ? Color.Vedivox.fg : Color.Vedivox.fgSecondary, hoverColor: Color.Vedivox.link)
+    }
 }

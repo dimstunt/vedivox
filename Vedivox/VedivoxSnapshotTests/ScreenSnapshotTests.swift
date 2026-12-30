@@ -37,6 +37,72 @@ final class ScreenSnapshotTests: XCTestCase {
         XCTAssertEqual(blocks.map { "\($0)".prefix(4) }, ["para", "rule", "rule", "list"])
     }
 
+    func testMarkdownNumberedList() {
+        func parse(_ source: String) -> [MarkdownBlock] { parseMarkdown(source, hooks: .init(scheme: .light)) }
+        /// Each list as its lines, "marker text"; any other block as its kind.
+        func shape(_ source: String) -> [[String]] {
+            parse(source).map { block in
+                guard case .list(let items) = block else { return [String("\(block)".prefix(4))] }
+                return items.map { "\($0.marker) \(String($0.text.characters))" }
+            }
+        }
+        XCTAssertEqual(shape("1. One\n2. Two\n3) Three"), [["1. One", "2. Two", "3) Three"]])
+        XCTAssertEqual(shape("In order:\n1. One\n2. Two\n\nAfter"), [["para"], ["1. One", "2. Two"], ["para"]])
+        XCTAssertEqual(shape("9. Nine\n10. Ten\n    goes on\n11. Eleven"), [["9. Nine", "10. Ten goes on", "11. Eleven"]])
+        XCTAssertEqual(shape("1. One\n\n2. Two"), [["1. One"], ["2. Two"]])
+        // Numbers in prose, at the start of a wrapped line too.
+        for prose in ["The plan for\n2026. A year of work", "2026. A year of work", "Room\n12. Then lunch", "Version 1. Two parts", "1.5 hours"] {
+            XCTAssertEqual(shape(prose), [["para"]], prose)
+        }
+
+        guard case .list(let items)? = parse("1. **Mark Levin** writes the notes [3:05](vediseek://seek?t=185)").first else {
+            return XCTFail("not a list")
+        }
+        let runs = items[0].text.runs.map { (String(items[0].text[$0.range].characters), $0) }
+        XCTAssertEqual(runs.first?.0, "Mark Levin")
+        XCTAssertEqual(runs.first?.1.inlinePresentationIntent, .stronglyEmphasized)
+        XCTAssertEqual(runs.last?.0, "3:05")
+        XCTAssertEqual(runs.last?.1.link, URL(string: "vediseek://seek?t=185"))
+    }
+
+    /// What opens something looks like it, a speaker's name keeps the speaker's color.
+    func testMarkdownLinkLook() {
+        let text = renderInline("[a](https://example.com) [0:42](vediseek://seek?t=42) [b](vedispeaker://x)", hooks: .init(scheme: .light))
+        let links = text.runs.filter { $0.link != nil }
+        XCTAssertEqual(links.map { $0.foregroundColor == Color.Vedivox.link }, [true, true, false])
+        XCTAssertEqual(links.map { $0.underlineStyle != nil }, [true, true, false])
+    }
+
+    /// Every form a time code comes in: typed by hand, from before the rename, from the summary and the
+    /// enrich skill, with the brackets in the label. A plate and small digits used to be on the first two only.
+    func testMarkdownTimeCodesLookTheSame() {
+        let forms = [
+            "[30:11](vediseek://seek?t=1811)", "[30:11](vediseek://seek?t=1811.5)", "[30:11](voxseek://seek?t=1811)", // rename:keep
+            "[30:11](vedivox://meeting/M1?t=1811)", "[[30:11]](vediseek://seek?t=1811)",
+        ]
+        for place in ["%", "**%** text", "- text %", "- [ ] text %", "1. text %", "## Topic %"] {
+            for form in forms {
+                let block = parseMarkdown(place.replacingOccurrences(of: "%", with: form), hooks: .init(scheme: .light)).first
+                let text: AttributedString? = switch block {
+                case .heading(_, let text), .paragraph(let text): text
+                case .list(let items): items.first?.text
+                case .checklist(let items): items.first?.text
+                case .rule, nil: nil
+                }
+                let links = text?.runs.filter { $0.link != nil } ?? []
+                XCTAssertEqual(links.count, 1, "\(place) \(form)")
+                XCTAssertEqual(links.first?.foregroundColor, Color.Vedivox.link, "\(place) \(form)")
+                XCTAssertNotNil(links.first?.underlineStyle, "\(place) \(form)")
+                // The size and the ground of the text around it.
+                XCTAssertNil(links.first?.font, "\(place) \(form)")
+                XCTAssertNil(links.first?.backgroundColor, "\(place) \(form)")
+                XCTAssertEqual(links.first?.inlinePresentationIntent, place.hasPrefix("**") ? .stronglyEmphasized : nil, "\(place) \(form)")
+            }
+        }
+        // Without an address it is text: nothing to open.
+        XCTAssertFalse(renderInline("[30:11] text", hooks: .init(scheme: .light)).runs.contains { $0.link != nil })
+    }
+
     func testSidebarIdle() async throws {
         let state = try await Self.state()
         state.recordingVM.state = .idle
@@ -237,12 +303,65 @@ final class ScreenSnapshotTests: XCTestCase {
     func testSettingsMyVoice() async throws { try await snapshotSettings(.myVoice, height: 480) }
     func testSettingsShortcuts() async throws { try await snapshotSettings(.shortcuts, height: 2190) }
     func testSettingsPrivacy() async throws { try await snapshotSettings(.privacy, height: 620) }
-    func testSettingsAgents() async throws { try await snapshotSettings(.agents, height: 620) }
+    /// Nothing connected yet.
+    func testSettingsAgents() async throws { try await snapshotSettings(.agents, height: 700) }
+
+    func testSettingsAgentsAdded() async throws {
+        try await snapshotAgents("settings-agents-added", height: 730) {
+            $0.states = [.claudeCode: .added, .claude: .added, .codex: .outdated]
+            $0.command = .added
+            $0.result = .success("Vedivox is added to Claude Code. Start a new session to use it.")
+        }
+    }
+
+    /// A failure and a missing agent, in the narrowest pane.
+    func testSettingsAgentsFailed() async throws {
+        try await snapshotAgents("settings-agents-failed", width: 890, height: 770) {
+            $0.states = [.claudeCode: .absent, .claude: .missing, .codex: .absent]
+            $0.busy = [.codex]
+            $0.command = .taken
+            $0.result = .failure(AgentFailure(message: "Claude Code did not answer in time. Check your connection and try again."))
+            $0.commandResult = .failure(AgentFailure(message: "~/.local/bin/vedivox belongs to another program, and Vedivox left it as it is. Rename it and try again."))
+        }
+    }
+
+    /// Claude Code has the server but not the skills: the tile goes on, and Remove is there too.
+    func testSettingsAgentsHalf() async throws {
+        try await snapshotAgents("settings-agents-half", width: 890, height: 770) {
+            $0.states = [.claudeCode: .partial, .claude: .absent, .codex: .unknown]
+            $0.result = .failure(AgentFailure(message: "Claude Code can read your meetings now, but the Vedivox skills are not installed. Claude Code did not answer in time. Check your connection and try again."))
+        }
+    }
+
+    /// Opened from a disk image: nothing can be added.
+    func testSettingsAgentsBlocked() async throws {
+        try await snapshotAgents("settings-agents-blocked", width: 1600, height: 770) {
+            $0.blocker = "Vedivox is open from a disk image or a temporary folder, and agents would lose it. Quit it, move it to Applications and open it from there."
+        }
+    }
+
+    private func snapshotAgents(
+        _ name: String, width: CGFloat = 1000, height: CGFloat, testName: String = #function, _ change: (AgentConnections) -> Void
+    ) async throws {
+        let state = try await Self.state()
+        change(state.agents)
+        defer { state.agents = Self.agents() }
+        try await snapshotSettings(.agents, width: width, height: height, name: name, testName: testName)
+    }
+
+    /// Set by hand: the agents of this Mac are neither read nor changed.
+    private static func agents() -> AgentConnections {
+        let agents = AgentConnections(connect: nil)
+        agents.states = [.claudeCode: .absent, .claude: .absent, .codex: .absent]
+        agents.command = .absent
+        return agents
+    }
+
     /// Codex chosen, with a command every Mac has in place of a real one: the row shows its path.
     func testSettingsAgentsCodex() async throws {
         Self.setForThisProcess([NotesAgent.defaultsKey: NotesAgent.codex.rawValue, CodexAgent.pathKey: "/usr/bin/true"])
         defer { Self.setForThisProcess([NotesAgent.defaultsKey: NotesAgent.off.rawValue, CodexAgent.pathKey: ""]) }
-        try await snapshotSettings(.agents, height: 730, name: "settings-agents-codex")
+        try await snapshotSettings(.agents, height: 810, name: "settings-agents-codex")
     }
 
     /// The narrowest pane, the window's 1210 pt less a sidebar of 320: all the tabs fit.
@@ -358,6 +477,32 @@ final class ScreenSnapshotTests: XCTestCase {
             DescriptionMarkdownView(source: source, onSeek: { _ in }, onCheckboxToggle: { _ in })
                 .padding(VedivoxSpace.xl)
                 .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+
+    /// The description in the inspector: links and time codes in prose, bullets and a task, and a numbered list
+    /// right after a paragraph, with a wrapped item and two-digit numbers.
+    func testDescription() async throws {
+        _ = try await Self.state()
+        let source = """
+        The launch plan is in [the shared document](https://example.com/plan), agreed at [0:42](vediseek://seek?t=42).
+
+        ## Decisions
+        - Launch moves to Thursday [1:10](vedivox://meeting/M1?t=70)
+        - [ ] Ping the beta group [2:30](vediseek://seek?t=150)
+
+        ### Next steps [3:00](vediseek://seek?t=180)
+        In this order:
+        1. **Mark Levin** writes the release notes and sends them to everyone for a last look before the freeze [3:05](vediseek://seek?t=185)
+        2. **Nora Bellini** fixes the price in the onboarding copy **[4:20](vedivox://meeting/M1?t=260)**
+
+        9. Check the beta list
+        10. Archive the old page, the one with [last year’s prices](https://example.com/old)
+        """
+        let model = MeetingDetailViewModel()
+        model.descriptionText = source
+        try await snapshotAllThemes("description", size: CGSize(width: 340, height: 600)) {
+            InspectorPanel(viewModel: model)
         }
     }
 
@@ -550,6 +695,7 @@ final class ScreenSnapshotTests: XCTestCase {
 
         try await seed()
         let state = AppState()
+        state.agents = agents()
         await state.loadMeetings()
         await state.loadSeries()
         await SpeakerHue.reload()
