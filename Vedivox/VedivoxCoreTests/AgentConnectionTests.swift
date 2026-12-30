@@ -52,7 +52,7 @@ final class AgentConnectionTests: XCTestCase {
 
     // MARK: - The Claude app
 
-    private let others = #"{"theme":"dark","scale":1.5,"on":true,"mcpServers":{"notes":{"command":"npx","args":["a/b"],"env":{"KEY":"x"}},"vox":{"command":"/old/vox-mcp"}}}"# // rename:keep
+    private let others = #"{"theme":"dark","scale":1.5,"on":true,"mcpServers":{"notes":{"command":"npx","args":["a/b"],"env":{"KEY":"x"}},"vox":{"command":"/opt/player/vox"}}}"# // rename:keep
 
     func testClaudeKeepsEverythingElseAndRemoveTakesOnlyOurs() async throws {
         let file = connection.claudeFile
@@ -140,7 +140,7 @@ final class AgentConnectionTests: XCTestCase {
         printf '%s\\n' "$@" -- >> "$HOME/calls"
         case "$1 $2" in
           "mcp add") [ -e "$HOME/.claude.json" ] && { echo "already exists" >&2; exit 1; }
-            printf '{"mcpServers":{"vedivox":{"type":"stdio","command":"%s"}}}' "$7" > "$HOME/.claude.json" ;;
+            printf '{"mcpServers":{"%s":{"type":"stdio","command":"%s"}}}' "$5" "$7" > "$HOME/.claude.json" ;;
           "mcp remove") rm "$HOME/.claude.json" ;;
           "plugin install") \(plugin.isEmpty ? ":" : plugin)
             mkdir -p "$HOME/.claude"; echo '{"enabledPlugins":{"vedivox@vedivox":true}}' > "$HOME/.claude/settings.json" ;;
@@ -157,19 +157,48 @@ final class AgentConnectionTests: XCTestCase {
             try await connection.add(.claudeCode)
         }
         let half = await connection.state(of: .claudeCode)
-        XCTAssertEqual(half, .absent)
+        XCTAssertEqual(half, .partial)
 
+        // Remove takes the half that is there.
+        try await connection.remove(.claudeCode)
+        let none = await connection.state(of: .claudeCode)
+        XCTAssertEqual(none, .absent)
+        XCTAssertFalse(calls.contains("marketplace\nremove"), calls)
+        await assertFails("skills are not installed") { try await connection.add(.claudeCode) }
+
+        try fm.removeItem(at: home.appendingPathComponent("calls"))
         try write("", to: home.appendingPathComponent("online"))
         try await connection.add(.claudeCode)
         let added = await connection.state(of: .claudeCode)
         XCTAssertEqual(added, .added)
-        XCTAssertEqual(calls.components(separatedBy: "mcp\nadd\n").count, 2, "the half that is there is not repeated")
-        XCTAssertTrue(calls.contains("mcp\nadd\n-s\nuser\nvedivox\n--\n\(server)\n--\n"), calls)
+        XCTAssertFalse(calls.contains("mcp\n"), "the half that is there is not repeated: \(calls)")
 
         try await connection.remove(.claudeCode)
         let removed = await connection.state(of: .claudeCode)
         XCTAssertEqual(removed, .absent)
         XCTAssertTrue(calls.hasSuffix("plugin\nmarketplace\nremove\nvedivox\n--\nmcp\nremove\n-s\nuser\nvedivox\n--\n"), calls)
+    }
+
+    func testSkillsFromAnotherMarketplaceCountAndStay() async throws {
+        try installClaude()
+        let settings = home.appendingPathComponent(".claude/settings.json")
+        let theirs = #"{"enabledPlugins":{"vedivox@team":true,"vedivox@old":false,"notes@team":true}}"#
+        try write(theirs, to: settings)
+        try await connection.add(.claudeCode)
+        let added = await connection.state(of: .claudeCode)
+        XCTAssertEqual(added, .added)
+        XCTAssertEqual(calls, "mcp\nadd\n-s\nuser\nvedivox\n--\n\(server)\n--\n")
+
+        let stays = try await connection.remove(.claudeCode)
+        XCTAssertEqual(stays, "Its Vedivox skills stay, because they were installed separately: plugin vedivox@team.")
+        XCTAssertFalse(calls.contains("plugin"), calls)
+        XCTAssertEqual(try String(contentsOf: settings, encoding: .utf8), theirs)
+
+        // Off is not installed.
+        try write(#"{"enabledPlugins":{"vedivox@team":false}}"#, to: settings)
+        try write("{\"mcpServers\":{\"vedivox\":{\"command\":\"\(server)\"}}}", to: home.appendingPathComponent(".claude.json"))
+        let half = await connection.state(of: .claudeCode)
+        XCTAssertEqual(half, .partial)
     }
 
     func testClaudeCodeWithAnOldPathAndCopiedSkills() async throws {
@@ -194,28 +223,128 @@ final class AgentConnectionTests: XCTestCase {
         XCTAssertEqual(state, .added)
     }
 
+    /// Keeps each server in a file of its name, and answers as Codex does.
+    private func installCodex(list: String = "") throws {
+        try fm.createDirectory(at: home.appendingPathComponent("servers"), withIntermediateDirectories: true)
+        try script("""
+        echo "WARNING: {noise}" >&2
+        printf '%s ' "$@" >> "$HOME/calls"
+        cd "$HOME/servers"
+        case "$2" in
+          add) printf '%s' "$5" > "$3" ;;
+          remove) rm "$3" ;;
+          list) \(list.isEmpty ? ":" : list)
+            printf '['; comma=
+            for name in *; do
+              [ -e "$name" ] || continue
+              printf '%s{"name":"%s","transport":{"type":"stdio","command":"%s"}}' "$comma" "$name" "$(cat "$name")"; comma=,
+            done
+            printf ']' ;;
+        esac
+        """, at: bin.appendingPathComponent("codex"))
+    }
+
+    private func codexServers() throws -> [String: String] {
+        let folder = home.appendingPathComponent("servers")
+        return try fm.contentsOfDirectory(atPath: folder.path).reduce(into: [:]) {
+            $0[$1] = try String(contentsOf: folder.appendingPathComponent($1), encoding: .utf8)
+        }
+    }
+
     func testCodex() async throws {
         let missing = await connection.state(of: .codex)
         XCTAssertEqual(missing, .missing)
-        try script("""
-        echo "WARNING: {noise}" >&2
-        case "$2" in
-          add) printf '%s' "$5" > "$HOME/codex" ;;
-          remove) rm "$HOME/codex" ;;
-          get) [ -e "$HOME/codex" ] || { echo "Error: No MCP server named 'vedivox' found." >&2; exit 1; }
-            printf '{"name":"vedivox","transport":{"type":"stdio","command":"%s"}}' "$(cat "$HOME/codex")" ;;
-        esac
-        """, at: bin.appendingPathComponent("codex"))
+        try installCodex()
         let absent = await connection.state(of: .codex)
         XCTAssertEqual(absent, .absent)
-        try write("/Old/vedivox-mcp", to: home.appendingPathComponent("codex"))
+        try write("/Old/vedivox-mcp", to: home.appendingPathComponent("servers/vedivox"))
+        try write("npx", to: home.appendingPathComponent("servers/notes"))
         let outdated = await connection.state(of: .codex)
         XCTAssertEqual(outdated, .outdated)
         try await connection.add(.codex)
-        XCTAssertEqual(try String(contentsOf: home.appendingPathComponent("codex"), encoding: .utf8), server)
+        XCTAssertEqual(try codexServers(), ["vedivox": server, "notes": "npx"])
         try await connection.remove(.codex)
+        XCTAssertEqual(try codexServers(), ["notes": "npx"])
         let removed = await connection.state(of: .codex)
         XCTAssertEqual(removed, .absent)
+    }
+
+    /// No answer is not "no such server": `codex mcp add` would replace what is there.
+    func testNothingIsAddedToCodexThatDoesNotSayWhatItHas() async throws {
+        for (list, message) in [
+            ("sleep 60", "did not answer in time"),
+            ("echo 'Error: failed to load configuration' >&2; exit 1", "failed to load configuration"),
+            ("echo 'no servers'; exit 0", "could not read the list"),
+        ] {
+            try installCodex(list: list)
+            try write("ssh", to: home.appendingPathComponent("servers/vedivox"))
+            var connection = connection
+            connection.listTimeout = .seconds(1)
+            let state = await connection.state(of: .codex)
+            XCTAssertEqual(state, .unknown, list)
+            await assertFails(message) { [connection] in try await connection.add(.codex) }
+            await assertFails(message) { [connection] in try await connection.remove(.codex) }
+            XCTAssertEqual(try codexServers(), ["vedivox": "ssh"], list)
+        }
+        // Executable, but not a program: it cannot be started.
+        let codex = bin.appendingPathComponent("codex")
+        try write("", to: codex)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: codex.path)
+        try Data([0xCF, 0xFA, 0xED, 0xFE]).write(to: codex)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: codex.path)
+        await assertFails("Codex") { try await connection.add(.codex) }
+        XCTAssertEqual(try codexServers(), ["vedivox": "ssh"])
+        XCTAssertFalse(calls.contains("mcp add"), calls)
+    }
+
+    // MARK: - The name from before the rename
+
+    func testTheOldNameCountsAndIsUpdatedInPlace() async throws {
+        let old = LegacyNames.mcpServer, gone = "/Old/Vox.app/Contents/Helpers/vox-mcp" // rename:keep
+        let entry = "{\"mcpServers\":{\"\(old)\":{\"command\":\"\(gone)\"}}}"
+        try write(entry, to: connection.claudeFile)
+        try write(entry, to: home.appendingPathComponent(".claude.json"))
+        try write("", to: home.appendingPathComponent(".claude/skills/vedivox/SKILL.md"))
+        try installClaude()
+        try installCodex()
+        try write(gone, to: home.appendingPathComponent("servers/\(old)"))
+
+        for agent in Agent.allCases {
+            let outdated = await connection.state(of: agent)
+            XCTAssertEqual(outdated, .outdated, agent.name)
+            try await connection.add(agent)
+            let added = await connection.state(of: agent)
+            XCTAssertEqual(added, .added, agent.name)
+        }
+        XCTAssertEqual(try json(connection.claudeFile), ["mcpServers": [old: ["command": server]]])
+        XCTAssertEqual(try json(home.appendingPathComponent(".claude.json")), ["mcpServers": [old: ["type": "stdio", "command": server]]])
+        XCTAssertEqual(try codexServers(), [old: server])
+
+        for agent in Agent.allCases {
+            try await connection.remove(agent)
+            let removed = await connection.state(of: agent)
+            XCTAssertEqual(removed, .absent, agent.name)
+        }
+        XCTAssertEqual(try json(connection.claudeFile), ["mcpServers": [:] as NSDictionary])
+        XCTAssertEqual(try codexServers(), [:])
+    }
+
+    func testAnotherProgramUnderTheOldNameIsLeftAlone() async throws {
+        let theirs = home.appendingPathComponent("theirs/vox-mcp") // rename:keep
+        try script("echo another program", at: theirs)
+        let old = LegacyNames.mcpServer
+        try write("{\"mcpServers\":{\"\(old)\":{\"command\":\"\(theirs.path)\"}}}", to: connection.claudeFile)
+        let before = try json(connection.claudeFile)
+        let absent = await connection.state(of: .claude)
+        XCTAssertEqual(absent, .absent)
+        try await connection.add(.claude)
+        try await connection.remove(.claude)
+        XCTAssertEqual(try json(connection.claudeFile), before)
+
+        // A build of ours from then is ours.
+        try script("# vox://meeting/", at: theirs) // rename:keep
+        let outdated = await connection.state(of: .claude)
+        XCTAssertEqual(outdated, .outdated)
     }
 
     func testAHungCommandIsStopped() async throws {

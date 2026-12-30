@@ -85,15 +85,17 @@ The Agents section SHALL keep two things apart: agents that read the meetings, a
 
 ### Requirement: An agent is connected in one click
 
-The section SHALL have a tile for Claude Code, the Claude app and Codex, each with its state read from that agent's settings when the section opens and after every action: Add, Added, Update (the path of another copy of our server), Name in use (a server that is not ours), or Not on this Mac, which cannot be pressed. Add and Update SHALL set the agent up without further steps; a click on Added SHALL only open a line with a Remove button, and that button removes. A tile whose command runs SHALL be busy and SHALL NOT start it again, and a command SHALL have a time limit. What happened and what to do next SHALL stand under the tiles and be announced to VoiceOver.
+The section SHALL have a tile for Claude Code, the Claude app and Codex, each with its state read from that agent's settings when the section opens and after every action: Add, Added, Update (the path of another copy of our server), Try again (Claude Code has the server but not the skills), Name in use (a server that is not ours), No answer (the agent did not say what it has), or Not on this Mac, which cannot be pressed. Add and Update SHALL set the agent up without further steps; a click on Added SHALL only open a line with a Remove button, and that button removes. A tile whose command runs SHALL be busy and SHALL NOT start it again, and a command SHALL have a time limit. What happened and what to do next SHALL stand under the tiles and be announced to VoiceOver.
 
-Claude Code is Added only with both the MCP server and the skills. For the Claude app only the `vedivox` key of `mcpServers` SHALL change: the rest, the permissions and a link in place of the file stay, a copy is kept, the write is atomic, and a file of another shape MUST NOT be changed. An entry or a file of another program MUST NOT be replaced or removed. Nothing SHALL be added while the app runs from a read-only volume, and the section says why. For other agents the section SHALL offer to copy the MCP configuration as valid JSON.
+Claude Code is Added only with both the MCP server and the skills; the skills count from a Vedivox plugin of any marketplace or as copies, and Remove SHALL take only the plugin that Vedivox installs and name what stays. Our server under the name from before the rename SHALL count as connected, be updated under that name and be removed like the other. When an agent does not say which servers it has, nothing SHALL be added or removed, and the error is shown. A tile SHALL carry the icon of the agent's app when that app is on this Mac, and a system symbol otherwise.
+
+For the Claude app only the `vedivox` key of `mcpServers` SHALL change: the rest, the permissions and a link in place of the file stay, a copy is kept, the write is atomic, and a file of another shape MUST NOT be changed. An entry or a file of another program MUST NOT be replaced or removed. Nothing SHALL be added while the app runs from a read-only volume, and the section says why. For other agents the section SHALL offer to copy the MCP configuration as valid JSON.
 
 #### Scenario: Half of Claude Code
 
 - **GIVEN** the MCP server was added and the skills could not be downloaded
 - **WHEN** the command ends
-- **THEN** the message says which half is there, the tile says Add, and a second click does only the missing half
+- **THEN** the message says which half is there, the tile says Try again, a click does only the missing half, and Remove under the tiles takes away the half that is there
 
 #### Scenario: The settings file of Claude is broken
 

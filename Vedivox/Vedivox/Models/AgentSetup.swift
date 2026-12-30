@@ -15,8 +15,9 @@ enum AgentSetup {
     /// The plugin of the README, as arguments of `claude`. It holds the skills only, not the MCP server.
     static let skillsInstall = [
         ["plugin", "marketplace", "add", "dimstunt/vedivox"],
-        ["plugin", "install", "vedivox@vedivox"],
+        ["plugin", "install", plugin],
     ]
+    static let plugin = "vedivox@vedivox"
     /// Undoes both lines: the plugin goes with its marketplace, which has no other.
     static let skillsRemove = ["plugin", "marketplace", "remove", "vedivox"]
 }

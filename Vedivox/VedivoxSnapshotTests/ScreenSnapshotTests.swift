@@ -237,8 +237,16 @@ final class ScreenSnapshotTests: XCTestCase {
             $0.states = [.claudeCode: .absent, .claude: .missing, .codex: .absent]
             $0.busy = [.codex]
             $0.command = .taken
-            $0.result = .failure(AgentFailure(message: "Claude Code can read your meetings now, but the Vedivox skills are not installed. Claude Code did not answer in time. Check your connection and try again."))
+            $0.result = .failure(AgentFailure(message: "Claude Code did not answer in time. Check your connection and try again."))
             $0.commandResult = .failure(AgentFailure(message: "~/.local/bin/vedivox belongs to another program, and Vedivox left it as it is. Rename it and try again."))
+        }
+    }
+
+    /// Claude Code has the server but not the skills: the tile goes on, and Remove is there too.
+    func testSettingsAgentsHalf() async throws {
+        try await snapshotAgents("settings-agents-half", width: 890, height: 770) {
+            $0.states = [.claudeCode: .partial, .claude: .absent, .codex: .unknown]
+            $0.result = .failure(AgentFailure(message: "Claude Code can read your meetings now, but the Vedivox skills are not installed. Claude Code did not answer in time. Check your connection and try again."))
         }
     }
 

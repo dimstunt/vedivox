@@ -12,6 +12,11 @@ enum Agent: CaseIterable {
         case .codex: "Codex"
         }
     }
+
+    /// The app whose icon stands for the agent, when it is on this Mac.
+    var appURL: URL? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: self == .codex ? "com.openai.codex" : "com.anthropic.claudefordesktop")
+    }
 }
 
 /// A sentence for the user: what went wrong and what to do.
@@ -30,8 +35,12 @@ struct AgentConnection: Sendable {
         /// Another path to our server, such as a copy of the app that has moved.
         case outdated
         case added
+        /// Claude Code has the server, but not the skills.
+        case partial
         /// The name `vedivox` belongs to a server that is not ours.
         case taken
+        /// The agent did not say.
+        case unknown
     }
 
     var app = Bundle.main.bundleURL
@@ -41,10 +50,12 @@ struct AgentConnection: Sendable {
     var folders = AgentCommand.folders(home: FileManager.default.homeDirectoryForCurrentUser)
     var codexPath = UserDefaults.standard.string(forKey: CodexAgent.pathKey)
     var hasClaudeApp: @Sendable () -> Bool = {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") != nil
+        Agent.claude.appURL != nil
     }
     /// Claude Code gives a download of the plugin two minutes.
     var timeout = Duration.seconds(150)
+    /// Codex reads its own settings for the list, nothing more.
+    var listTimeout = Duration.seconds(15)
 
     private var server: URL { AgentSetup.server(in: app) }
 
@@ -65,43 +76,38 @@ struct AgentConnection: Sendable {
 
     // MARK: - Agents
 
-    func state(of agent: Agent) async -> State {
-        switch agent {
-        case .claudeCode:
-            guard executable(agent) != nil else { return .missing }
-            let state = state(ofEntry: claudeCodeEntry)
-            return state == .added && !hasSkills ? .absent : state
-        case .claude:
-            guard hasClaudeApp() else { return .missing }
-            return state(ofEntry: Self.entry(in: claudeFile))
-        case .codex:
-            guard executable(agent) != nil else { return .missing }
-            // An error is also the answer when there is no such server.
-            guard let json = try? await run(agent, Self.codexGet, timeout: .seconds(15)),
-                  let entry = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
-            else { return .absent }
-            return state(ofEntry: entry["transport"])
-        }
+    func state(of agent: Agent) async -> State { await (try? read(agent).state) ?? .unknown }
+
+    /// The state, and the names our server has there: the one to update comes first. Throws when the agent does
+    /// not say, which is not the same as having no server: adding could then replace someone else's.
+    private func read(_ agent: Agent) async throws -> (state: State, names: [String]) {
+        guard agent == .claude ? hasClaudeApp() : executable(agent) != nil else { return (.missing, []) }
+        let entries = try await entries(of: agent)
+        let states = ["vedivox", LegacyNames.mcpServer].map { (name: $0, state: state(ofEntry: entries[$0])) }
+        let ours = states.filter { $0.state == .added } + states.filter { $0.state == .outdated }
+        // Another program may well be called Vox: only the name of today can be taken.
+        guard let state = ours.first?.state else { return (states[0].state, []) }
+        return (state == .added && agent == .claudeCode && skillsSource == nil ? .partial : state, ours.map(\.name))
     }
 
     func add(_ agent: Agent) async throws {
         if let blocker { throw AgentFailure(message: blocker) }
-        let before = await state(of: agent)
+        let (before, names) = try await read(agent)
         switch before {
         case .added: return
         case .missing: throw AgentFailure(message: "\(agent.name) is not on this Mac.")
         case .taken:
             throw AgentFailure(message: "\(agent.name) already has another server named vedivox. Remove or rename it there, then try again.")
-        case .absent, .outdated: break
+        case .absent, .outdated, .partial, .unknown: break
         }
+        // An entry from before the rename keeps its name: a second one would show every tool twice.
+        let name = names.first ?? "vedivox"
         switch agent {
         case .claudeCode:
             // `mcp add` refuses a name that is there.
-            if before == .outdated { try await run(agent, ["mcp", "remove", "-s", "user", "vedivox"]) }
-            if state(ofEntry: claudeCodeEntry) != .added {
-                try await run(agent, ["mcp", "add", "-s", "user", "vedivox", "--", server.path])
-            }
-            if !hasSkills {
+            if before == .outdated { try await run(agent, ["mcp", "remove", "-s", "user", name]) }
+            if before != .partial { try await run(agent, ["mcp", "add", "-s", "user", name, "--", server.path]) }
+            if skillsSource == nil {
                 do {
                     for arguments in AgentSetup.skillsInstall { try await run(agent, arguments) }
                 } catch let failure as AgentFailure {
@@ -110,31 +116,36 @@ struct AgentConnection: Sendable {
             }
         case .claude:
             try editClaudeFile { servers in
-                var entry = servers["vedivox"] as? [String: Any] ?? [:]
+                var entry = servers[name] as? [String: Any] ?? [:]
                 entry["command"] = server.path
-                servers["vedivox"] = entry
+                servers[name] = entry
             }
         case .codex:
-            try await run(agent, ["mcp", "add", "vedivox", "--", server.path])
+            try await run(agent, ["mcp", "add", name, "--", server.path])
         }
-        guard await state(of: agent) == .added else {
+        guard try await read(agent).state == .added else {
             throw AgentFailure(message: "\(agent.name) did not keep the change. Check its settings and try again.")
         }
     }
 
-    func remove(_ agent: Agent) async throws {
-        guard await state(of: agent) == .added else { return }
+    /// Returns what of Vedivox stays there because it came from elsewhere.
+    @discardableResult
+    func remove(_ agent: Agent) async throws -> String? {
+        let (state, names) = try await read(agent)
+        guard state == .added || state == .partial else { return nil }
         switch agent {
         case .claudeCode:
-            // The skills first: if that fails, the tile still says Added and offers Remove.
-            if hasPlugin { try await run(agent, AgentSetup.skillsRemove) }
-            try await run(agent, ["mcp", "remove", "-s", "user", "vedivox"])
-        case .claude: try editClaudeFile { $0["vedivox"] = nil }
-        case .codex: try await run(agent, ["mcp", "remove", "vedivox"])
+            // The skills first: while the server is there, the section still offers Remove.
+            if plugins.contains(AgentSetup.plugin) { try await run(agent, AgentSetup.skillsRemove) }
+            for name in names { try await run(agent, ["mcp", "remove", "-s", "user", name]) }
+            return skillsSource.map { "Its Vedivox skills stay, because they were installed separately: \($0)." }
+        case .claude: try editClaudeFile { servers in names.forEach { servers[$0] = nil } }
+        case .codex: for name in names { try await run(agent, ["mcp", "remove", name]) }
         }
+        return nil
     }
 
-    private static let codexGet = ["mcp", "get", "vedivox", "--json"]
+    private static let codexList = ["mcp", "list", "--json"]
 
     private func executable(_ agent: Agent) -> URL? {
         guard agent == .codex else { return AgentCommand.find("claude", in: folders) }
@@ -154,8 +165,8 @@ struct AgentConnection: Sendable {
         } catch AgentCommand.Failure.timedOut {
             throw AgentFailure(message: "\(agent.name) did not answer in time. Check your connection and try again.")
         } catch AgentCommand.Failure.failed(let printed) {
-            // Reading the state of an agent without the server is not an error.
-            if arguments != Self.codexGet { Log.error("\(agent.name) \(arguments.prefix(3).joined(separator: " ")): \(printed)") }
+            // Codex quotes the line of its settings it cannot read, and there may be a key in it.
+            if arguments != Self.codexList { Log.error("\(agent.name) \(arguments.prefix(3).joined(separator: " ")): \(printed)") }
             throw AgentFailure(message: "\(agent.name) reported: \(Self.reason(in: printed)) Fix that and try again.")
         } catch {
             throw AgentFailure(message: "\(agent.name) could not be started. Check that it runs in the terminal, then try again.")
@@ -182,12 +193,28 @@ struct AgentConnection: Sendable {
         let url = URL(fileURLWithPath: command)
         // A link to it, in ~/.local/bin or Homebrew's bin, is as good.
         if url.resolvingSymlinksInPath() == server.resolvingSymlinksInPath() { return .added }
-        return url.lastPathComponent == server.lastPathComponent ? .outdated : .taken
+        if url.lastPathComponent == server.lastPathComponent { return .outdated }
+        // From before the rename. Another program's command may have that name too: ours is gone or has our mark.
+        guard url.lastPathComponent == LegacyNames.mcpCommand else { return .taken }
+        return CommandLineLinks.entry(at: url.resolvingSymlinksInPath().path) == .file(isVedivox: false) ? .taken : .outdated
     }
 
-    private static func entry(in file: URL) -> Any? {
-        (json(in: file)?["mcpServers"] as? [String: Any])?["vedivox"]
+    private func entries(of agent: Agent) async throws -> [String: Any] {
+        switch agent {
+        case .claudeCode: return Self.servers(in: (claudeFolder ?? home).appendingPathComponent(".claude.json"))
+        case .claude: return Self.servers(in: claudeFile)
+        case .codex:
+            let printed = try await run(agent, Self.codexList, timeout: listTimeout)
+            guard let list = try? JSONSerialization.jsonObject(with: Data(printed.utf8)) as? [[String: Any]] else {
+                throw AgentFailure(message: "Vedivox could not read the list of servers from Codex and changed nothing. Update Codex and try again.")
+            }
+            return list.reduce(into: [:]) { servers, entry in
+                if let name = entry["name"] as? String { servers[name] = entry["transport"] ?? entry }
+            }
+        }
     }
+
+    private static func servers(in file: URL) -> [String: Any] { json(in: file)?["mcpServers"] as? [String: Any] ?? [:] }
 
     private static func json(in file: URL) -> [String: Any]? {
         guard let data = try? Data(contentsOf: file) else { return nil }
@@ -198,17 +225,19 @@ struct AgentConnection: Sendable {
         environment["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
     }
 
-    private var claudeCodeEntry: Any? { Self.entry(in: (claudeFolder ?? home).appendingPathComponent(".claude.json")) }
-
-    private var hasPlugin: Bool {
+    /// The Vedivox plugins that are on, from any marketplace.
+    private var plugins: [String] {
         let settings = Self.json(in: (claudeFolder ?? home.appendingPathComponent(".claude")).appendingPathComponent("settings.json"))
-        return (settings?["enabledPlugins"] as? [String: Any])?["vedivox@vedivox"] as? Bool == true
+        let enabled = settings?["enabledPlugins"] as? [String: Any] ?? [:]
+        return enabled.filter { $0.key.hasPrefix("vedivox@") && $0.value as? Bool == true }.keys.sorted()
     }
 
-    /// As the plugin, or as the copies install.sh makes: with both, Claude Code would show each skill twice.
-    private var hasSkills: Bool {
-        let copy = (claudeFolder ?? home.appendingPathComponent(".claude")).appendingPathComponent("skills/vedivox/SKILL.md")
-        return hasPlugin || FileManager.default.fileExists(atPath: copy.path)
+    /// Where the skills are from: a plugin, or the copies install.sh makes. nil without them. With two sources
+    /// Claude Code would show each skill twice.
+    private var skillsSource: String? {
+        if let plugin = plugins.first { return "plugin \(plugin)" }
+        let folder = (claudeFolder ?? home.appendingPathComponent(".claude")).appendingPathComponent("skills/vedivox")
+        return FileManager.default.fileExists(atPath: folder.appendingPathComponent("SKILL.md").path) ? "folder \(folder.path)" : nil
     }
 
     // MARK: - The Claude app
@@ -277,7 +306,7 @@ struct AgentConnection: Sendable {
         let helpers = AgentSetup.helpers(in: app)
         let bin = link.deletingLastPathComponent()
         switch await commandState() {
-        case .added, .missing: break
+        case .added, .missing, .partial, .unknown: break
         case .taken:
             throw AgentFailure(message: "~/.local/bin/vedivox belongs to another program, and Vedivox left it as it is. Rename it and try again.")
         case .outdated: CommandLineLinks.repair(binDirectory: bin, helpers: helpers)
@@ -326,6 +355,8 @@ final class AgentConnections {
     private let connect: (() -> AgentConnection)?
     /// No value until the agent's settings have been read.
     var states: [Agent: AgentConnection.State] = [:]
+    /// Of the apps on this Mac. Read at run time, so no picture of another company is part of Vedivox.
+    var icons: [Agent: NSImage] = [:]
     var busy: Set<Agent> = []
     var command: AgentConnection.State?
     var isInstallingCommand = false
@@ -338,6 +369,7 @@ final class AgentConnections {
     func refresh() async {
         guard let connection = connect?() else { return }
         blocker = connection.blocker
+        for agent in Agent.allCases { icons[agent] = agent.appURL.map { NSWorkspace.shared.icon(forFile: $0.path) } }
         command = await connection.commandState()
         for agent in Agent.allCases {
             let state = await connection.state(of: agent)
@@ -346,14 +378,17 @@ final class AgentConnections {
     }
 
     func add(_ agent: Agent) async {
-        await change(agent, done: "Vedivox is added to \(agent.name). \(agent == .claude ? "Quit and reopen Claude." : "Start a new session to use it.")") {
+        await change(agent) {
             try await $0.add(agent)
+            return "Vedivox is added to \(agent.name). \(agent == .claude ? "Quit and reopen Claude." : "Start a new session to use it.")"
         }
     }
 
     func remove(_ agent: Agent) async {
-        await change(agent, done: "Vedivox is removed from \(agent.name).\(agent == .claude ? " Quit and reopen Claude." : "")") {
-            try await $0.remove(agent)
+        await change(agent) {
+            let stays = try await $0.remove(agent)
+            return ["Vedivox is removed from \(agent.name).", agent == .claude ? "Quit and reopen Claude." : nil, stays]
+                .compactMap(\.self).joined(separator: " ")
         }
     }
 
@@ -368,14 +403,11 @@ final class AgentConnections {
         announce(outcome)
     }
 
-    private func change(_ agent: Agent, done: String, _ action: @escaping @Sendable (AgentConnection) async throws -> Void) async {
+    private func change(_ agent: Agent, _ action: @escaping @Sendable (AgentConnection) async throws -> String) async {
         guard let connection = connect?(), busy.insert(agent).inserted else { return }
         defer { busy.remove(agent) }
         result = nil
-        let outcome = await Self.outcome {
-            try await action(connection)
-            return done
-        }
+        let outcome = await Self.outcome { try await action(connection) }
         states[agent] = await connection.state(of: agent)
         result = outcome
         announce(outcome)

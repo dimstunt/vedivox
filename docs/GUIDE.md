@@ -323,6 +323,10 @@ then **Remove** to undo it. An agent sees the text of the meetings it opens and 
 - **Codex** gets the MCP server through its own `codex` command. Start a new session after it.
 - **Update** means that the agent has the path of another copy of Vedivox. **Name in use** means that it has
   a server of someone else's under the name `vedivox`; Vedivox does not touch it.
+- **Try again** means that Claude Code has the server but not the skills: a click gets the skills, and
+  **Remove** under the tiles undoes the half that is there. **No answer** means that Codex did not say
+  which servers it has; a click shows why, and nothing is changed.
+- Skills you installed from another marketplace, or with `install.sh`, count and stay after Remove.
 - For any other agent, **Copy MCP configuration** and paste it into the agent's settings.
 - **The vedivox command → Install** puts a link to the command into `~/.local/bin`, and says so if your
   terminal does not look there. A program of yours under that name is left alone.

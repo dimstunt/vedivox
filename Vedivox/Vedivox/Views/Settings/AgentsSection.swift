@@ -49,7 +49,7 @@ private struct ConnectGroup: View {
                 HStack(spacing: VedivoxSpace.l) {
                     ForEach(Agent.allCases, id: \.self) { agent in
                         AgentTile(
-                            agent: agent, state: agents.states[agent],
+                            agent: agent, icon: agents.icons[agent], state: agents.states[agent],
                             isBusy: agents.busy.contains(agent), isBlocked: agents.blocker != nil
                         ) {
                             if agents.states[agent] == .added {
@@ -64,16 +64,17 @@ private struct ConnectGroup: View {
                 HStack(spacing: VedivoxSpace.m) {
                     if let chosen {
                         Text("\(chosen.name) can read your meetings.").vedivoxFont(.body)
-                        Spacer(minLength: 0)
-                        Button("Remove from \(chosen.name)") {
-                            self.chosen = nil
-                            Task { await agents.remove(chosen) }
+                    } else if let outcome {
+                        OutcomeText(outcome: outcome)
+                    }
+                    Spacer(minLength: 0)
+                    // A click on a half-done tile goes on with it, so Remove is there without one.
+                    if let agent = chosen ?? half {
+                        Button("Remove from \(agent.name)") {
+                            chosen = nil
+                            Task { await agents.remove(agent) }
                         }
-                    } else {
-                        if let outcome = agents.blocker.map({ .failure(AgentFailure(message: $0)) }) ?? agents.result {
-                            OutcomeText(outcome: outcome)
-                        }
-                        Spacer(minLength: 0)
+                        .fixedSize()
                     }
                     CopyButton(title: "Copy MCP configuration") { try AgentSetup.mcpConfiguration(app: Bundle.main.bundleURL) }
                         .buttonStyle(.vedivoxToolbar(active: false))
@@ -86,10 +87,20 @@ private struct ConnectGroup: View {
             .padding(.vertical, VedivoxSpace.l)
         }
     }
+
+    private var half: Agent? { agents.states.first { $0.value == .partial && !agents.busy.contains($0.key) }?.key }
+
+    private var outcome: Result<String, AgentFailure>? {
+        if let blocker = agents.blocker { return .failure(AgentFailure(message: blocker)) }
+        return agents.result ?? half.map {
+            .failure(AgentFailure(message: "\($0.name) can read your meetings, but the Vedivox skills are not installed."))
+        }
+    }
 }
 
 private struct AgentTile: View {
     let agent: Agent
+    let icon: NSImage?
     let state: AgentConnection.State?
     let isBusy: Bool
     let isBlocked: Bool
@@ -130,8 +141,23 @@ private struct AgentTile: View {
     private var showsProgress: Bool { isBusy || state == nil }
     private var isDisabled: Bool { !showsProgress && (state == .missing || (isBlocked && state != .added)) }
 
-    /// A symbol on a plate in the color of the agent, not its logo.
+    @ViewBuilder
     private var mark: some View {
+        if let icon {
+            Image(nsImage: icon)
+                .resizable()
+                .frame(width: 52, height: 52)
+                // An app icon has a clear margin: the plate in it is as large as the one below.
+                .padding(-4)
+                .saturation(isDisabled ? 0 : 1)
+                .opacity(isDisabled ? 0.45 : 1)
+        } else {
+            plate
+        }
+    }
+
+    /// Without the app: a symbol on a plate in the color of the agent, not its logo.
+    private var plate: some View {
         let plate = RoundedRectangle(cornerRadius: 10)
         let (ground, ink) = isDisabled ? (Color.Vedivox.bgActive, Color.Vedivox.fgSecondary)
             : agent == .codex ? (Color.Vedivox.Picture.codex, Color.Vedivox.Picture.onCodex)
@@ -153,14 +179,16 @@ private struct AgentTile: View {
     }
 
     private var status: String {
-        if isBusy { return state == .added ? "Removing…" : "Adding…" }
+        if isBusy { return state == .added ? "Removing…" : state == .partial ? "One moment…" : "Adding…" }
         return switch state {
         case nil: "Checking…"
         case .missing: "Not on this Mac"
         case .absent: "Add"
         case .outdated: "Update"
         case .added: "Added"
+        case .partial: "Try again"
         case .taken: "Name in use"
+        case .unknown: "No answer"
         }
     }
 }

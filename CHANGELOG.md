@@ -13,7 +13,7 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   returns. Codex runs without tools, hidden lines are not sent, any meeting or series can be kept
   out, and your own title and description are never replaced.
 - **Connect an agent in one click** (Settings → Agents): press Claude Code, Claude or Codex, and Vedivox
-  adds itself to that agent, with the skills for Claude Code; press again to remove it. Everything
+  adds itself to that agent, with the skills for Claude Code; press **Added** and then **Remove** to undo it. Everything
   else in the agent's settings stays. **Install** next to it puts the `vedivox` command into
   `~/.local/bin`. For other agents there is Copy MCP configuration.
 - **Speakers from the command line**: `vedivox speaker create "<name>"` adds a person whose voice is
