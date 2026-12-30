@@ -33,11 +33,9 @@ struct TranscriptSegmentRow: View {
                 Text(TranscriptSegment.windowTimeRange(segment.startTime, segment.endTime))
                     .vedivoxFont(.timecode)
                     .fontWeight(isActive ? .semibold : nil)
-                    .foregroundStyle(isActive ? Color.Vedivox.fg : Color.Vedivox.fgSecondary)
                     .padding(.vertical, VedivoxSpace.xxs)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.vedivoxTime(active: isActive))
             .onHover { hovering in
                 if hovering { NSCursor.pointingHand.push() }
                 else { NSCursor.pop() }

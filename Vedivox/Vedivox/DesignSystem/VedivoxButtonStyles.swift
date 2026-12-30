@@ -283,17 +283,22 @@ extension ButtonStyle where Self == VedivoxFloatingIconButtonStyle {
 /// An action inside text. Exists because macOS's `.buttonStyle(.link)` paints
 /// `NSColor.linkColor` (system blue) and ignores the environment tint.
 struct VedivoxLinkButtonStyle: ButtonStyle {
+    var color = Color.Vedivox.accentText
+    var hoverColor = Color.Vedivox.accentText
+
     func makeBody(configuration: Configuration) -> some View {
-        LinkBody(configuration: configuration)
+        LinkBody(configuration: configuration, color: color, hoverColor: hoverColor)
     }
 
     private struct LinkBody: View {
         let configuration: Configuration
+        let color: Color
+        let hoverColor: Color
         @State private var hovering = false
 
         var body: some View {
             configuration.label
-                .foregroundStyle(Color.Vedivox.accentText)
+                .foregroundStyle(hovering ? hoverColor : color)
                 .underline(hovering)
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
@@ -304,4 +309,8 @@ struct VedivoxLinkButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == VedivoxLinkButtonStyle {
     static var vedivoxLink: VedivoxLinkButtonStyle { VedivoxLinkButtonStyle() }
+    /// The time beside a line of the transcript: quiet until the pointer is on it.
+    static func vedivoxTime(active: Bool = false) -> VedivoxLinkButtonStyle {
+        VedivoxLinkButtonStyle(color: active ? Color.Vedivox.fg : Color.Vedivox.fgSecondary, hoverColor: Color.Vedivox.link)
+    }
 }

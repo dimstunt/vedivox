@@ -6,10 +6,16 @@ import SwiftUI
 enum MarkdownBlock: Equatable {
     case heading(level: Int, text: AttributedString)
     case paragraph(AttributedString)
-    case list(items: [AttributedString])
+    case list(items: [ListItem])
     case checklist(items: [ChecklistItem])
     /// `---`, `***` or `___` on a line of its own: a horizontal rule.
     case rule
+
+    struct ListItem: Equatable {
+        /// "•", or the number as the source has it: "2.", "10)".
+        let marker: String
+        let text: AttributedString
+    }
 
     struct ChecklistItem: Equatable {
         let done: Bool
@@ -37,7 +43,7 @@ func parseMarkdown(_ source: String, hooks: MarkdownInlineHooks) -> [MarkdownBlo
     Log.debug("[Markdown] parse start: \(source.count) chars")
     var blocks: [MarkdownBlock] = []
     // Raw, rendered on flush: an indented line continues the item above it.
-    var listBuffer: [String] = []
+    var listBuffer: [(marker: String, text: String)] = []
     var checkBuffer: [MarkdownBlock.ChecklistItem] = []
     var paraBuffer: [String] = []
     var checkboxCounter = 0
@@ -52,7 +58,7 @@ func parseMarkdown(_ source: String, hooks: MarkdownInlineHooks) -> [MarkdownBlo
     }
     func flushList() {
         guard !listBuffer.isEmpty else { return }
-        blocks.append(.list(items: listBuffer.map { renderInline($0, hooks: hooks) }))
+        blocks.append(.list(items: listBuffer.map { .init(marker: $0.marker, text: renderInline($0.text, hooks: hooks)) }))
         listBuffer.removeAll()
     }
     func flushCheck() {
@@ -67,6 +73,8 @@ func parseMarkdown(_ source: String, hooks: MarkdownInlineHooks) -> [MarkdownBlo
     let headingRegex = #/^(#{1,6})\s+(.*)$/#
     let checkRegex = #/^(\s*)-\s+\[([ xX])\]\s+(.*)$/#
     let listRegex = #/^(\s*)-\s+(.*)$/#
+    // Three digits at most: "2026. …" is a year.
+    let numberedRegex = #/^\s*(\d{1,3}[.)])\s+(.*)$/#
     // Before the list regex: `---` would otherwise read as an item "--".
     let ruleRegex = #/^ {0,3}(-{3,}|\*{3,}|_{3,})\s*$/#
 
@@ -112,12 +120,18 @@ func parseMarkdown(_ source: String, hooks: MarkdownInlineHooks) -> [MarkdownBlo
         if let m = try? listRegex.wholeMatch(in: s) {
             flushPara()
             flushCheck()
-            let text = String(m.output.2)
-            listBuffer.append(text)
+            listBuffer.append(("•", String(m.output.2)))
+            continue
+        }
+        // As in CommonMark, only 1 starts a list right under prose: a wrapped line can begin with a number.
+        if let m = try? numberedRegex.wholeMatch(in: s), paraBuffer.isEmpty || m.output.1.dropLast() == "1" {
+            flushPara()
+            flushCheck()
+            listBuffer.append((String(m.output.1), String(m.output.2)))
             continue
         }
         if !listBuffer.isEmpty, s.first?.isWhitespace == true {
-            listBuffer[listBuffer.count - 1] += " " + s.trimmingCharacters(in: .whitespaces)
+            listBuffer[listBuffer.count - 1].text += " " + s.trimmingCharacters(in: .whitespaces)
             continue
         }
         flushList()
@@ -132,7 +146,7 @@ func parseMarkdown(_ source: String, hooks: MarkdownInlineHooks) -> [MarkdownBlo
 
 /// Render a single inline line: resolves `[label](vediseek://seek?t=N)` and
 /// `[name](vedispeaker://<id>)` into styled runs, then lets Foundation handle
-/// bold/italic/code/generic links.
+/// bold/italic/code/generic links. All that opens something looks the same: `link`, underlined.
 func renderInline(_ line: String, hooks: MarkdownInlineHooks) -> AttributedString {
     var replacements: [InlineReplacement] = []
     var processed = line
@@ -167,7 +181,13 @@ func renderInline(_ line: String, hooks: MarkdownInlineHooks) -> AttributedStrin
         result = AttributedString(processed)
     }
 
-    return substituteTokens(in: result, replacements: replacements, hooks: hooks)
+    var styled = substituteTokens(in: result, replacements: replacements, hooks: hooks)
+    // Always underlined: a Text does not say which of its words is under the pointer.
+    for run in styled.runs where run.link != nil && run.link?.scheme != "vedispeaker" {
+        styled[run.range].foregroundColor = Color.Vedivox.link
+        styled[run.range].underlineStyle = .single
+    }
+    return styled
 }
 
 /// Replace `\u{E100}<idx>\u{E100}` / `\u{E101}<idx>\u{E101}` tokens in the rendered
@@ -217,10 +237,8 @@ private func substituteTokens(
         switch replacements[idx] {
         case .timecode(let label, let time):
             var t = AttributedString(label)
-            t.foregroundColor = Color.Vedivox.accentText
             t.font = .caption.monospacedDigit()
             t.backgroundColor = Color.Vedivox.selection
-            t.underlineStyle = nil
             t.link = URL(string: "vediseek://seek?t=\(time)")
             chunk = t
         case .mention(let name, let id):

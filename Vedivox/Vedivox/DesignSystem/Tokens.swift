@@ -15,6 +15,7 @@ extension Color.Vedivox {
     static let recording = Color(light: 0xd01c29, dark: 0xf75d59)
     static let onRecording = Color(light: 0xfffafa, dark: 0x170c0b)
     static let focus = Color(light: 0x1467c2, dark: 0x79b6f4)
+    static let link = Color(light: 0x155aa7, dark: 0x88c0f9)
     static let highlight = Color(light: 0xf8dc86, dark: 0x614d17)
 }
 

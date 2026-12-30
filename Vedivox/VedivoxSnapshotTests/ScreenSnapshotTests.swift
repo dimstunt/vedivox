@@ -37,6 +37,42 @@ final class ScreenSnapshotTests: XCTestCase {
         XCTAssertEqual(blocks.map { "\($0)".prefix(4) }, ["para", "rule", "rule", "list"])
     }
 
+    func testMarkdownNumberedList() {
+        func parse(_ source: String) -> [MarkdownBlock] { parseMarkdown(source, hooks: .init(scheme: .light)) }
+        /// Each list as its lines, "marker text"; any other block as its kind.
+        func shape(_ source: String) -> [[String]] {
+            parse(source).map { block in
+                guard case .list(let items) = block else { return [String("\(block)".prefix(4))] }
+                return items.map { "\($0.marker) \(String($0.text.characters))" }
+            }
+        }
+        XCTAssertEqual(shape("1. One\n2. Two\n3) Three"), [["1. One", "2. Two", "3) Three"]])
+        XCTAssertEqual(shape("In order:\n1. One\n2. Two\n\nAfter"), [["para"], ["1. One", "2. Two"], ["para"]])
+        XCTAssertEqual(shape("9. Nine\n10. Ten\n    goes on\n11. Eleven"), [["9. Nine", "10. Ten goes on", "11. Eleven"]])
+        XCTAssertEqual(shape("1. One\n\n2. Two"), [["1. One"], ["2. Two"]])
+        // Numbers in prose, at the start of a wrapped line too.
+        for prose in ["The plan for\n2026. A year of work", "2026. A year of work", "Room\n12. Then lunch", "Version 1. Two parts", "1.5 hours"] {
+            XCTAssertEqual(shape(prose), [["para"]], prose)
+        }
+
+        guard case .list(let items)? = parse("1. **Mark Levin** writes the notes [3:05](vediseek://seek?t=185)").first else {
+            return XCTFail("not a list")
+        }
+        let runs = items[0].text.runs.map { (String(items[0].text[$0.range].characters), $0) }
+        XCTAssertEqual(runs.first?.0, "Mark Levin")
+        XCTAssertEqual(runs.first?.1.inlinePresentationIntent, .stronglyEmphasized)
+        XCTAssertEqual(runs.last?.0, "3:05")
+        XCTAssertEqual(runs.last?.1.link, URL(string: "vediseek://seek?t=185.0"))
+    }
+
+    /// What opens something looks like it, a speaker's name keeps the speaker's color.
+    func testMarkdownLinkLook() {
+        let text = renderInline("[a](https://example.com) [0:42](vediseek://seek?t=42) [b](vedispeaker://x)", hooks: .init(scheme: .light))
+        let links = text.runs.filter { $0.link != nil }
+        XCTAssertEqual(links.map { $0.foregroundColor == Color.Vedivox.link }, [true, true, false])
+        XCTAssertEqual(links.map { $0.underlineStyle != nil }, [true, true, false])
+    }
+
     func testSidebarIdle() async throws {
         let state = try await Self.state()
         state.recordingVM.state = .idle
@@ -394,6 +430,32 @@ final class ScreenSnapshotTests: XCTestCase {
             DescriptionMarkdownView(source: source, onSeek: { _ in }, onCheckboxToggle: { _ in })
                 .padding(VedivoxSpace.xl)
                 .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+
+    /// The description in the inspector: links and time codes in prose, bullets and a task, and a numbered list
+    /// right after a paragraph, with a wrapped item and two-digit numbers.
+    func testDescription() async throws {
+        _ = try await Self.state()
+        let source = """
+        The launch plan is in [the shared document](https://example.com/plan), agreed at [0:42](vediseek://seek?t=42).
+
+        ## Decisions
+        - Launch moves to Thursday [1:10](vediseek://seek?t=70)
+        - [ ] Ping the beta group [2:30](vediseek://seek?t=150)
+
+        ## Next steps
+        In this order:
+        1. **Mark Levin** writes the release notes and sends them to everyone for a last look before the freeze [3:05](vediseek://seek?t=185)
+        2. **Nora Bellini** fixes the price in the onboarding copy [4:20](vediseek://seek?t=260)
+
+        9. Check the beta list
+        10. Archive the old page, the one with [last year’s prices](https://example.com/old)
+        """
+        let model = MeetingDetailViewModel()
+        model.descriptionText = source
+        try await snapshotAllThemes("description", size: CGSize(width: 340, height: 600)) {
+            InspectorPanel(viewModel: model)
         }
     }
 

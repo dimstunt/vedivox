@@ -16,6 +16,7 @@ A strip 5 pt wide stands to the left of the time. Its color says who speaks. The
 | `line` | A divider, never the only edge of a control |
 | `now` | Happens right now: a live recording |
 | `mark` | A found word |
+| `link` | Text that opens something: a link, a time code. Underlined under the pointer; inside running text, where one word cannot follow the pointer, always underlined |
 
 An error is not red. It has an icon, text in `ink`, the cause and the next step. Color alone never shows a state.
 

@@ -32,7 +32,8 @@ extension Color {
 
         /// The action fill: the main button, play, capsules. Its label is `accentFg`.
         static let accent = fg
-        /// The action colour as text or a mark on a ground: links, checked boxes, the active chunk.
+        /// The action colour as text or a mark on a ground: text buttons, checked boxes, the active chunk.
+        /// Text that opens something is `link`.
         static let accentText = fg
         /// Fill of multi-selected segments (with a `line` edge) and of the chunk under the playhead (without).
         static let selection = bgActive
