@@ -97,11 +97,12 @@ final class SmokeUITests: XCTestCase {
         app.buttons["sidebar.Settings"].click()
 
         let sections = [
-            ("general", "APPEARANCE"),
-            ("recording", "AUDIO"),
-            ("meetings", "MEETING DETECTION"),
-            ("transcript", "SPEECH RECOGNITION"),
-            ("shortcuts", "PLAYER"),
+            ("general", "Appearance"),
+            ("recording", "Audio"),
+            ("meetings", "Meeting detection"),
+            ("transcript", "Speech recognition"),
+            ("shortcuts", "Player"),
+            ("agents", "Agents that read your meetings"),
         ]
         for (section, groupTitle) in sections {
             app.buttons["settings.section.\(section)"].click()

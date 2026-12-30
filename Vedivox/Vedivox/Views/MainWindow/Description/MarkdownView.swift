@@ -55,7 +55,7 @@ struct DescriptionMarkdownView: View {
                 .font(fontForHeading(level))
                 .padding(.top, (level == 1 ? 8 : 4) + (level <= 2 ? sectionGap : 0))
         case .rule:
-            Divider().overlay(Color.Vedivox.line).padding(.vertical, VedivoxSpace.m)
+            Divider().overlay(Color.Vedivox.lineSoft).padding(.vertical, VedivoxSpace.m)
         case .paragraph(let text):
             Text(text)
                 .vedivoxFont(.body)

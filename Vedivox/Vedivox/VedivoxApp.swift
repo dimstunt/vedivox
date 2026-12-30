@@ -9,9 +9,6 @@ struct VedivoxApp: App {
     @NSApplicationDelegateAdaptor(VedivoxAppDelegate.self) private var appDelegate
 
     @AppStorage("voxTheme") private var vedivoxTheme: VedivoxTheme = .dark
-    /// The `.id` below rebuilds the window on a palette switch so every token
-    /// resolves the new palette.
-    @AppStorage(VedivoxPalette.defaultsKey) private var vedivoxPalette: VedivoxPalette = .mono
 
     /// Claims the data directory before anything else exists.
     ///
@@ -188,25 +185,23 @@ struct VedivoxApp: App {
     var body: some Scene {
         WindowGroup(id: "main") {
             ContentView()
-                .id(vedivoxPalette)
                 .environment(appState)
+                // System switches, checkboxes and sliders: a middle tone, because the knob of a switch
+                // stays white in the dark theme too, and `accent` is almost white there.
+                .tint(Color.Vedivox.line)
                 // The theme reaches the window only through NSApp.appearance
                 // (applyToApp below), never .preferredColorScheme: after Light,
                 // .preferredColorScheme(nil) left the window light instead of
                 // following macOS for System.
-                .tint(Color.Vedivox.accent)
-                .vedivoxWindowBackground(vedivoxPalette)
+                .vedivoxWindowBackground()
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 .onChange(of: vedivoxTheme, initial: true) { _, theme in
                     theme.applyToApp()
                 }
-                .onChange(of: vedivoxPalette) {
-                    appState.menuBarController.paletteDidChange()
-                }
                 .onAppear {
                     // Once per process. `onAppear` fires again whenever the
-                    // window is recreated — reopened from the menu bar, or a
-                    // palette switch through `.id` — and a second pass took the
+                    // window is recreated — reopened from the menu bar —
+                    // and a second pass took the
                     // recording in progress for a crashed one: it "recovered"
                     // the live WAV, compressed it and deleted it under the
                     // recorder. It also stacked a second global-hotkey handler.

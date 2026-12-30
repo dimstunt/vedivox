@@ -29,12 +29,7 @@ struct SpeakerRenamePopover: View {
         VStack(alignment: .leading, spacing: VedivoxSpace.m) {
             // Mode toggle (only if reassign callbacks are provided)
             if onReassign != nil {
-                Picker("", selection: $isReassignMode) {
-                    Text("Rename all").tag(false)
-                    Text("This segment").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                VedivoxSegments(selection: $isReassignMode, options: [(false, "Rename all"), (true, "This segment")])
             }
 
             if let onMarkAsMe {

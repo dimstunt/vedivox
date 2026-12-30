@@ -52,12 +52,7 @@ struct SplitTrimSheet: View {
                 .foregroundStyle(Color.Vedivox.fg)
                 .padding(.bottom, VedivoxSpace.l)
 
-            Picker("", selection: $mode) {
-                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            VedivoxSegments(selection: $mode, options: Mode.allCases.map { ($0, $0.rawValue) })
             .padding(.bottom, VedivoxSpace.m)
 
             Text(mode == .split
@@ -246,12 +241,7 @@ struct SplitTrimSheet: View {
     /// Split's keys for whichever bound is chosen.
     private var trimNudges: some View {
         HStack(spacing: VedivoxSpace.s) {
-            Picker("", selection: $trimEdge) {
-                ForEach(TrimEdge.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            VedivoxSegments(selection: $trimEdge, options: TrimEdge.allCases.map { ($0, $0.rawValue) })
             Button("◀ Segment") { stepTrimSegment(forward: false) }
                 .keyboardShortcut(.leftArrow, modifiers: .option)
             Button("◀ 1 s") { moveTrimEdge(to: trimEdgeTime - 1) }

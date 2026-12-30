@@ -4,14 +4,14 @@ import SnapshotTesting
 import SwiftUI
 import XCTest
 
-/// The main screens rendered offscreen in every palette × theme:
+/// The main screens rendered offscreen in both themes:
 /// the check that contrast holds in the app as drawn, not only in token values.
 ///
 /// Nothing here may reach the person using the Mac while it runs. The bundle
 /// has no host app, so there is no Vedivox process, window, Dock icon or
 /// activation; views render in a borderless window that is never ordered in.
 /// Defaults are the xctest tool's, never Vedivox's, but shared by every xctest
-/// process on the Mac: palette and theme go into this process's argument
+/// process on the Mac: the theme goes into this process's argument
 /// domain (`setForThisProcess`). Data lives in a throwaway directory
 /// (`make test-snapshots` sets VEDIVOX_DATA_DIR) — checked before anything is
 /// created.
@@ -29,28 +29,6 @@ final class ScreenSnapshotTests: XCTestCase {
     override func invokeTest() {
         let record = ProcessInfo.processInfo.environment["VEDIVOX_SNAPSHOT_RECORD"] == "1"
         withSnapshotTesting(record: record ? .all : .missing) { super.invokeTest() }
-    }
-
-    /// The window ground follows the palette handed to it, not the one stored
-    /// when SwiftUI first resolved it: a switch on the fly must change both the
-    /// light and the dark shade.
-    func testWindowGroundIsPinnedToThePaletteGiven() {
-        func rgb(_ color: Color, _ name: NSAppearance.Name) -> [CGFloat] {
-            var components: [CGFloat] = []
-            NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
-                components = NSColor(color).usingColorSpace(.sRGB)!.cgColor.components!
-            }
-            return components
-        }
-        for name in [NSAppearance.Name.aqua, .darkAqua] {
-            Self.setForThisProcess([VedivoxPalette.defaultsKey: VedivoxPalette.ink.rawValue])
-            let site = rgb(Color.Vedivox.bg, name)
-            Self.setForThisProcess([VedivoxPalette.defaultsKey: VedivoxPalette.mono.rawValue])
-            let mono = rgb(Color.Vedivox.bg, name)
-            XCTAssertNotEqual(site, mono)
-            XCTAssertEqual(rgb(Color.Vedivox.bg(.ink), name), site, "\(name.rawValue): ink ground while mono is stored")
-            XCTAssertEqual(rgb(Color.Vedivox.bg(.mono), name), mono)
-        }
     }
 
     /// `---` in the Guide is a line, not a list item "--" or text.
@@ -99,6 +77,20 @@ final class ScreenSnapshotTests: XCTestCase {
     /// The track filter on Mic: only the mic lines and «Exclude mic track».
     func testTranscriptMicTrack() async throws {
         try await snapshotTranscript("transcript-mic-track", editMode: false, track: .mic)
+    }
+
+    /// Hidden lines shown again, dimmed, and a dictation between the lines, with no search.
+    func testTranscriptHidden() async throws {
+        _ = try await Self.state()
+        try await snapshotAllThemes("transcript-hidden", size: CGSize(width: 1180, height: 720)) {
+            let viewModel = MeetingDetailViewModel()
+            return (TranscriptHarness(viewModel: viewModel, editMode: false), { () async in
+                guard viewModel.segments.count > 2 else { return }
+                viewModel.segments[2].isExcluded = true
+                viewModel.showExcluded = true
+                viewModel.dictations = [MeetingMark(meetingId: Self.meetingId, startTime: 46, text: "Reply to the vendor after lunch.")]
+            })
+        }
     }
 
     /// A meeting being processed: the actions are dimmed, «Processing…» is not.
@@ -237,14 +229,27 @@ final class ScreenSnapshotTests: XCTestCase {
     func testSettingsMeetingsDetecting() async throws {
         Self.setForThisProcess([MeetingAutomation.detectionEnabledKey: true])
         defer { Self.setForThisProcess([MeetingAutomation.detectionEnabledKey: false]) }
-        try await snapshotSettings(.meetings, height: 665)
+        try await snapshotSettings(.meetings, height: 1010)
     }
 
     func testSettingsTranscript() async throws { try await snapshotSettings(.transcript, height: 720) }
-    func testSettingsDictation() async throws { try await snapshotSettings(.dictation, height: 480) }
+    func testSettingsDictation() async throws { try await snapshotSettings(.dictation, height: 700) }
     func testSettingsMyVoice() async throws { try await snapshotSettings(.myVoice, height: 480) }
-    func testSettingsShortcuts() async throws { try await snapshotSettings(.shortcuts, height: 1860) }
+    func testSettingsShortcuts() async throws { try await snapshotSettings(.shortcuts, height: 2190) }
     func testSettingsPrivacy() async throws { try await snapshotSettings(.privacy, height: 620) }
+    func testSettingsAgents() async throws { try await snapshotSettings(.agents, height: 620) }
+    /// Codex chosen, with a command every Mac has in place of a real one: the row shows its path.
+    func testSettingsAgentsCodex() async throws {
+        Self.setForThisProcess([NotesAgent.defaultsKey: NotesAgent.codex.rawValue, CodexAgent.pathKey: "/usr/bin/true"])
+        defer { Self.setForThisProcess([NotesAgent.defaultsKey: NotesAgent.off.rawValue, CodexAgent.pathKey: ""]) }
+        try await snapshotSettings(.agents, height: 730, name: "settings-agents-codex")
+    }
+
+    /// The narrowest pane, the window's 1210 pt less a sidebar of 320: all the tabs fit.
+    func testSettingsNarrowest() async throws {
+        try await snapshotSettings(.dictation, width: 890, height: 500, name: "settings-narrowest")
+    }
+
     func testSettingsAbout() async throws { try await snapshotSettings(.about, height: 640) }
     /// A full-screen window: the column stands in the middle of the pane.
     func testSettingsGeneralWide() async throws {
@@ -403,6 +408,25 @@ final class ScreenSnapshotTests: XCTestCase {
         }
     }
 
+    /// Every button style, segments and a field at rest, under the pointer and disabled; the last row
+    /// is the focus ring. Press and real keyboard focus cannot be drawn offscreen.
+    func testControls() async throws {
+        let ring = RoundedRectangle(cornerRadius: VedivoxRadius.s)
+        try await snapshotAllThemes("controls", size: CGSize(width: 820, height: 230)) {
+            VStack(alignment: .leading, spacing: VedivoxSpace.l) {
+                ControlsRow()
+                ControlsRow().environment(\.vedivoxHovered, true)
+                ControlsRow().disabled(true)
+                HStack(spacing: VedivoxSpace.l) {
+                    Button("Export") {}.buttonStyle(.vedivoxGhost).vedivoxFocusRing(true, ring)
+                    Button("Save") {}.buttonStyle(.vedivoxProminent).vedivoxFocusRing(true, ring)
+                    TextField("Search", text: .constant("Thursday")).vedivoxField().vedivoxFocusRing(true, ring).frame(width: 140)
+                }
+            }
+            .padding(VedivoxSpace.xl)
+        }
+    }
+
     // MARK: - Rendering
 
     private func snapshotAllThemes(
@@ -412,42 +436,37 @@ final class ScreenSnapshotTests: XCTestCase {
         try await snapshotAllThemes(name, size: size, file: file, testName: testName, line: line) { (make(), { () async in }) }
     }
 
-    /// Renders `make()` once per palette × theme. `adjust` runs after the
+    /// Renders `make()` once per theme. `adjust` runs after the
     /// view's own `.task` loads, for state those loads would reset.
     private func snapshotAllThemes(
         _ name: String, size: CGSize, file: StaticString = #filePath, testName: String = #function, line: UInt = #line,
         _ make: () -> (some View, () async -> Void)
     ) async throws {
-        for palette in VedivoxPalette.allCases {
-            for dark in [false, true] {
-                try await render(size: size, palette: palette, dark: dark, make, use: { hosting in
-                    // SNAPSHOT_DIR=<dir>: references read and recorded there, not in __Snapshots__ — for
-                    // side-by-side variants; outside ~/Documents also out of TCC's way, which now and then
-                    // refuses xctest a write into the checkout.
-                    let directory = ProcessInfo.processInfo.environment["VEDIVOX_SNAPSHOT_DIR"].flatMap { $0.isEmpty ? nil : $0 }
-                    if let failure = verifySnapshot(
-                        of: hosting, as: .image(precision: 0.995),
-                        named: "\(name)_\(palette.rawValue)_\(dark ? "dark" : "light")",
-                        snapshotDirectory: directory, file: file, testName: testName, line: line
-                    ) {
-                        XCTFail(failure, file: file, line: line)
-                    }
-                })
-            }
+        for dark in [false, true] {
+            try await render(size: size, dark: dark, make, use: { hosting in
+                // SNAPSHOT_DIR=<dir>: references read and recorded there, not in __Snapshots__ — for
+                // side-by-side variants; outside ~/Documents also out of TCC's way, which now and then
+                // refuses xctest a write into the checkout.
+                let directory = ProcessInfo.processInfo.environment["VEDIVOX_SNAPSHOT_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+                if let failure = verifySnapshot(
+                    of: stableImage(of: hosting), as: .image,
+                    named: "\(name)_\(dark ? "dark" : "light")",
+                    snapshotDirectory: directory, file: file, testName: testName, line: line
+                ) {
+                    XCTFail(failure, file: file, line: line)
+                }
+            })
         }
     }
 
-    /// Lays `make()` out offscreen in one palette × theme and hands the settled view to `use`
+    /// Lays `make()` out offscreen in one theme and hands the settled view to `use`
     /// while its window lives. `adjust` runs after the view's own `.task` loads.
     func render(
-        size: CGSize, palette: VedivoxPalette, dark: Bool,
+        size: CGSize, dark: Bool,
         _ make: () -> (some View, () async -> Void), use: (NSView) async throws -> Void
     ) async throws {
         let state = try await Self.state()
-        Self.setForThisProcess([
-            VedivoxPalette.defaultsKey: palette.rawValue,
-            "voxTheme": dark ? VedivoxTheme.dark.rawValue : VedivoxTheme.light.rawValue,
-        ])
+        Self.setForThisProcess(["voxTheme": dark ? VedivoxTheme.dark.rawValue : VedivoxTheme.light.rawValue])
         let (view, adjust) = make()
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let hosting = NSHostingView(rootView: view
@@ -476,8 +495,8 @@ final class ScreenSnapshotTests: XCTestCase {
     /// Sets defaults in the argument domain: this process's alone, and it
     /// outranks the persistent one. `UserDefaults.standard` here is
     /// com.apple.dt.xctest.tool, one domain for every xctest process on the
-    /// Mac, so a snapshot run in another worktree switched this run's palette
-    /// between the write and the render (mono_light drawn in Ink).
+    /// Mac, so a snapshot run in another worktree switched this run's theme
+    /// between the write and the render.
     static func setForThisProcess(_ values: [String: Any]) {
         let defaults = UserDefaults.standard
         let domain = defaults.volatileDomain(forName: UserDefaults.argumentDomain).merging(values) { $1 }
@@ -524,6 +543,9 @@ final class ScreenSnapshotTests: XCTestCase {
         setenv("TZ", "America/Montevideo", 1)
         tzset()
         NSTimeZone.resetSystemTimeZone()
+        // Scroll bars over the content, as without a mouse: with one plugged in
+        // macOS gives them a column of their own, and the content moves aside.
+        setForThisProcess(["AppleShowScrollBars": "WhenScrolling"])
         setForThisProcess(["AppleLocale": "en_US@rg=ptzzzz", "AppleLanguages": ["en"]])
 
         try await seed()
@@ -635,7 +657,7 @@ private struct SidebarRowsHarness: View {
                 SidebarMeetingRow(meeting: meeting,
                                   seriesName: appState.meetingSeries.first { $0.id == meeting.seriesId }?.name,
                                   active: index == 0, onSelect: {})
-                    .environment(\.vedivoxRowHovered, index == 1)
+                    .environment(\.vedivoxHovered, index == 1)
                     .padding(.horizontal, VedivoxSpace.s)
             }
         }
@@ -675,5 +697,21 @@ struct TranscriptHarness: View {
     var body: some View {
         TranscriptView(meetingId: "AAAAAAAA-0000-0000-0000-00000000000A", focus: $focus, viewModel: viewModel,
                        editMode: editMode)
+    }
+}
+
+private struct ControlsRow: View {
+    var body: some View {
+        HStack(spacing: VedivoxSpace.l) {
+            Button("Save") {}.buttonStyle(.vedivoxProminent)
+            Button("Export") {}.buttonStyle(.vedivoxGhost)
+            Button("Processing…") {}.buttonStyle(VedivoxGhostButtonStyle(showsProgress: true))
+            Button("Stop") {}.buttonStyle(.vedivoxRecord)
+            Button("Edit speakers") {}.buttonStyle(.vedivoxToolbar(active: false))
+            Button {} label: { Image(systemName: "trash") }.buttonStyle(.vedivoxIcon)
+            Button {} label: { Image(systemName: "play.fill") }.buttonStyle(.vedivoxPlay)
+            VedivoxSegments(selection: .constant(1), options: [(1, "All"), (2, "Mic")])
+            TextField("Search", text: .constant("Thursday")).vedivoxField().frame(width: 120)
+        }
     }
 }

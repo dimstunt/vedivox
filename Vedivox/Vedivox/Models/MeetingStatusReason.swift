@@ -57,7 +57,7 @@ enum MeetingStatusReason: String, CaseIterable {
             "The audio file of this recording was not found, so there is nothing to transcribe."
         case .systemSilentDuringCall:
             "The call was playing sound, but nothing reached the recording: the other participants are missing. "
-                + "Check System audio in Settings → Privacy & Permissions before the next call."
+                + "Check System audio in Settings → Privacy before the next call."
         case .systemChopped:
             "For a while the call audio came through chopped into short pieces, so part of what the other "
                 + "participants said is missing. If it happens again during a call, switch the speaker in the call app "

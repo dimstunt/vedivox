@@ -53,6 +53,7 @@ struct SidebarMeetingRow: View {
 
                 Text(meeting.title.isEmpty ? "Untitled" : meeting.title)
                     .vedivoxFont(.row)
+                    .fontWeight(active ? .semibold : nil)
                     .foregroundStyle(active ? Color.Vedivox.fg : Color.Vedivox.fgSecondary)
                     .lineLimit(1)
             }
@@ -107,6 +108,14 @@ struct SidebarMeetingRow: View {
             } label: {
                 Label("Meeting Settings…", systemImage: "slider.horizontal.3")
             }
+            // Opens the popover of the header's Reprocess button, which asks first.
+            Button {
+                onSelect()
+                appState.reprocessRequestMeetingId = meeting.id
+            } label: {
+                Label("Reprocess…", systemImage: "arrow.clockwise")
+            }
+            .disabled(meeting.status.isInProgress)
             seriesSubmenu
             Button {
                 Task { await appState.exportMeeting(meeting.id) }

@@ -170,7 +170,6 @@ struct SpeakerManagementView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Color.Vedivox.fgSecondary)
                 TextField("Search (⌘F)", text: $query)
-                    .textFieldStyle(.plain)
                     .vedivoxFont(.row)
                     .focused($searchFocused)
                 if !query.isEmpty {
@@ -181,9 +180,7 @@ struct SpeakerManagementView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, VedivoxSpace.m)
-            .padding(.vertical, VedivoxSpace.s)
-            .background(Color.Vedivox.bgInput, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
+            .vedivoxField()
             .padding(VedivoxSpace.l)
 
             ScrollView {
@@ -232,6 +229,7 @@ struct SpeakerManagementView: View {
                     HStack(spacing: VedivoxSpace.s) {
                         Text(speaker.displayName)
                             .vedivoxFont(.label)
+                            .fontWeight(isActive ? .semibold : nil)
                             .foregroundStyle(Color.Vedivox.fg)
                             .lineLimit(1)
                         if speaker.isMe { meTag }
@@ -245,13 +243,8 @@ struct SpeakerManagementView: View {
             }
             .padding(.horizontal, VedivoxSpace.m)
             .padding(.vertical, VedivoxSpace.s)
-            .contentShape(Rectangle())
-            .background(
-                RoundedRectangle(cornerRadius: VedivoxRadius.s)
-                    .fill(isActive ? Color.Vedivox.bgActive : Color.clear)
-            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vedivoxRow(active: isActive))
         .contextMenu {
             if !speaker.isMe {
                 Button("This is me") {
@@ -367,7 +360,7 @@ struct SpeakerManagementView: View {
                 } label: {
                     Label("Edit", systemImage: "person.crop.circle")
                 }
-                .controlSize(.small)
+                .buttonStyle(.vedivoxGhost)
                 if !speaker.isMe {
                     Button {
                         Task {
@@ -377,7 +370,7 @@ struct SpeakerManagementView: View {
                     } label: {
                         Label("This is me", systemImage: "star")
                     }
-                    .controlSize(.small)
+                    .buttonStyle(.vedivoxGhost)
                 }
             }
         }
@@ -477,7 +470,7 @@ struct SpeakerManagementView: View {
                     .foregroundStyle(Color.Vedivox.fgSecondary)
                 Text("\(shownMeetings.count)")
                     .vedivoxFont(.caption)
-                    .foregroundStyle(Color.Vedivox.fgQuaternary)
+                    .foregroundStyle(Color.Vedivox.fgSecondary)
             }
             if shownMeetings.isEmpty, !coSpeakerSelection.isEmpty {
                 Text("No meeting has this speaker together with all the selected ones.")
@@ -505,10 +498,8 @@ struct SpeakerManagementView: View {
                         }
                         .padding(.horizontal, VedivoxSpace.m)
                         .padding(.vertical, VedivoxSpace.s)
-                        .contentShape(Rectangle())
-                        .background(Color.Vedivox.bgCard, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.vedivoxRow(active: false))
                 }
             }
         }
@@ -539,13 +530,13 @@ struct SpeakerManagementView: View {
             } label: {
                 Label("Show Meetings", systemImage: "line.3.horizontal.decrease.circle")
             }
-            .controlSize(.small)
+            .buttonStyle(.vedivoxGhost)
             .help("Filter the sidebar to meetings where all selected speakers take part")
 
             Spacer()
 
             Button("Clear") { multiSelection.removeAll() }
-                .controlSize(.small)
+                .buttonStyle(.vedivoxGhost)
         }
         .padding(.horizontal)
         .padding(.vertical, VedivoxSpace.m)
@@ -807,14 +798,17 @@ private struct SpeakerProfileSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { onCancel() }
+                    .buttonStyle(.vedivoxGhost)
                     .keyboardShortcut(.cancelAction)
                 if case .taken(let targetId, let name) = verdict {
                     Button("Merge into \u{201C}\(name)\u{201D}") { onMerge(targetId) }
+                        .buttonStyle(.vedivoxProminent)
                         .keyboardShortcut(.defaultAction)
                 } else {
                     Button("Save") {
                         onSave(trimmed(nameEn), optional(nickname), optional(nameRu))
                     }
+                    .buttonStyle(.vedivoxProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(verdict != .ok)
                 }
@@ -873,6 +867,7 @@ private struct MergeSpeakerPicker: View {
 
             HStack {
                 Button("Cancel", role: .cancel) { onCancel() }
+                    .buttonStyle(.vedivoxGhost)
                     .keyboardShortcut(.cancelAction)
 
                 Button("Merge") {
@@ -880,6 +875,7 @@ private struct MergeSpeakerPicker: View {
                         onMerge(targetId)
                     }
                 }
+                .buttonStyle(.vedivoxProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(targetId == nil)
             }

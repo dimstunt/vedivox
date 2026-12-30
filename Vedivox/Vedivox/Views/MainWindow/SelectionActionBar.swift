@@ -75,6 +75,7 @@ struct SelectionActionBar: View {
             .buttonStyle(.plain)
             .help("Clear selection")
         }
+        .buttonStyle(.vedivoxGhost)
         .padding(.horizontal)
         .padding(.vertical, VedivoxSpace.s)
         .background(Color.Vedivox.bgSidebar)

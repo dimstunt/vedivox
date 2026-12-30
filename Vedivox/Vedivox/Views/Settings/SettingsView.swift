@@ -7,14 +7,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UserNotifications
 
-/// Settings window: section navigator on the left, content on the right —
-/// per the Claude Design bundle (`settings-view.jsx`),
+/// The Settings section of the main window: a row of tabs, and the open section under it.
 struct SettingsView: View {
     /// Sections only, never settings keys: moving a row between sections keeps
     /// its UserDefaults key.
     enum Section: String, CaseIterable, Identifiable {
         case general, recording, meetings, transcript, dictation, myVoice, shortcuts
-        case storage, privacy, about
+        case storage, privacy, agents, about
 
         var id: String { rawValue }
 
@@ -28,7 +27,8 @@ struct SettingsView: View {
             case .myVoice: "My Voice"
             case .shortcuts: "Shortcuts"
             case .storage: "Storage"
-            case .privacy: "Privacy & Permissions"
+            case .privacy: "Privacy"
+            case .agents: "Agents"
             case .about: "About"
             }
         }
@@ -44,6 +44,7 @@ struct SettingsView: View {
             case .shortcuts: "keyboard"
             case .storage: "internaldrive"
             case .privacy: "hand.raised"
+            case .agents: "sparkles"
             case .about: "info.circle"
             }
         }
@@ -58,8 +59,8 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            navigator
+        VStack(spacing: 0) {
+            tabs
             Divider().background(Color.Vedivox.lineSoft)
             ScrollView {
                 Group {
@@ -73,15 +74,17 @@ struct SettingsView: View {
                     case .shortcuts: ShortcutsSection()
                     case .storage: StorageSection()
                     case .privacy: PrivacySection()
+                    case .agents: AgentsSection()
                     case .about: AboutSection()
                     }
                 }
                 .padding(VedivoxSpace.xxl)
                 // A label and its control read as one row only so far apart:
                 // full-screen, they sat at opposite edges. The column
-                // stands in the middle of the pane, not against the section list.
+                // stands in the middle of the pane.
                 .frame(maxWidth: 720, alignment: .leading)
                 .frame(maxWidth: .infinity)
+                .buttonStyle(.vedivoxGhost)
             }
             .background(Color.Vedivox.bg)
         }
@@ -90,70 +93,102 @@ struct SettingsView: View {
                minHeight: 480, idealHeight: 560, maxHeight: .infinity)
     }
 
-    private var navigator: some View {
-        VStack(alignment: .leading, spacing: VedivoxSpace.xxs) {
+    /// All of them fit the narrowest pane: the window's 1210 pt less the widest sidebar, 320.
+    private var tabs: some View {
+        HStack(spacing: VedivoxSpace.xxs) {
             ForEach(Section.allCases) { item in
+                let isOpen = section == item
                 Button {
                     section = item
                 } label: {
-                    HStack(spacing: VedivoxSpace.m) {
+                    VStack(spacing: VedivoxSpace.xs) {
                         Image(systemName: item.icon)
-                            .frame(width: 16)
-                            .foregroundStyle(section == item ? Color.Vedivox.fg : Color.Vedivox.fgSecondary)
-                        Text(item.label)
+                            .vedivoxFont(.title)
+                            .fontWeight(.regular)
+                            .frame(height: 20)
+                        // As wide as in semibold, so that the row does not move with the choice.
+                        Text(item.label).fontWeight(.semibold).hidden()
+                            .overlay { Text(item.label).fontWeight(isOpen ? .semibold : nil).fixedSize() }
                             .vedivoxFont(.row)
-                            .foregroundStyle(section == item ? Color.Vedivox.fg : Color.Vedivox.fgSecondary)
-                        Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, VedivoxSpace.m)
-                    .padding(.vertical, VedivoxSpace.s)
-                    .contentShape(Rectangle())
-                    .background(
-                        RoundedRectangle(cornerRadius: VedivoxRadius.s)
-                            .fill(section == item ? Color.Vedivox.bgActive : Color.clear)
-                    )
+                    .foregroundStyle(isOpen ? Color.Vedivox.fg : Color.Vedivox.fgSecondary)
+                    .fixedSize()
+                    .padding(VedivoxSpace.s)
+                    .frame(minWidth: 62)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.vedivoxRow(active: isOpen))
+                .accessibilityLabel(item.label)
+                .accessibilityAddTraits(isOpen ? .isSelected : [])
                 .accessibilityIdentifier("settings.section.\(item.rawValue)")
             }
-            Spacer()
         }
-        .padding(VedivoxSpace.l)
-        .frame(width: 214)
-        // Content ground, not the sidebar's: on bgSidebar this column merged
-        // with the main sidebar beside it (owner's review, build 1010).
-        .background(Color.Vedivox.bg)
+        .padding(VedivoxSpace.m)
+        .frame(maxWidth: .infinity)
+        .background(Color.Vedivox.bgSidebar)
     }
 }
 
 // MARK: - Building blocks
 
-private struct SettingsGroup<Content: View>: View {
+/// Rows in a card under a plain title; what explains the whole group stands below the card.
+struct SettingsGroup<Content: View>: View {
     let title: String
+    var footer: String?
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: VedivoxSpace.m) {
-            VedivoxSectionHeader(title: title)
-            VStack(alignment: .leading, spacing: VedivoxSpace.l) {
+        VStack(alignment: .leading, spacing: VedivoxSpace.s) {
+            Text(title)
+                .vedivoxFont(.label)
+                .fontWeight(.semibold)
+                .foregroundStyle(Color.Vedivox.fg)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.leading, VedivoxSpace.l)
+            VStack(alignment: .leading, spacing: 0) {
                 content
             }
-            .padding(VedivoxSpace.l)
+            .padding(.horizontal, VedivoxSpace.l)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.Vedivox.bgCard, in: RoundedRectangle(cornerRadius: VedivoxRadius.m))
+            .background(Color.Vedivox.bgCard)
+            // Also cuts the line above the first row (`settingsCardRow`).
+            .clipShape(RoundedRectangle(cornerRadius: VedivoxRadius.m))
             .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.m).strokeBorder(Color.Vedivox.lineSoft))
+            if let footer {
+                Text(footer)
+                    .vedivoxFont(.caption)
+                    .foregroundStyle(Color.Vedivox.fgSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, VedivoxSpace.l)
+            }
         }
         .padding(.bottom, VedivoxSpace.xl)
     }
 }
 
-private struct SettingsRow<Content: View>: View {
+extension View {
+    /// One row of a card: its height, and the line between it and the row above.
+    func settingsCardRow() -> some View {
+        padding(.vertical, VedivoxSpace.m)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.Vedivox.lineSoft).frame(height: 1).offset(y: -1)
+            }
+    }
+}
+
+struct SettingsRow<Content: View>: View {
     let label: String
     var caption: String?
+    /// False outside a card: the voice recording is also a step of the onboarding.
+    var inCard = true
     @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        if inCard { row.settingsCardRow() } else { row }
+    }
+
+    private var row: some View {
+        HStack(spacing: VedivoxSpace.xl) {
             VStack(alignment: .leading, spacing: VedivoxSpace.xxs) {
                 Text(label)
                     .vedivoxFont(.transcript)
@@ -165,7 +200,7 @@ private struct SettingsRow<Content: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
             content
                 .labelsHidden()
         }
@@ -177,13 +212,12 @@ private struct SettingsRow<Content: View>: View {
 private struct MyVoiceSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsGroup(title: "My Voice") {
-                Text("Record 20–30 seconds of your normal speaking voice in a quiet room. Vedivox uses it to recognize you on the microphone track from day one — no meetings needed. It also lets Vedivox tell other voices on your mic apart from yours.")
-                    .vedivoxFont(.caption)
-                    .foregroundStyle(Color.Vedivox.fgSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
+            SettingsGroup(
+                title: "My Voice",
+                footer: "Record 20–30 seconds of your normal speaking voice in a quiet room. Vedivox uses it to recognize you on the microphone track from day one — no meetings needed. It also lets Vedivox tell other voices on your mic apart from yours."
+            ) {
                 VoiceEnrollmentPanel()
+                    .padding(.vertical, VedivoxSpace.l)
             }
         }
     }
@@ -206,7 +240,6 @@ struct VoiceEnrollmentPanel: View {
     """
 
     var body: some View {
-        // Same spacing as SettingsGroup's content, so Settings looks as before.
         VStack(alignment: .leading, spacing: VedivoxSpace.l) {
             Text(Self.sampleText)
                 .vedivoxFont(.caption)
@@ -240,7 +273,8 @@ struct VoiceEnrollmentPanel: View {
     private var idleControls: some View {
         SettingsRow(
             label: enrolledAt == nil ? "No recording yet" : "Voice recorded",
-            caption: enrolledAt.map { "Recorded \($0.formatted(date: .abbreviated, time: .shortened)). Recording again replaces it." }
+            caption: enrolledAt.map { "Recorded \($0.formatted(date: .abbreviated, time: .shortened)). Recording again replaces it." },
+            inCard: false
         ) {
             Button(enrolledAt == nil ? "Record" : "Record Again") {
                 errorText = nil
@@ -331,20 +365,14 @@ struct VoiceEnrollmentPanel: View {
 private struct GeneralSection: View {
     @Environment(AppState.self) private var appState
     @AppStorage("voxTheme") private var vedivoxTheme: VedivoxTheme = .dark
-    @AppStorage(VedivoxPalette.defaultsKey) private var vedivoxPalette: VedivoxPalette = .mono
     @AppStorage("menuBarAlwaysVisible") private var menuBarAlwaysVisible = true
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup(title: "Appearance") {
-                SettingsRow(label: "Theme") {
-                    VedivoxPicker(selection: $vedivoxTheme, options: VedivoxTheme.allCases.map { ($0, $0.label) })
-                    .frame(width: 160)
-                }
-                SettingsRow(label: "Palette", caption: "Mono is monochrome; Ink & Yellow is ink blue with yellow accents") {
-                    VedivoxPicker(selection: $vedivoxPalette, options: VedivoxPalette.allCases.map { ($0, $0.label) })
-                    .frame(width: 160)
+                PictureChoice(selection: $vedivoxTheme, options: [.light, .dark, .system], title: { $0.label }) {
+                    ThemePicture(theme: $0)
                 }
             }
 
@@ -409,6 +437,7 @@ private struct RecordingSection: View {
                 if micPriorityEnabled {
                     MicPriorityList(list: $micPriority, connected: connectedInputs)
                         .onChange(of: micPriority) { _, list in list.save() }
+                        .settingsCardRow()
                 } else {
                     SettingsRow(label: "Microphone", caption: "Also used for dictation") {
                         VedivoxPicker(
@@ -512,11 +541,10 @@ private struct SystemCaptureExclusionsGroup: View {
     private var bundleIDs: [String] { SystemCaptureExclusions.decode(bundleIDsJSON) }
 
     var body: some View {
-        SettingsGroup(title: "Not recorded in system audio") {
-            Text("Sound from these apps stays out of the system audio track. Add apps that feed your microphone (OBS, Loopback) or play their own notification sounds.")
-                .vedivoxFont(.caption)
-                .foregroundStyle(Color.Vedivox.fgSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+        SettingsGroup(
+            title: "Not recorded in system audio",
+            footer: "Sound from these apps stays out of the system audio track. Add apps that feed your microphone (OBS, Loopback) or play their own notification sounds."
+        ) {
             ForEach(bundleIDs, id: \.self) { bundleID in
                 let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
                 HStack(spacing: VedivoxSpace.m) {
@@ -536,8 +564,10 @@ private struct SystemCaptureExclusionsGroup: View {
                     .buttonStyle(.vedivoxIcon)
                     .help("Remove")
                 }
+                .settingsCardRow()
             }
             Button("Add App\u{2026}", action: addApps)
+                .settingsCardRow()
         }
     }
 
@@ -563,12 +593,11 @@ private struct CalendarGroup: View {
     @State private var calendarService = CalendarService()
 
     var body: some View {
-        SettingsGroup(title: "Calendar") {
+        SettingsGroup(
+            title: "Calendar",
             // Without it the list reads like a detection filter; it is not (MeetingDetector).
-            Text("When Vedivox detects a meeting, an event from a checked calendar gives the recording its title and series. Detection itself does not depend on the calendar.")
-                .vedivoxFont(.caption)
-                .foregroundStyle(Color.Vedivox.fgSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            footer: "When Vedivox detects a meeting, an event from a checked calendar gives the recording its title and series. Detection itself does not depend on the calendar."
+        ) {
             // Calendars carried over from Vox stay checked without access: said here. // rename:keep
             SettingsRow(
                 label: "Calendar access",
@@ -634,100 +663,6 @@ private struct CalendarGroup: View {
 }
 
 // MARK: - Meetings
-
-/// Title and summary through the user's own agent. Nothing is sent before the
-/// consent alert is accepted.
-private struct NotesGroup: View {
-    @Environment(AppState.self) private var appState
-    @AppStorage(NotesAgent.defaultsKey) private var agent = NotesAgent.off
-    @AppStorage(CodexAgent.pathKey) private var chosenPath = ""
-    @State private var asksConsent = false
-    @State private var checking = false
-    @State private var checkResult: String?
-
-    var body: some View {
-        SettingsGroup(title: "Title and summary") {
-            SettingsRow(
-                label: "Write them after each new meeting",
-                caption: agent == .off
-                    ? "The Codex command line you have installed can write a title, a summary, decisions and action items. Off: nothing leaves this Mac."
-                    : "Codex sends the transcript of each new meeting, speakers' names included, to OpenAI. Keep a meeting out in its Description panel, a series in Series Settings. Your own text is never replaced."
-            ) {
-                VedivoxPicker(selection: Binding(
-                    get: { agent },
-                    set: { value in
-                        if value == .off {
-                            agent = .off
-                            appState.notes.clear()
-                        } else if agent == .off {
-                            asksConsent = true
-                        }
-                    }
-                ), options: [(NotesAgent.off, "Off"), (NotesAgent.codex, "Codex")])
-                    .frame(width: 220)
-            }
-            if agent == .codex {
-                let found = CodexAgent.locate(chosen: chosenPath)
-                SettingsRow(label: "Codex command", caption: found?.path ?? NotesFailure.notInstalled.message) {
-                    HStack(spacing: VedivoxSpace.s) {
-                        if !chosenPath.isEmpty {
-                            Button("Find Automatically") { chosenPath = "" }
-                        }
-                        Button("Choose…") { choose() }
-                    }
-                }
-                SettingsRow(label: "Check", caption: checkResult ?? "Asks Codex about a made-up meeting") {
-                    Button(checking ? "Checking…" : "Check") { Task { await check() } }
-                        .disabled(checking || found == nil)
-                }
-            }
-        }
-        .alert("Send transcripts to OpenAI?", isPresented: $asksConsent) {
-            Button("Send Every New Meeting") { agent = .codex }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("""
-                After each new meeting Vedivox runs your Codex and gives it the transcript. OpenAI receives the text of the \
-                meeting together with the speakers' names, under your account. It counts toward your plan's limits and \
-                is kept as your account's data settings say. It is also what the other people said: make sure you may \
-                share it.
-
-                Not sent: audio, voice profiles, calendar, titles, hidden lines, and anything marked “Never send”. \
-                Lines you hide later have already been sent.
-                """)
-        }
-    }
-
-    private func choose() {
-        let panel = NSOpenPanel()
-        panel.message = "Choose the codex command"
-        panel.showsHiddenFiles = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        chosenPath = url.path
-        checkResult = nil
-    }
-
-    private func check() async {
-        guard let codex = CodexAgent.locate(chosen: chosenPath) else { return }
-        checking = true
-        defer { checking = false }
-        let prompt = NotesPrompt(meeting: Meeting(title: "", durationSeconds: 60), segments: [
-            TranscriptSegment(id: 1, meetingId: "", speakerLabel: "A", source: .mic, startTime: 0, endTime: 5,
-                              text: "Shall we have the chess club picnic on Saturday? I will bring the boards."),
-            TranscriptSegment(id: 2, meetingId: "", speakerLabel: "B", source: .system, startTime: 5, endTime: 9,
-                              text: "Yes, Saturday at noon. I will bring lemonade."),
-        ])
-        do {
-            let reply = try NotesReply(json: await CodexAgent.ask(prompt, executable: codex), prompt: prompt, meetingId: "")
-            checkResult = "Works. Codex answered: \(reply.title)"
-            // Whatever stopped the queue is gone.
-            appState.notes.resume()
-            appState.runNotes()
-        } catch {
-            checkResult = (error as? NotesFailure ?? .badAnswer).message
-        }
-    }
-}
 
 private struct MeetingsSection: View {
     @Environment(AppState.self) private var appState
@@ -857,8 +792,6 @@ private struct MeetingsSection: View {
             if detectionEnabled {
                 CalendarGroup()
             }
-
-            NotesGroup()
         }
     }
 
@@ -1003,7 +936,14 @@ private struct DictationSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsGroup(title: "Dictation") {
+            SettingsGroup(title: "While dictating", footer: "Calls are never paused.") {
+                PictureChoice(
+                    selection: $backgroundAudio, options: DictationBackgroundAudio.allCases,
+                    title: { $0.title }, caption: { $0.explanation }
+                ) { BackgroundAudioPicture(choice: $0) }
+            }
+
+            SettingsGroup(title: "Shortcuts") {
                 SettingsRow(
                     label: "Keyboard shortcut",
                     caption: "Press to start, press again to insert the recognized text. Escape cancels"
@@ -1024,25 +964,6 @@ private struct DictationSection: View {
                         OpenSystemSettingsButton(url: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
                     }
                 }
-
-                SettingsRow(label: "While dictating", caption: backgroundAudio.explanation) {
-                    VedivoxPicker(selection: $backgroundAudio, options: DictationBackgroundAudio.allCases.map { ($0, $0.title) })
-                        .fixedSize()
-                }
-
-                SettingsRow(
-                    label: "Accessibility",
-                    caption: accessibilityGranted
-                        ? "Allowed: the text is typed where your cursor is."
-                        : "Not allowed: the text stays on the clipboard, and Escape also reaches the app you are typing in. After allowing it, restart Vedivox."
-                ) {
-                    if accessibilityGranted {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(Color.Vedivox.success)
-                    } else {
-                        OpenSystemSettingsButton(url: OpenSystemSettingsButton.privacy("Privacy_Accessibility"))
-                    }
-                }
             }
 
             SettingsGroup(title: "Draft while you speak") {
@@ -1055,6 +976,22 @@ private struct DictationSection: View {
                 ) {
                     VedivoxPicker(selection: $chunkMs, options: DictationChunkSize.allCases.map { ($0.rawValue, $0.title) })
                         .fixedSize()
+                }
+            }
+
+            SettingsGroup(title: "Permissions") {
+                SettingsRow(
+                    label: "Accessibility",
+                    caption: accessibilityGranted
+                        ? "Allowed: the text is typed where your cursor is."
+                        : "Not allowed: the text stays on the clipboard, and Escape also reaches the app you are typing in. After allowing it, restart Vedivox."
+                ) {
+                    if accessibilityGranted {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Color.Vedivox.success)
+                    } else {
+                        OpenSystemSettingsButton(url: OpenSystemSettingsButton.privacy("Privacy_Accessibility"))
+                    }
                 }
             }
         }
@@ -1206,21 +1143,21 @@ private struct ShortcutsSection: View {
                 shortcutRow("Switch between Start and End", "Tab", caption: "In Trim")
             }
 
-            HStack {
-                Text("Every shortcut on this page that can be changed, the player keys included")
-                    .vedivoxFont(.caption)
-                    .foregroundStyle(Color.Vedivox.fgSecondary)
-                Spacer()
-                Button("Restore Defaults") {
-                    KeyboardShortcuts.reset(AppShortcuts.catalog.map(\.name))
-                    UserDefaults.standard.removeObject(forKey: DictationFnKey.toggleDefaultsKey)
-                    UserDefaults.standard.removeObject(forKey: DictationFnKey.holdDefaultsKey)
-                    appState.dictationController.applyKeyBindings()
-                    appState.shortcutsRevision += 1
-                    UserDefaults.standard.removeObject(forKey: "seekStepSeconds")
+            SettingsGroup(title: "Defaults") {
+                SettingsRow(
+                    label: "Default shortcuts",
+                    caption: "Every shortcut on this page that can be changed, the player keys included"
+                ) {
+                    Button("Restore Defaults") {
+                        KeyboardShortcuts.reset(AppShortcuts.catalog.map(\.name))
+                        UserDefaults.standard.removeObject(forKey: DictationFnKey.toggleDefaultsKey)
+                        UserDefaults.standard.removeObject(forKey: DictationFnKey.holdDefaultsKey)
+                        appState.dictationController.applyKeyBindings()
+                        appState.shortcutsRevision += 1
+                        UserDefaults.standard.removeObject(forKey: "seekStepSeconds")
+                    }
                 }
             }
-            .padding(.bottom, VedivoxSpace.xl)
         }
     }
 
@@ -1251,7 +1188,7 @@ private struct ShortcutsSection: View {
                 .padding(.horizontal, VedivoxSpace.m)
                 .padding(.vertical, VedivoxSpace.xs)
                 .background(Color.Vedivox.bgInput, in: RoundedRectangle(cornerRadius: VedivoxRadius.s))
-                .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.s).strokeBorder(Color.Vedivox.line))
+                .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.s).strokeBorder(Color.Vedivox.lineSoft))
         }
     }
 }
@@ -1379,7 +1316,7 @@ private struct StorageSection: View {
     }
 }
 
-// MARK: - Privacy & Permissions
+// MARK: - Privacy
 
 private struct PrivacySection: View {
     @Environment(AppState.self) private var appState
@@ -1585,5 +1522,6 @@ private struct AboutSection: View {
         Text(text)
             .vedivoxFont(.caption)
             .foregroundStyle(Color.Vedivox.fgSecondary)
+            .settingsCardRow()
     }
 }

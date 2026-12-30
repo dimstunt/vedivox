@@ -109,7 +109,11 @@ struct DictationRow: View {
                         .transition(.opacity)
                 }
 
-                actions
+                HStack(spacing: VedivoxSpace.s) { actions }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.vedivoxIcon)
+                    .foregroundStyle(Color.Vedivox.fgSecondary)
+                    .animation(.easeInOut(duration: 0.15), value: flash)
             }
 
             // Empty text is a real outcome, not a rendering bug: the clip was
@@ -122,7 +126,8 @@ struct DictationRow: View {
         }
         .padding(VedivoxSpace.l)
         .background(Color.Vedivox.bgCard, in: RoundedRectangle(cornerRadius: VedivoxRadius.m))
-        .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.m).strokeBorder(Color.Vedivox.line))
+        .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.m).strokeBorder(Color.Vedivox.lineSoft))
+        .contextMenu { actions }
     }
 
     /// Owed a recognition and having had none are different stories.
@@ -132,33 +137,36 @@ struct DictationRow: View {
             : Dictation.emptyReason(silentInput: dictation.silentInput)
     }
 
+    /// The card's icons and its right-click menu: one list, so both say and do the same.
+    @ViewBuilder
     private var actions: some View {
-        HStack(spacing: VedivoxSpace.s) {
-            Button {
-                onCopy()
-                show("Copied")
-            } label: {
-                Image(systemName: "doc.on.doc")
-            }
-            .buttonStyle(.vedivoxIcon)
-            .help("Copy text")
+        Button {
+            onCopy()
+            show("Copied")
+        } label: {
+            Label("Copy Text", systemImage: "doc.on.doc")
+        }
+        .help("Copy Text")
 
-            // Absent rather than disabled when the audio is gone: retention
-            // removes audio from older entries by design, and a permanently
-            // greyed-out button reads as breakage.
-            if dictation.hasAudio {
-                Button {
-                    Task {
-                        isRetranscribing = true
-                        let outcome = await onRetranscribe()
-                        isRetranscribing = false
-                        switch outcome {
-                        case .replaced: show("Updated")
-                        case .unchanged: show("No changes")
-                        case .failed: show("Failed")
-                        }
+        // Absent rather than disabled when the audio is gone: retention
+        // removes audio from older entries by design, and a permanently
+        // greyed-out button reads as breakage.
+        if dictation.hasAudio {
+            Button {
+                Task {
+                    isRetranscribing = true
+                    let outcome = await onRetranscribe()
+                    isRetranscribing = false
+                    switch outcome {
+                    case .replaced: show("Updated")
+                    case .unchanged: show("No changes")
+                    case .failed: show("Failed")
                     }
-                } label: {
+                }
+            } label: {
+                Label {
+                    Text("Re-transcribe")
+                } icon: {
                     if isRetranscribing {
                         ProgressView()
                             .controlSize(.small)
@@ -166,23 +174,19 @@ struct DictationRow: View {
                         Image(systemName: "arrow.clockwise")
                     }
                 }
-                .buttonStyle(.vedivoxIcon)
-                // Recognition takes seconds; a second press would run it again
-                // over the same audio for the same answer.
-                .disabled(isRetranscribing)
-                .help("Re-transcribe")
             }
-
-            Button {
-                onDelete()
-            } label: {
-                Image(systemName: "trash")
-            }
-            .buttonStyle(.vedivoxIcon)
-            .help("Delete")
+            // Recognition takes seconds; a second press would run it again
+            // over the same audio for the same answer.
+            .disabled(isRetranscribing)
+            .help("Re-transcribe")
         }
-        .foregroundStyle(Color.Vedivox.fgSecondary)
-        .animation(.easeInOut(duration: 0.15), value: flash)
+
+        Button {
+            onDelete()
+        } label: {
+            Label("Delete", systemImage: "trash")
+        }
+        .help("Delete")
     }
 
     /// Says what just happened, then takes it away.

@@ -11,7 +11,13 @@ struct TranscriptSegmentRow: View {
     var onSpeakerReassign: ((String, String) -> Void)? // (speakerId, speakerName)
     var onSpeakerReassignNew: ((String) -> Void)?
     var onMarkAsMe: (() -> Void)?
+    /// The menu's Mark as Me on a selected line; the popover's keeps to this line's speaker.
+    var onMarkSelectedAsMe: (() -> Void)?
+    let onExclude: () -> Void
+    let onInclude: () -> Void
+    let onSplitHere: () -> Void
     var isSelected: Bool = false
+    var selectedCount = 0
     var onSelect: ((NSEvent.ModifierFlags) -> Void)?
 
     @Environment(\.colorScheme) private var scheme
@@ -20,86 +26,87 @@ struct TranscriptSegmentRow: View {
     @State private var showSpeakerRename = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: VedivoxSpace.xl) {
-            // Left column: speaker + timecode (matches Smart layout)
-            VStack(alignment: .trailing, spacing: VedivoxSpace.xxs) {
-                Button {
-                    showSpeakerRename = true
-                } label: {
-                    Text(segment.speakerLabel.map(Speaker.windowLabel) ?? "Speaker")
-                        .vedivoxFont(.overline)
-                        .foregroundStyle(speakerColor)
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in
-                    if hovering { NSCursor.pointingHand.push() }
-                    else { NSCursor.pop() }
-                }
-                .popover(isPresented: $showSpeakerRename) {
-                    SpeakerRenamePopover(
-                        currentLabel: segment.speakerLabel ?? "Speaker",
-                        onRename: { name, speakerId in
-                            showSpeakerRename = false
-                            onSpeakerRename(name, speakerId)
-                        },
-                        onDismiss: { showSpeakerRename = false },
-                        onReassign: onSpeakerReassign.map { callback in
-                            { speakerId, speakerName in
-                                showSpeakerRename = false
-                                callback(speakerId, speakerName)
-                            }
-                        },
-                        onReassignNew: onSpeakerReassignNew.map { callback in
-                            { name in
-                                showSpeakerRename = false
-                                callback(name)
-                            }
-                        },
-                        onMarkAsMe: onMarkAsMe.map { callback in
-                            {
-                                showSpeakerRename = false
-                                callback()
-                            }
-                        }
-                    )
-                }
-
-                Button {
-                    onTimecodeTap(segment.startTime)
-                } label: {
-                    Text(TranscriptSegment.windowTimeRange(segment.startTime, segment.endTime))
-                        .vedivoxFont(.timecode)
-                        .foregroundStyle(Color.Vedivox.fgSecondary)
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in
-                    if hovering { NSCursor.pointingHand.push() }
-                    else { NSCursor.pop() }
-                }
-                .contextMenu {
-                    Button("Copy Timecode") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(segment.formattedTimeRange, forType: .string)
-                    }
-                    Button("Copy Link to Moment") {
-                        let link = "vedivox://meeting/\(segment.meetingId)?t=\(Int(segment.startTime))"
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(link, forType: .string)
-                    }
-                    Divider()
-                    Button("Copy Text") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(segment.text, forType: .string)
-                    }
-                    Button("Jump Here") {
-                        onTimecodeTap(segment.startTime)
-                    }
-                }
+        HStack(alignment: .top, spacing: VedivoxSpace.l) {
+            Button {
+                onTimecodeTap(segment.startTime)
+            } label: {
+                Text(TranscriptSegment.windowTimeRange(segment.startTime, segment.endTime))
+                    .vedivoxFont(.timecode)
+                    .fontWeight(isActive ? .semibold : nil)
+                    .foregroundStyle(isActive ? Color.Vedivox.fg : Color.Vedivox.fgSecondary)
+                    .padding(.vertical, VedivoxSpace.xxs)
+                    .contentShape(Rectangle())
             }
-            .frame(width: 120, alignment: .trailing)
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                if hovering { NSCursor.pointingHand.push() }
+                else { NSCursor.pop() }
+            }
+            .transcriptTime()
 
-            // Right column: text in panel + edit/confidence controls
-            VStack(alignment: .leading, spacing: VedivoxSpace.xs) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: VedivoxSpace.m) {
+                    Button {
+                        showSpeakerRename = true
+                    } label: {
+                        Text(segment.speakerLabel.map(Speaker.windowLabel) ?? "Speaker")
+                            .vedivoxFont(.overline)
+                            .foregroundStyle(speakerColor)
+                            .padding(.vertical, VedivoxSpace.xxs)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in
+                        if hovering { NSCursor.pointingHand.push() }
+                        else { NSCursor.pop() }
+                    }
+                    .popover(isPresented: $showSpeakerRename) {
+                        SpeakerRenamePopover(
+                            currentLabel: segment.speakerLabel ?? "Speaker",
+                            onRename: { name, speakerId in
+                                showSpeakerRename = false
+                                onSpeakerRename(name, speakerId)
+                            },
+                            onDismiss: { showSpeakerRename = false },
+                            onReassign: onSpeakerReassign.map { callback in
+                                { speakerId, speakerName in
+                                    showSpeakerRename = false
+                                    callback(speakerId, speakerName)
+                                }
+                            },
+                            onReassignNew: onSpeakerReassignNew.map { callback in
+                                { name in
+                                    showSpeakerRename = false
+                                    callback(name)
+                                }
+                            },
+                            onMarkAsMe: onMarkAsMe.map { callback in
+                                {
+                                    showSpeakerRename = false
+                                    callback()
+                                }
+                            }
+                        )
+                    }
+                    if segment.isEdited {
+                        Text("edited")
+                            .vedivoxFont(.caption)
+                            .foregroundStyle(Color.Vedivox.fgSecondary)
+                    }
+                    Spacer()
+                    Button {
+                        editText = segment.text
+                        isEditing = true
+                        onEditStart()
+                    } label: {
+                        Circle()
+                            .fill(segment.confidence.map { confidenceColor($0) } ?? Color.Vedivox.fgQuaternary)
+                            .frame(width: VedivoxSize.dot, height: VedivoxSize.dot)
+                    }
+                    .buttonStyle(.plain)
+                    .help(segment.confidence.map { "Confidence: \(Int($0 * 100))% — click to edit" } ?? "Click to edit")
+                }
+
                 if isEditing {
                     TextField("Segment text", text: $editText, axis: .vertical)
                         .textFieldStyle(.plain)
@@ -124,46 +131,32 @@ struct TranscriptSegmentRow: View {
                         .lineSpacing(2)
                         .textSelection(.enabled)
                 }
-
-                HStack(spacing: VedivoxSpace.m) {
-                    if segment.isEdited {
-                        Text("edited")
-                            .vedivoxFont(.caption)
-                            .foregroundStyle(Color.Vedivox.fgSecondary)
-                    }
-                    Spacer()
-                    Button {
-                        editText = segment.text
-                        isEditing = true
-                        onEditStart()
-                    } label: {
-                        Circle()
-                            .fill(segment.confidence.map { confidenceColor($0) } ?? Color.Vedivox.fgQuaternary)
-                            .frame(width: VedivoxSize.dot, height: VedivoxSize.dot)
-                    }
-                    .buttonStyle(.plain)
-                    .help(segment.confidence.map { "Confidence: \(Int($0 * 100))% — click to edit" } ?? "Click to edit")
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, VedivoxSpace.s)
-            .padding(.horizontal, VedivoxSpace.l)
-            .background(
-                RoundedRectangle(cornerRadius: VedivoxRadius.s)
-                    .fill(backgroundFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: VedivoxRadius.s)
-                    // Light theme: the same line-soft hairline as SmartRunRow.
-                    .strokeBorder(
-                        isSelected ? Color.Vedivox.selectionLine : scheme == .light ? Color.Vedivox.lineSoft : Color.clear,
-                        lineWidth: 1
-                    )
+        }
+        .speakerStrip(speakerColor)
+        .background(backgroundFill)
+        .overlay { if isSelected { Rectangle().strokeBorder(Color.Vedivox.line) } }
+        .transcriptColumn()
+        .contentShape(Rectangle())
+        .contextMenu {
+            TranscriptLineMenu(
+                isExcluded: segment.isExcluded,
+                selectedCount: isSelected ? selectedCount : 0,
+                onRename: { showSpeakerRename = true },
+                onMarkAsMe: isSelected ? onMarkSelectedAsMe : onMarkAsMe,
+                onExclude: onExclude,
+                onInclude: onInclude,
+                onCopyText: {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(segment.text, forType: .string)
+                },
+                timecode: segment.formattedTimeRange,
+                link: "vedivox://meeting/\(segment.meetingId)?t=\(Int(segment.startTime))",
+                onJump: { onTimecodeTap(segment.startTime) },
+                onSplitHere: onSplitHere
             )
         }
-        .frame(maxWidth: 820)
-        .frame(maxWidth: .infinity, alignment: .center)
-        .contentShape(Rectangle())
         .onTapGesture {
             let flags = NSApp.currentEvent?.modifierFlags ?? []
             if flags.contains(.command) || flags.contains(.shift) {
@@ -182,7 +175,7 @@ struct TranscriptSegmentRow: View {
         if isActive {
             return Color.Vedivox.bgActive
         }
-        return Color.Vedivox.bgCard
+        return .clear
     }
 
     private var speakerColor: Color {

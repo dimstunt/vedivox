@@ -32,8 +32,8 @@ img{display:block}
 .scene{position:absolute;inset:0;display:none;place-items:center;padding:6vw 0 9vw}
 .cap{position:absolute;inset:auto 0 0 0;height:9vw;display:grid;place-items:center;text-align:center;padding-inline:4vw;font:500 2.25vw/1.25 var(--display)}
 .brand{position:absolute;left:50%;top:0;transform-origin:50% 0}
-.brand svg{height:3.4vw}
-.cap svg{height:.83em;vertical-align:-.011em}
+.brand img{height:5vw}
+.cap img{display:inline;height:2em;vertical-align:-.74em}
 .win{width:84vw;border-radius:1.1vw;overflow:hidden;background:var(--win);border:1px solid var(--line);box-shadow:0 2vw 5vw rgb(0 0 0 / .5)}
 .bar{height:2.5vw;display:flex;align-items:center;gap:.55vw;padding-inline:1vw;background:var(--bar);border-bottom:1px solid var(--line);font:500 1.1vw/1 var(--body);color:var(--muted)}
 .bar i{width:.9vw;height:.9vw;border-radius:50%;background:var(--line);flex:none}
@@ -117,9 +117,8 @@ function liveStep(pair, theme, schedule, now) {
 }
 
 // ---------- film ----------
-// The name: the mark stands where the V would, without the icon's plate, as in all Vedivox lettering.
-// A copy of docs/images/vedivox-wordmark-dark.svg — redraw there, then paste here.
-const WORD = `<svg viewBox="-2 -52 683.1 154"><path d="M11 -22.4L49.7 56.5" fill="none" stroke="#e2cc47" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path d="M116.9 -22.4L78.1 56.5" fill="none" stroke="#f4f3e0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><circle cx="63.9" cy="85.3" r="14.7" fill="#f84b4b"/><path d="M124.5 50H202.5A39 39 0 1 0 192.8 75.7" fill="none" stroke="#f4f3e0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><circle cx="276.5" cy="50" r="39" fill="none" stroke="#f4f3e0" stroke-width="22"/><path d="M315.5 -39V89" fill="none" stroke="#f4f3e0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path d="M359.5 11V89" fill="none" stroke="#f4f3e0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><circle cx="359.5" cy="-21.2" r="14.7" fill="#f84b4b"/><path d="M395.5 11L433.8 89L472.1 11" fill="none" stroke="#f4f3e0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><circle cx="535.1" cy="50" r="39" fill="none" stroke="#f4f3e0" stroke-width="22"/><path d="M604.1 11L668.1 89M668.1 11L604.1 89" fill="none" stroke="#f4f3e0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// The icon and the name, drawn by scripts/app_icon.py.
+const WORD = '<img src="../../docs/images/vedivox-header-dark.svg">';
 const DOTS = '<i></i><i></i><i></i>';
 
 function film() {
@@ -174,7 +173,7 @@ function film() {
       $('f-ring').style.opacity = bump(p, .62, .7, .95, 1);
     },
     p => {
-      show($('f-sp'), ref('testSpeakers.speakers_ink_dark'));
+      show($('f-sp'), ref('testSpeakers.speakers_dark'));
       $('f-spz').style.transform = `scale(${1 + .04 * p})`;
       $('f-spz').style.transformOrigin = '0% 40%';
     },
@@ -206,7 +205,7 @@ function film() {
         scenes[i].style.opacity = i === 0 ? 1 - clamp((t - end) / DISSOLVE) : alpha;
         draw[i](clamp((t - start) / scene.d), t);
       });
-      // The mark and the name: large in the middle, then at the top for the whole film, back at the end.
+      // The icon and the name: large in the middle, then at the top for the whole film, back at the end.
       let size = 1, alpha = 1;
       if (t < S[0].d) { const p = t / S[0].d; alpha = seg(p, 0, .25); size = smooth(p, .5, 1); }
       const last = S.length - 1;

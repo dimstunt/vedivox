@@ -29,18 +29,30 @@ struct SmartRunRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: VedivoxSpace.xl) {
-            VStack(alignment: .trailing, spacing: VedivoxSpace.m) {
+        let speaker = Color.speakerLabel(run.speakerLabel, key: run.speakerId ?? run.speakerLabel ?? "", scheme: scheme)
+        HStack(alignment: .top, spacing: VedivoxSpace.l) {
+            Button {
+                onSeek(run.startTime)
+            } label: {
+                Text(TranscriptSegment.windowTimeRange(run.startTime, run.endTime))
+                    .vedivoxFont(.timecode)
+                    .foregroundStyle(Color.Vedivox.fgSecondary)
+                    .padding(.vertical, VedivoxSpace.xxs)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+            .transcriptTime()
+
+            VStack(alignment: .leading, spacing: 0) {
                 Button {
                     showSpeakerRename = true
                 } label: {
                     Text(run.speakerLabel.map(Speaker.windowLabel) ?? "Speaker")
                         .vedivoxFont(.overline)
-                        .foregroundStyle(Color.speakerLabel(
-                            run.speakerLabel,
-                            key: run.speakerId ?? run.speakerLabel ?? "",
-                            scheme: scheme
-                        ))
+                        .foregroundStyle(speaker)
                         .padding(.vertical, VedivoxSpace.xxs)
                         .contentShape(Rectangle())
                 }
@@ -63,107 +75,51 @@ struct SmartRunRow: View {
                     )
                 }
 
-                Button {
-                    onSeek(run.startTime)
-                } label: {
-                    Text(TranscriptSegment.windowTimeRange(run.startTime, run.endTime))
-                        .vedivoxFont(.timecode)
-                        .foregroundStyle(Color.Vedivox.fgSecondary)
-                        .padding(.vertical, VedivoxSpace.xxs)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in
-                    if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-                }
-            }
-            .frame(width: 120, alignment: .trailing)
-            // Full run menu lives on the left column: the body Text has
-            // textSelection enabled, so AppKit's text menu swallows right
-            // clicks anywhere inside the bubble.
-            .contentShape(Rectangle())
-            .contextMenu { runContextMenu }
-
-            Text(inlineBody)
-                .vedivoxFont(.body)
-                .lineSpacing(2)
-                .textSelection(.enabled)
-                .foregroundStyle(Color.Vedivox.fg)
-                .tint(Color.Vedivox.fgSecondary)
-                .environment(\.openURL, OpenURLAction { url in
-                    if url.scheme == "vediseek",
-                       let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                       let value = comps.queryItems?.first(where: { $0.name == "t" })?.value,
-                       let t = Double(value) {
-                        if NSEvent.modifierFlags.contains(.command) {
-                            copyChunkText(startingAt: t)
-                        } else {
-                            onSeek(t)
+                Text(inlineBody)
+                    .vedivoxFont(.body)
+                    .lineSpacing(2)
+                    .textSelection(.enabled)
+                    .foregroundStyle(Color.Vedivox.fg)
+                    .tint(Color.Vedivox.fgSecondary)
+                    .environment(\.openURL, OpenURLAction { url in
+                        if url.scheme == "vediseek",
+                           let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                           let value = comps.queryItems?.first(where: { $0.name == "t" })?.value,
+                           let t = Double(value) {
+                            if NSEvent.modifierFlags.contains(.command) {
+                                copyChunkText(startingAt: t)
+                            } else {
+                                onSeek(t)
+                            }
+                            return .handled
                         }
-                        return .handled
-                    }
-                    return .systemAction
-                })
-                .transcriptBubble(scheme)
-                .contextMenu { runContextMenu }
+                        return .systemAction
+                    })
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contextMenu { runContextMenu }
+            }
         }
+        .speakerStrip(speaker)
+        // The run menu on the whole row: the Text has textSelection enabled, so
+        // AppKit's text menu swallows right clicks on the words themselves.
+        .contentShape(Rectangle())
+        .contextMenu { runContextMenu }
         .transcriptColumn()
     }
 
-    @ViewBuilder
     private var runContextMenu: some View {
-        Button {
-            showSpeakerRename = true
-        } label: {
-            Label("Rename Speaker…", systemImage: "person.text.rectangle")
-        }
-        Button {
-            onMarkAsMe()
-        } label: {
-            Label("Mark as Me", systemImage: "person.circle.fill")
-        }
-        Divider()
-        if run.isExcluded {
-            Button {
-                onInclude()
-            } label: {
-                Label("Restore to Transcript", systemImage: "eye")
-            }
-        } else {
-            Button {
-                onExclude()
-            } label: {
-                Label("Exclude from Transcript", systemImage: "eye.slash")
-            }
-        }
-        Divider()
-        Button {
-            copyRunText()
-        } label: {
-            Label("Copy Text", systemImage: "doc.on.doc")
-        }
-        Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(formatTime(run.startTime), forType: .string)
-        } label: {
-            Label("Copy Timecode", systemImage: "clock")
-        }
-        Button {
-            copyDeepLink()
-        } label: {
-            Label("Copy Link to Moment", systemImage: "link")
-        }
-        Divider()
-        Button {
-            onSeek(run.startTime)
-        } label: {
-            Label("Jump Here", systemImage: "play.circle")
-        }
-        Button {
-            onSplitHere()
-        } label: {
-            Label("Split Here", systemImage: "scissors")
-        }
+        TranscriptLineMenu(
+            isExcluded: run.isExcluded,
+            onRename: { showSpeakerRename = true },
+            onMarkAsMe: onMarkAsMe,
+            onExclude: onExclude,
+            onInclude: onInclude,
+            onCopyText: copyRunText,
+            timecode: formatTime(run.startTime),
+            link: run.segments.first.map { "vedivox://meeting/\($0.meetingId)?t=\(Int(run.startTime))" },
+            onJump: { onSeek(run.startTime) },
+            onSplitHere: onSplitHere
+        )
     }
 
     /// ⌘-click: the chunk's plain text, no timecode.
@@ -244,36 +200,90 @@ struct SmartRunRow: View {
         NSPasteboard.general.setString(header + text, forType: .string)
     }
 
-    private func copyDeepLink() {
-        guard let meetingId = run.segments.first?.meetingId else { return }
-        let link = "vedivox://meeting/\(meetingId)?t=\(Int(run.startTime))"
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(link, forType: .string)
+    private func formatTime(_ seconds: TimeInterval) -> String { TranscriptSegment.windowTime(seconds) }
+}
+
+/// The right-click menu of a line, in reading and in Edit speakers.
+struct TranscriptLineMenu: View {
+    let isExcluded: Bool
+    /// Above zero when the clicked line is one of the selected: Mark as Me,
+    /// Exclude and Restore then act on them all, as in the bar above the list.
+    var selectedCount = 0
+    let onRename: () -> Void
+    let onMarkAsMe: (() -> Void)?
+    let onExclude: () -> Void
+    let onInclude: () -> Void
+    let onCopyText: () -> Void
+    let timecode: String
+    let link: String?
+    let onJump: () -> Void
+    let onSplitHere: () -> Void
+
+    private var count: String { selectedCount > 0 ? " (\(selectedCount))" : "" }
+
+    var body: some View {
+        Button(action: onRename) {
+            Label("Rename Speaker…", systemImage: "person.text.rectangle")
+        }
+        Button { onMarkAsMe?() } label: {
+            Label("Mark as Me\(count)", systemImage: "person.circle.fill")
+        }
+        .disabled(onMarkAsMe == nil)
+        Divider()
+        if selectedCount > 0 || !isExcluded {
+            Button(action: onExclude) {
+                Label("Exclude from Transcript\(count)", systemImage: "eye.slash")
+            }
+        }
+        if selectedCount > 0 || isExcluded {
+            Button(action: onInclude) {
+                Label("Restore to Transcript\(count)", systemImage: "eye")
+            }
+        }
+        Divider()
+        Button(action: onCopyText) {
+            Label("Copy Text", systemImage: "doc.on.doc")
+        }
+        Button { copy(timecode) } label: {
+            Label("Copy Timecode", systemImage: "clock")
+        }
+        if let link {
+            Button { copy(link) } label: {
+                Label("Copy Link to Moment", systemImage: "link")
+            }
+        }
+        Divider()
+        Button(action: onJump) {
+            Label("Jump Here", systemImage: "play.circle")
+        }
+        Button(action: onSplitHere) {
+            Label("Split Here", systemImage: "scissors")
+        }
     }
 
-    private func formatTime(_ seconds: TimeInterval) -> String { TranscriptSegment.windowTime(seconds) }
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
 }
 
 /// What a run of the transcript looks like, shared with the live text of a
 /// recording: its hand-made copy of this layout had lost both (design D9 of
 /// `live-transcript` promises the same layout).
 extension View {
-    /// The card under the text. Always neutral: the playing chunk is marked
-    /// inside the text, not by the card.
-    func transcriptBubble(_ scheme: ColorScheme) -> some View {
-        frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, VedivoxSpace.s)
-            .padding(.horizontal, VedivoxSpace.l)
-            .background(
-                // In light theme bgCard is pure white on a near-white
-                // page — a hairline keeps the bubble readable.
-                RoundedRectangle(cornerRadius: VedivoxRadius.s)
-                    .fill(Color.Vedivox.bgCard)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: VedivoxRadius.s)
-                            .strokeBorder(scheme == .light ? Color.Vedivox.lineSoft : .clear)
-                    )
-            )
+    /// The time beside the strip, wide enough for "1:02:03—1:02:45".
+    func transcriptTime() -> some View {
+        frame(width: 104, alignment: .leading)
+    }
+
+    /// The strip of time (design/RULES.md): the colour of who speaks, down the
+    /// whole left edge. The rows stand with no spacing, so it runs on from one
+    /// to the next. A background, so it takes the row's height without measuring it.
+    func speakerStrip(_ color: Color) -> some View {
+        padding(.vertical, VedivoxSpace.m)
+            .padding(.leading, VedivoxSize.strip + VedivoxSpace.l)
+            .padding(.trailing, VedivoxSpace.l)
+            .background(alignment: .leading) { color.frame(width: VedivoxSize.strip) }
     }
 
     /// The reading column: no wider than 820 pt, centred in the pane.

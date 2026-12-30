@@ -7,7 +7,7 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Added
 
-- **Title and summary through your own Codex**, off by default (Settings → Meetings). After you
+- **Title and summary through your own Codex**, off by default (Settings → Agents). After you
   agree, each new meeting's transcript, speakers' names included, goes to the Codex command line
   you have installed, and Vedivox writes the title, summary, decisions, action items and topics it
   returns. Codex runs without tools, hidden lines are not sent, any meeting or series can be kept
@@ -19,9 +19,30 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   the other side says in your language, 1–2 seconds behind the voice, in a panel above all windows.
   On this Mac only, nothing saved. Off until allowed in **Settings → Recording → Call
   translation**; Spanish into Russian by default. Needs macOS 26 and the macOS language packs.
+- **More in the right-click menus**: a dictation has Copy Text, Re-transcribe and Delete, a meeting in
+  the sidebar has Reprocess, and in Edit speakers the whole line opens the same menu as in reading. On a
+  selected line, Mark as Me, Exclude and Restore act on the whole selection.
+- **Recorded or imported**: `vedivox list --json` gives each meeting's `source`, `recording` or `import`.
 
 ### Changed
 
+- **A new app icon**: a hare looking out from behind the horizon, on a red disc. The menu bar sign is the
+  same hare: its left ear is you, the right one the others, and an ear stands up while that voice is
+  listened to. The head is an outline until something is recorded. With its ears down the hare also waits in
+  the window that has no meetings yet.
+- **The transcript reads as one page.** Lines have no boxes: a strip in the speaker's color runs down the
+  left edge, then the time, then the name above the text. The live text of a recording looks the same.
+  In Edit speakers a selected line is filled and framed across its whole width, and the confidence
+  dot stands on the name's line. A right click anywhere beside the words opens the line's menu.
+- **Group titles are no longer in capitals**, dates in the meeting list included.
+- **Settings have tabs on top, cards and pictures.** The sections are a row of tabs, the settings
+  stand in cards, and the theme and the sound while dictating are chosen by pictures. A new section,
+  Agents, copies what Claude Code or another agent needs to read your meetings, and
+  holds Title and summary. Privacy & Permissions is called Privacy. No setting changed its value.
+- **One look instead of two palettes**: a lighter ground, field and button edges you can see, and an
+  ink main button in both themes. The Palette setting is gone; whichever was chosen, the app opens
+  with the new colors. Buttons now answer to the pointer, a press and keyboard focus the same way
+  everywhere, and red means a live recording: Start Recording no longer has any.
 - **Vocabulary takes aliases of several words and short terms**: `API: апи, эй пи ай` now works.
   Aliases of 2–3 letters match only as whole words, exactly as written; words in a phrase follow
   the same rules as single ones. Such lines in an existing file did nothing before and start to

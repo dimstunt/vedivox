@@ -38,11 +38,8 @@ struct MeetingEditSheet: View {
             VStack(alignment: .leading, spacing: VedivoxSpace.l) {
                 field("Title") {
                     TextField("Meeting title", text: $title)
-                        .textFieldStyle(.plain)
                         .focused($titleFocused)
-                        .padding(VedivoxSpace.s)
-                        .background(RoundedRectangle(cornerRadius: VedivoxRadius.s).fill(Color.Vedivox.bgInput))
-                        .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.s).strokeBorder(Color.Vedivox.line))
+                        .vedivoxField()
                 }
 
                 HStack(alignment: .top, spacing: VedivoxSpace.xl) {
@@ -61,14 +58,7 @@ struct MeetingEditSheet: View {
                 }
 
                 field("Language") {
-                    Picker("", selection: $language) {
-                        ForEach(Self.languages, id: \.code) { lang in
-                            Text(lang.label).tag(lang.code)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    VedivoxSegments(selection: $language, options: Self.languages.map { ($0.code, $0.label) })
                 }
             }
 

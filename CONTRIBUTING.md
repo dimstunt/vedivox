@@ -21,7 +21,7 @@ You need macOS 14.4+ on Apple Silicon, Xcode 26 or later and
 
 ```bash
 make test TEAM=-            # headless logic suite — the gate, the same one CI runs
-make test-snapshots TEAM=-  # main screens rendered offscreen in every palette × theme
+make test-snapshots TEAM=-  # main screens rendered offscreen in both themes
 make install TEAM=-         # Release build into /Applications, CLI into ~/.local/bin
 ```
 
@@ -40,6 +40,7 @@ The first launch downloads the speech models (about 1 GB); the test suite does n
   behaviour (a modifier click, a hidden key, a settings file) also goes into
   `docs/GUIDE.md`. Both are in English.
 - Views take colours only from the design-system tokens (`Color.Vedivox.*`); a test enforces it.
+  The shared values are in `design/tokens.json`: edit them there and run `uv run design/gen.py`.
 - No recordings, transcripts, voice embeddings or real people's names anywhere — code,
   tests, fixtures or screenshots. Test data is made up.
 

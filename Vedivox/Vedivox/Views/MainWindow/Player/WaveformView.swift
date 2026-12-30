@@ -122,7 +122,7 @@ struct WaveformView: View {
                 .padding(.horizontal, VedivoxSpace.s)
                 .padding(.vertical, VedivoxSpace.xxs)
                 .background(Color.Vedivox.bgCard, in: RoundedRectangle(cornerRadius: VedivoxRadius.xs))
-                .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.xs).strokeBorder(Color.Vedivox.line))
+                .overlay(RoundedRectangle(cornerRadius: VedivoxRadius.xs).strokeBorder(Color.Vedivox.lineSoft))
                 // Keep the tooltip inside the view bounds.
                 .offset(x: min(max(0, x - 24), max(0, size.width - 52)), y: -22)
         }

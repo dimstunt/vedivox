@@ -6,6 +6,8 @@ package struct MeetingRow: Encodable {
     package var title: String
     package var startTime: String
     package var durationSeconds: Double?
+    /// `recording` or `import`. An imported meeting may have only a date: its time is then noon.
+    package var source: String
     package var status: String
     package var series: String?
     package var speakers: [String]
@@ -124,6 +126,7 @@ package enum CLICommands {
             title: meeting.title,
             startTime: isoFormatter.string(from: meeting.startTime),
             durationSeconds: meeting.durationSeconds,
+            source: meeting.source,
             status: meeting.status,
             series: try db.seriesName(forId: meeting.seriesId),
             speakers: try db.speakerNames(forMeeting: meeting.id)

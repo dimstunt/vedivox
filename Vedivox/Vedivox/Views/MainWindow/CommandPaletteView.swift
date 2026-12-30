@@ -102,6 +102,7 @@ struct CommandPaletteView: View {
                     .foregroundStyle(Color.Vedivox.fgSecondary)
                 Text(item.title)
                     .vedivoxFont(.row)
+                    .fontWeight(active ? .semibold : nil)
                     .foregroundStyle(Color.Vedivox.fg)
                     .lineLimit(1)
                 if let subtitle = item.subtitle {

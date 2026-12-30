@@ -208,10 +208,16 @@ struct ContentView: View {
     ) -> some View {
         let recordLine = record.map { "Press \($0) to record a meeting" } ?? "Start a recording from the menu bar"
         let importLine = importing.map { "\($0) to import a recording" } ?? "File → Import Recording to bring one in"
-        return ContentUnavailableView(
-            "No Meetings Yet",
-            systemImage: "waveform",
-            description: Text("\(recordLine), \(importLine), or drag an audio or video file onto this window.")
-        )
+        return ContentUnavailableView {
+            Label {
+                Text("No Meetings Yet")
+            } icon: {
+                // By class, not `.main`: the snapshot tests have no app around them.
+                Image("QuietHare", bundle: Bundle(for: AppState.self))
+                    .accessibilityHidden(true)
+            }
+        } description: {
+            Text("\(recordLine), \(importLine), or drag an audio or video file onto this window.")
+        }
     }
 }

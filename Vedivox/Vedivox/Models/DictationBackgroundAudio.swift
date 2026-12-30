@@ -25,8 +25,8 @@ enum DictationBackgroundAudio: String, CaseIterable, Identifiable, Sendable {
 
     var explanation: String {
         switch self {
-        case .pause: "Whatever is playing pauses while you dictate and resumes when you stop. Calls are never paused"
-        case .mute: "System output is muted while you dictate; playback keeps running silently"
+        case .pause: "It resumes when you stop"
+        case .mute: "Playback keeps running silently"
         case .off: "Background sound is left alone"
         }
     }
