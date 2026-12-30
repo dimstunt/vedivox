@@ -54,8 +54,9 @@ extension Color {
             static let rose = oklch(0.87, 0.05, 25)
             static let mint = oklch(0.88, 0.05, 165)
             static let wave = oklch(0.38, 0.06, 268)
-            static let hero = oklch(0.25, 0.02, 265)
-            static let onHero = oklch(0.96, 0.01, 100)
+            /// The word on the banner of Agents, in the colors of its drawing.
+            static let paper = hex(0xf7efdc)
+            static let ink = hex(0x1a2030)
             static let voices = [oklch(0.70, 0.12, 255), oklch(0.74, 0.10, 175), oklch(0.70, 0.13, 310)]
 
             /// The plates of the agents, and what is drawn on them.

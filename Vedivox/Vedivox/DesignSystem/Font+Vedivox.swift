@@ -20,7 +20,7 @@ enum VedivoxFont {
 
     var swiftUIFont: Font {
         switch self {
-        case .hero: .system(size: 30, weight: .bold)
+        case .hero: .system(size: 26, weight: .bold)
         case .header: .system(size: 22, weight: .semibold)
         case .title: .system(size: 17, weight: .semibold)
         case .transcript: .system(size: 14, weight: .regular)
