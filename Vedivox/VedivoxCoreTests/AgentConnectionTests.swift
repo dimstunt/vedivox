@@ -46,6 +46,7 @@ final class AgentConnectionTests: XCTestCase {
             XCTFail("no failure", line: line)
         } catch {
             let message = (error as? AgentFailure)?.message ?? "\(error)"
+            XCTAssertFalse(message.contains("made-up-key"), "the message goes to the log", line: line)
             XCTAssertTrue(message.contains(part), message, line: line)
         }
     }
@@ -273,7 +274,7 @@ final class AgentConnectionTests: XCTestCase {
     func testNothingIsAddedToCodexThatDoesNotSayWhatItHas() async throws {
         for (list, message) in [
             ("sleep 60", "did not answer in time"),
-            ("echo 'Error: failed to load configuration' >&2; exit 1", "failed to load configuration"),
+            ("echo 'Error: bad line: KEY = made-up-key' >&2; exit 1", "could not read its settings"),
             ("echo 'no servers'; exit 0", "could not read the list"),
         ] {
             try installCodex(list: list)

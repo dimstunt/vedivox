@@ -165,8 +165,11 @@ struct AgentConnection: Sendable {
         } catch AgentCommand.Failure.timedOut {
             throw AgentFailure(message: "\(agent.name) did not answer in time. Check your connection and try again.")
         } catch AgentCommand.Failure.failed(let printed) {
-            // Codex quotes the line of its settings it cannot read, and there may be a key in it.
-            if arguments != Self.codexList { Log.error("\(agent.name) \(arguments.prefix(3).joined(separator: " ")): \(printed)") }
+            // Codex quotes the line of its settings it cannot read, and there may be a key in it: not shown, not logged.
+            if arguments == Self.codexList {
+                throw AgentFailure(message: "Codex could not read its settings, and nothing was changed. Run codex mcp list in a terminal to see why.")
+            }
+            Log.error("\(agent.name) \(arguments.prefix(3).joined(separator: " ")): \(printed)")
             throw AgentFailure(message: "\(agent.name) reported: \(Self.reason(in: printed)) Fix that and try again.")
         } catch {
             throw AgentFailure(message: "\(agent.name) could not be started. Check that it runs in the terminal, then try again.")
