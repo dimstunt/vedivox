@@ -98,7 +98,8 @@ Defaults** brings everything back.
   **Settings → Recording → Live transcript while recording** (applies from the next recording).
 - **Call translation** — what the other side of a call says, translated in a panel above all
   windows, 1–2 seconds behind the voice. Allow it once in **Settings → Recording → Call
-  translation** and pick the languages (Spanish into Russian at first); then, during a recording,
+  translation** and pick the languages (Spanish into Russian at first). **Detect automatically** finds out
+  which of the listed languages they speak, phrase by phrase; naming it is safer for short calls. Then, during a recording,
   choose **Translate the Call** in the menu bar, or give it a key in Settings → Shortcuts. The grey
   text is a draft and may change completely until the speaker pauses. Turned on mid-call, it starts
   with the last half-minute. Everything runs on this Mac and nothing is saved: the transcript and

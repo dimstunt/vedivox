@@ -56,7 +56,7 @@ final class CallTranslationController {
         Task {
             for await screen in screens { model.screen = screen }
         }
-        Log.info("Call translation: on, \(languages.source.rawValue) → \(languages.target.rawValue)")
+        Log.info("Call translation: on, \(languages.source?.rawValue ?? CallTranslation.detected) → \(languages.target.rawValue)")
         session = Task { [previous = session] in await prompter.run(reading: live.callBacklog, after: previous) }
     }
 

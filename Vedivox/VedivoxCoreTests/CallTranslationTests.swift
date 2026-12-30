@@ -466,6 +466,33 @@ final class CallTranslationTests: XCTestCase {
         XCTAssertNotNil(backlog.pop(maxSamples: 1))
     }
 
+    func testTheLanguageIsDetectedAndKeptWhenAPhraseDoesNotTell() {
+        var detector = CallTranslation.LanguageDetector()
+        XCTAssertEqual(detector.language(of: "Hola, buenos días, ¿en qué puedo ayudarle?"), .spanish)
+        // «No» is a word of half the languages: alone it reads as Portuguese.
+        XCTAssertEqual(detector.language(of: "No."), .spanish)
+        XCTAssertEqual(detector.language(of: "Good morning, how can I help you?"), .english)
+        XCTAssertEqual(detector.language(of: "No."), .english)
+    }
+
+    func testAPhraseSaysWhatIsMissingForItsLanguage() async {
+        struct NoPack: CallTranslating {
+            func obstacle() async -> String? { nil }
+            func translate(_ text: String) async throws -> String { throw CallTranslation.Untranslated(reason: "Download German") }
+        }
+        let screens = Screens()
+        let prompter = CallPrompter(recogniser: ScriptedRecogniser(["Guten Tag."]), translator: NoPack()) { screens.add($0) }
+        await prompter.take(chunk(0))
+        XCTAssertEqual(screens.all.last?.draft?.problem, "Download German")
+    }
+
+    func testDetectionIsChosenInPlaceOfALanguage() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "CallTranslationTests.detected"))
+        defer { defaults.removePersistentDomain(forName: "CallTranslationTests.detected") }
+        defaults.set(CallTranslation.detected, forKey: CallTranslation.sourceKey)
+        XCTAssertNil(CallTranslation.languages(defaults).source)
+    }
+
     func testTheLanguagesDefaultToSpanishIntoRussian() throws {
         let suite = "CallTranslationTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

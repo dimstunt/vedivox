@@ -13,7 +13,9 @@ The system SHALL offer to turn the translation of the call on and off at any mom
 recording, from the menu bar and with an optional global shortcut. It MUST NOT turn on by itself.
 Turned on in the middle of a recording, it SHALL start with the speech of the last half-minute, as far
 as that was not translated yet. It SHALL turn off when the recording stops. The languages SHALL be
-chosen in Settings → Recording, from Spanish to Russian by default.
+chosen in Settings → Recording, from Spanish to Russian by default. Instead of the language of the other side
+the owner MAY choose to have it detected, among the languages offered: then every phrase SHALL be translated
+from its own language, and a phrase too short to tell SHALL be taken as the language of the phrases before it.
 
 This requirement exists because calls in a foreign language are rare, and the owner finds out that
 they need help when the call is already going.
@@ -29,6 +31,13 @@ they need help when the call is already going.
 
 - **WHEN** the owner turns the translation off and on again at once
 - **THEN** the new panel shows nothing of what the old one heard, except speech that was not translated yet
+
+#### Scenario: The other side changes the language
+
+- **GIVEN** the language of the other side is detected, and they spoke Spanish
+- **WHEN** they say a whole sentence in English
+- **THEN** it is translated from English
+- **AND** a phrase in a language whose pack is missing says in its place which one to download
 
 #### Scenario: Call translation is switched off in Settings
 

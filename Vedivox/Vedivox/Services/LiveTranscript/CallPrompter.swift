@@ -49,6 +49,8 @@ actor CallPrompter {
         let original: String
         /// nil — the translator failed on it.
         let translation: String?
+        /// Why, when the owner can do something about it.
+        var problem: String?
     }
 
     struct Screen: Equatable, Sendable {
@@ -215,11 +217,12 @@ actor CallPrompter {
         guard CallTranslation.hasWords(text) else { return nil }
         let original = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let draft = screen.draft, draft.original == original, draft.translation != nil { return draft }
-        return Phrase(id: nextId, original: original, translation: await translate(original))
+        let (translation, problem) = await translate(original)
+        return Phrase(id: nextId, original: original, translation: translation, problem: problem)
     }
 
-    private func translate(_ text: String) async -> String? {
-        guard !Task.isCancelled else { return nil }
+    private func translate(_ text: String) async -> (translation: String?, problem: String?) {
+        guard !Task.isCancelled else { return (nil, nil) }
         let started = ProcessInfo.processInfo.systemUptime
         defer {
             let seconds = ProcessInfo.processInfo.systemUptime - started
@@ -228,13 +231,13 @@ actor CallPrompter {
             load.slowest = max(load.slowest, seconds)
         }
         do {
-            return try await ask { [translator] in try await translator.translate(text) }
+            return (try await ask { [translator] in try await translator.translate(text) }, nil)
         } catch {
             // The kind only: a description could carry the text.
             let kind = error as NSError
             if load.failures == 0 { Log.error("Call translation: a phrase was not translated — \(kind.domain) \(kind.code)") }
             load.failures += 1
-            return nil
+            return (nil, (error as? CallTranslation.Untranslated)?.reason)
         }
     }
 
@@ -266,11 +269,12 @@ actor CallPrompter {
 /// dictation in the middle of the call must not mix into the other side's text.
 struct CallRecogniser: CallRecognising {
     let transcriber: DictationLiveTranscriber
-    let language: CallTranslation.Language
+    /// nil — the model is not told; it hears about as well without.
+    let language: CallTranslation.Language?
     var onProgress: (@Sendable (ModelLoadProgress) -> Void)?
 
     func prepare(onStatus: @escaping @Sendable (String) -> Void) async -> String? {
-        await transcriber.prepare(chunkSize: .ms1120, language: language.speechHint, onState: { state in
+        await transcriber.prepare(chunkSize: .ms1120, language: language?.speechHint ?? "auto", onState: { state in
             switch state {
             case .downloading(let fraction):
                 onStatus("Loading the speech model…" + (fraction.map { " \(Int($0 * 100))%" } ?? ""))

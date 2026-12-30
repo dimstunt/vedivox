@@ -495,12 +495,13 @@ private struct RecordingSection: View {
 private struct CallTranslationGroup: View {
     @Environment(AppState.self) private var appState
     @AppStorage(CallTranslation.enabledKey) private var enabled = false
-    @AppStorage(CallTranslation.sourceKey) private var source = CallTranslation.Language.spanish
+    @AppStorage(CallTranslation.sourceKey) private var source = CallTranslation.Language.spanish.rawValue
     @AppStorage(CallTranslation.targetKey) private var target = CallTranslation.Language.russian
     /// Why this pair would not be translated: a missing pack is better found here than on the call.
     @State private var obstacle: String?
 
     private static let languages = CallTranslation.Language.allCases.map { ($0, $0.title) }
+    private static let sources = [(CallTranslation.detected, "Detect automatically")] + languages.map { ($0.0.rawValue, $0.1) }
 
     var body: some View {
         SettingsGroup(title: "Call translation") {
@@ -515,14 +516,14 @@ private struct CallTranslationGroup: View {
             }
             if enabled {
                 SettingsRow(label: "They speak") {
-                    VedivoxPicker(selection: $source, options: Self.languages).frame(width: 160)
+                    VedivoxPicker(selection: $source, options: Self.sources).frame(width: 200)
                 }
                 SettingsRow(label: "Translate to", caption: obstacle) {
-                    VedivoxPicker(selection: $target, options: Self.languages).frame(width: 160)
+                    VedivoxPicker(selection: $target, options: Self.languages).frame(width: 200)
                 }
-                .task(id: [source, target]) {
+                .task(id: [source, target.rawValue]) {
                     if #available(macOS 26.0, *) {
-                        obstacle = await AppleCallTranslator(source: source, target: target).obstacle()
+                        obstacle = await AppleCallTranslator(source: CallTranslation.Language(rawValue: source), target: target).obstacle()
                     } else {
                         obstacle = CallTranslation.obstacle(systemSupported: false, enabled: true, liveText: true, systemTrack: true)
                     }

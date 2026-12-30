@@ -5,16 +5,27 @@ import Foundation
 /// phrase. A session outside a view exists since macOS 26.
 @available(macOS 26.0, *)
 actor AppleCallTranslator: CallTranslating {
-    private let source: CallTranslation.Language
+    /// nil — detected in every phrase.
+    private let source: CallTranslation.Language?
     private let target: CallTranslation.Language
-    private var session: TranslationSession?
+    private var detector = CallTranslation.LanguageDetector()
+    private var sessions: [CallTranslation.Language: TranslationSession] = [:]
 
-    init(source: CallTranslation.Language, target: CallTranslation.Language) {
+    init(source: CallTranslation.Language?, target: CallTranslation.Language) {
         self.source = source
         self.target = target
     }
 
     func obstacle() async -> String? {
+        if let source { return await obstacle(from: source) }
+        for language in CallTranslation.Language.allCases where language != target {
+            if await obstacle(from: language) == nil { return nil }
+        }
+        return "Download \(target.title) and the languages of your calls in System Settings → General → "
+            + "Language & Region → Translation Languages, then turn translation on again."
+    }
+
+    private func obstacle(from source: CallTranslation.Language) async -> String? {
         guard source != target else { return "Pick two different languages in Settings → Recording." }
         let availability: LanguageAvailability
         if #available(macOS 26.4, *) {
@@ -33,8 +44,15 @@ actor AppleCallTranslator: CallTranslating {
     }
 
     func translate(_ text: String) async throws -> String {
-        let session = self.session ?? make()
-        self.session = session
+        guard let language = source ?? detector.language(of: text) else { throw TranslationError.unableToIdentifyLanguage }
+        // They switched to the owner's language.
+        if language == target { return text }
+        // A chosen language was checked before the start, a detected one is new here.
+        if source == nil, sessions[language] == nil, let reason = await obstacle(from: language) {
+            throw CallTranslation.Untranslated(reason: reason)
+        }
+        let session = sessions[language] ?? make(from: language)
+        sessions[language] = session
         return try await withTaskCancellationHandler {
             try await translate(text, in: session)
         } onCancel: {
@@ -45,7 +63,7 @@ actor AppleCallTranslator: CallTranslating {
     }
 
     private func drop(_ session: TranslationSession) {
-        if self.session === session { self.session = nil }
+        sessions = sessions.filter { $0.value !== session }
     }
 
     private func translate(_ text: String, in session: TranslationSession) async throws -> String {
@@ -61,7 +79,7 @@ actor AppleCallTranslator: CallTranslating {
         return try await session.translate(text).targetText
     }
 
-    private func make() -> TranslationSession {
+    private func make(from source: CallTranslation.Language) -> TranslationSession {
         if #available(macOS 26.4, *) {
             return TranslationSession(
                 installedSource: Self.locale(source), target: Self.locale(target), preferredStrategy: .lowLatency

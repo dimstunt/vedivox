@@ -18,7 +18,8 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 - **Call translation**: while a call is recorded, **Translate the Call** in the menu bar shows what
   the other side says in your language, 1–2 seconds behind the voice, in a panel above all windows.
   On this Mac only, nothing saved. Off until allowed in **Settings → Recording → Call
-  translation**; Spanish into Russian by default. Needs macOS 26 and the macOS language packs.
+  translation**; Spanish into Russian by default, or their language is detected. Needs macOS 26 and
+  the macOS language packs.
 - **More in the right-click menus**: a dictation has Copy Text, Re-transcribe and Delete, a meeting in
   the sidebar has Reprocess, and in Edit speakers the whole line opens the same menu as in reading. On a
   selected line, Mark as Me, Exclude and Restore act on the whole selection.

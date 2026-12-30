@@ -85,8 +85,8 @@ struct CallTranslationView: View {
             Text(phrase.original)
                 .vedivoxFont(.caption)
                 .foregroundStyle(Color.Vedivox.fgSecondary)
-            Text(phrase.translation ?? "Not translated")
-                .vedivoxFont(.title)
+            Text(phrase.translation ?? phrase.problem ?? "Not translated")
+                .vedivoxFont(phrase.problem == nil ? .title : .body)
                 // Grey until the pause: every new word may rewrite it.
                 .foregroundStyle(isDraft || phrase.translation == nil ? Color.Vedivox.fgSecondary : Color.Vedivox.fg)
         }
