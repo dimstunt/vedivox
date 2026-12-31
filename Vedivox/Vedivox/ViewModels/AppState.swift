@@ -570,11 +570,14 @@ final class AppState {
         }
     }
 
-    func fillMissingICalUids() {
+    @discardableResult
+    func fillMissingICalUids(calendarsChanged: Bool = false) -> Task<Void, Never> {
         let calendars = Self.readWatchedCalendarIDs()
-        Task.detached(priority: .background) { [meetingRepo, calendarService] in
+        return Task.detached(priority: .background) { [meetingRepo, calendarService] in
             do {
-                try await meetingRepo.fillMissingICalUids(hasAccess: calendarService.authorizationStatus == .authorized) {
+                try await meetingRepo.fillMissingICalUids(
+                    hasAccess: calendarService.authorizationStatus == .authorized, calendarsChanged: calendarsChanged
+                ) {
                     await calendarService.events(around: $0, watchedCalendarIDs: calendars)
                 }
             } catch {

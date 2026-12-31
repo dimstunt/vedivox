@@ -63,6 +63,11 @@ actor CalendarService {
 
     // MARK: - Event Matching
 
+    /// Whether any calendar, watched or not, still has the event with this id.
+    func hasEvent(_ calendarItemIdentifier: String) -> Bool {
+        eventStore.calendarItem(withIdentifier: calendarItemIdentifier) != nil
+    }
+
     /// Find the closest calendar event within +/-15 min of now, filtered to watched calendar IDs.
     func matchCurrentEvent(watchedCalendarIDs: [String]) -> CalendarEvent? {
         let now = Date()

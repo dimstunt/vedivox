@@ -61,6 +61,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
 
 ### Fixed
 
+- **A calendar removed and connected again keeps its series.** Its events get new identifiers, and the
+  next recording used to start a second series without the description, the rule and the settings of the
+  first. Now the series is found by its earlier meetings or by name. Settings → Meetings says when the
+  checked calendar no longer exists, and a new choice also looks up the events of earlier recordings.
 - **A recording longer than about three hours survives a crash whole.** Past 4 GB the recovery used
   to read only the first part, then delete the original. Now the whole recording is transcribed, and an
   original that could not be read to its end is always kept.

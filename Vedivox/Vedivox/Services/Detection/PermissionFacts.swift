@@ -90,9 +90,13 @@ enum PermissionFacts {
 
     /// The status sentence, shared by Privacy and Settings → Meetings. Checked
     /// calendars without access (settings carried over from Vox, say) are said // rename:keep
-    /// out loud: the feature looks on and does nothing.
-    static func calendarStatus(_ grant: Grant, checked: Int) -> String {
+    /// out loud: the feature looks on and does nothing. So are checked calendars none of
+    /// which exists any more; `existing` is `nil` where the calendars were not read.
+    static func calendarStatus(_ grant: Grant, checked: Int, existing: Int? = nil) -> String {
         let word = grant.word ?? ""
+        if checked > 0, grant == .allowed, existing == 0 {
+            return "\(word) The checked \(checked == 1 ? "calendar no longer exists" : "calendars no longer exist"). Choose again below."
+        }
         guard checked > 0, grant != .allowed else { return word }
         let calendars = checked == 1 ? "1 calendar is" : "\(checked) calendars are"
         return "\(word) \(calendars) checked for meeting titles, but Vedivox cannot read \(checked == 1 ? "it" : "them")."

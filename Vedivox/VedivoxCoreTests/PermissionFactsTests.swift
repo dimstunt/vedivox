@@ -116,6 +116,20 @@ final class PermissionFactsTests: XCTestCase {
         XCTAssertEqual(PermissionFacts.Row(.notAsked, purpose: "For X.").caption, "Not asked yet. For X.")
     }
 
+    /// A calendar connected again has a new id: the checked one is gone.
+    func testCheckedCalendarsThatNoLongerExist() {
+        XCTAssertEqual(
+            PermissionFacts.calendarStatus(.allowed, checked: 1, existing: 0),
+            "Allowed. The checked calendar no longer exists. Choose again below."
+        )
+        XCTAssertEqual(
+            PermissionFacts.calendarStatus(.allowed, checked: 2, existing: 0),
+            "Allowed. The checked calendars no longer exist. Choose again below."
+        )
+        XCTAssertEqual(PermissionFacts.calendarStatus(.allowed, checked: 2, existing: 1), "Allowed.")
+        XCTAssertEqual(PermissionFacts.calendarStatus(.allowed, checked: 0, existing: 0), "Allowed.")
+    }
+
     /// Calendars checked in Settings → Meetings without access are said out loud.
     func testCalendarsCheckedWithoutAccess() {
         XCTAssertEqual(PermissionFacts.calendarStatus(.allowed, checked: 2), "Allowed.")
