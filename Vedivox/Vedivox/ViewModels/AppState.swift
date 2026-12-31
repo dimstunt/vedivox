@@ -570,6 +570,18 @@ final class AppState {
         }
     }
 
+    func fillMissingICalUids() {
+        Task.detached(priority: .background) { [meetingRepo, calendarService] in
+            do {
+                try await meetingRepo.fillMissingICalUids(hasAccess: await calendarService.canLookUpEvents) {
+                    await calendarService.externalIdentifier(ofItem: $0)
+                }
+            } catch {
+                Log.error("Calendar ids were not filled in: \(error.localizedDescription)")
+            }
+        }
+    }
+
     /// Listen for distributed notifications from VedivoxMCP and reload data.
     var selectedMeeting: Meeting? {
         meetings.first { $0.id == selectedMeetingId }

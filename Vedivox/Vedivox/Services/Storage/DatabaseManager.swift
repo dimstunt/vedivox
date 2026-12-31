@@ -769,6 +769,15 @@ actor DatabaseManager {
             }
         }
 
+        migrator.registerMigration("v35-calendar-external-id") { db in
+            // `calendarEventId` means something on this Mac only; these two
+            // name the event and its occurrence to other programs.
+            try db.alter(table: "meetings") { t in
+                t.add(column: "icalUid", .text)
+                t.add(column: "eventStart", .datetime)
+            }
+        }
+
         return migrator
     }
 

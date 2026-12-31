@@ -125,10 +125,9 @@ final class RecordingViewModel {
                 seriesId = try? await SeriesRepository().resolveCalendarSeries(for: calendarEvent)?.id
             }
             // Save meeting with micAudioPath so crash recovery can find the file
-            let meeting = Meeting(
+            var meeting = Meeting(
                 id: meetingId,
                 title: title,
-                calendarEventId: calendarEvent?.calendarItemIdentifier,
                 seriesId: seriesId,
                 source: .recording,
                 micAudioPath: micURL.path,
@@ -136,6 +135,7 @@ final class RecordingViewModel {
                 status: .recording,
                 foreignVoiceDecision: foreignVoiceDecision
             )
+            if let calendarEvent { meeting.link(to: calendarEvent) }
             try await meetingRepo.create(meeting, placeholderTitle: !titleIsUsers && calendarEvent == nil)
 
             self.currentMeetingId = meetingId

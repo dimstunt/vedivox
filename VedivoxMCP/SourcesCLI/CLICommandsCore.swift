@@ -11,6 +11,10 @@ package struct MeetingRow: Encodable {
     package var status: String
     package var series: String?
     package var speakers: [String]
+    /// The calendar event the meeting was recorded from, as the calendar's server names it; absent without one.
+    package var icalUid: String?
+    /// The original start of that event's occurrence; absent when unknown.
+    package var eventStart: String?
 }
 
 package struct MeetingStateRow: Encodable {
@@ -85,6 +89,8 @@ package struct MeetingDetailRow: Encodable {
     package var url: String
     /// Why the meeting needs attention or failed, comma-separated codes; absent when unknown.
     package var statusReason: String?
+    package var icalUid: String?
+    package var eventStart: String?
 }
 
 package struct MarkRow: Encodable {
@@ -129,7 +135,9 @@ package enum CLICommands {
             source: meeting.source,
             status: meeting.status,
             series: try db.seriesName(forId: meeting.seriesId),
-            speakers: try db.speakerNames(forMeeting: meeting.id)
+            speakers: try db.speakerNames(forMeeting: meeting.id),
+            icalUid: meeting.icalUid,
+            eventStart: meeting.eventStart.map { isoFormatter.string(from: $0) }
         )
     }
 
@@ -372,7 +380,9 @@ package enum CLICommands {
             speakers: try db.speakerNames(forMeeting: meeting.id),
             description: meeting.description,
             url: "vedivox://meeting/\(meeting.id)",
-            statusReason: meeting.statusReason
+            statusReason: meeting.statusReason,
+            icalUid: meeting.icalUid,
+            eventStart: meeting.eventStart.map { isoFormatter.string(from: $0) }
         )
         if json { return try cliJSON(row) }
         var lines = [

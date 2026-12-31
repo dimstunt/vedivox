@@ -137,6 +137,45 @@ struct CLIExitCodeTests {
         #expect(rows.map { $0["source"] as? String } == ["recording", "import"])
     }
 
+    @Test("list and show --json: ical_uid and event_start only when the meeting and the database have them")
+    func calendarEvent() throws {
+        let db = try makeTestDB()
+        _ = try insertMeeting(db: db, id: "A", startTime: Date(timeIntervalSince1970: 1))
+        _ = try insertMeeting(db: db, id: "B", startTime: Date(timeIntervalSince1970: 2))
+        try db.dbQueue.write { db in
+            try db.execute(
+                sql: "UPDATE meetings SET icalUid = 'uid-1@example.com', eventStart = ? WHERE id = 'A'",
+                arguments: [Date(timeIntervalSince1970: 1_800_000_000)]
+            )
+        }
+        func rows() throws -> [[String: Any]] {
+            let list = try CLICommands.list(
+                statuses: [], dateFrom: nil, dateTo: nil, series: nil, speaker: nil,
+                limit: 20, sort: "oldest", json: true, db: db
+            )
+            var rows = try #require(try parseJSON(list) as? [[String: Any]])
+            for id in ["A", "B"] {
+                let shown = try CLICommands.show(idPrefix: id, json: true, db: db)
+                rows.append(try #require(try parseJSON(shown) as? [String: Any]))
+            }
+            return rows
+        }
+
+        let now = try rows()
+        #expect(now.map { $0["ical_uid"] as? String } == ["uid-1@example.com", nil, "uid-1@example.com", nil])
+        #expect(now.map { $0["event_start"] as? String } == ["2027-01-15T08:00:00Z", nil, "2027-01-15T08:00:00Z", nil])
+        #expect(!now[1].keys.contains("ical_uid"))
+
+        // A database the app has not updated yet.
+        try db.dbQueue.write { db in
+            try db.execute(sql: "ALTER TABLE meetings DROP COLUMN icalUid")
+            try db.execute(sql: "ALTER TABLE meetings DROP COLUMN eventStart")
+        }
+        let old = try rows()
+        #expect(old.map { $0["id"] as? String } == ["A", "B", "A", "B"])
+        #expect(old.allSatisfy { $0["ical_uid"] == nil && $0["event_start"] == nil })
+    }
+
     @Test("code 3: lower-layer unavailability maps to 3")
     func unavailable() {
         #expect(cliFailure(from: MCPError.databaseNotFound(path: "/x")).code == 3)

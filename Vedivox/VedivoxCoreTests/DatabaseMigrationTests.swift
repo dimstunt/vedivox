@@ -298,6 +298,30 @@ final class DatabaseMigrationTests: XCTestCase {
         XCTAssertNil(dictation?.silentInput)
     }
 
+    // MARK: - v35: the calendar event outside this Mac
+
+    func testV35_addsEmptyColumnsAndKeepsTheRow() throws {
+        let queue = try DatabaseQueue()
+        try DatabaseManager.migrator.migrate(queue, upTo: "v34-generated-notes")
+        try queue.write { db in
+            try db.execute(sql: """
+                INSERT INTO meetings (id, title, startTime, calendarEventId, generatedTitle, neverSend)
+                VALUES ('m1', 'Garden Planning', '2026-01-01', 'local-1', 'Zoom', 1)
+                """)
+        }
+
+        try DatabaseManager.migrator.migrate(queue)
+
+        try queue.read { db in
+            let meeting = try XCTUnwrap(Meeting.fetchOne(db, key: "m1"))
+            XCTAssertEqual(meeting.title, "Garden Planning")
+            XCTAssertEqual(meeting.calendarEventId, "local-1")
+            XCTAssertNil(meeting.icalUid)
+            XCTAssertNil(meeting.eventStart)
+            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT generatedTitle FROM meetings WHERE neverSend"), "Zoom")
+        }
+    }
+
     // MARK: - v27: covering index for the listen queue
 
     /// A voice's speech per meeting is answered from the index alone: a plan
@@ -366,6 +390,7 @@ final class DatabaseMigrationTests: XCTestCase {
             "v26-speaker-verdicts", "v27-segments-voice-index", "v28-library-paths-under-the-new-name",
             "v29-meeting-status-reason", "v30-drop-action-items", "v31-drop-extracting-status",
             "v32-dictation-awaiting-transcription", "v33-dictation-silent-input", "v34-generated-notes",
+            "v35-calendar-external-id",
         ])
     }
 

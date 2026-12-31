@@ -535,13 +535,36 @@ struct MeetingRepository {
         }
     }
 
-    func updateCalendarInfo(_ id: String, calendarEventId: String?, seriesId: String?) async throws {
-        try await db.writer.write { db in
-            try db.execute(
-                sql: "UPDATE meetings SET calendarEventId = ?, seriesId = ? WHERE id = ?",
-                arguments: [calendarEventId, seriesId, id]
-            )
+    /// UserDefaults key: the calendar ids no event was found for, each looked up
+    /// once. The rest of the state is the empty column itself, so a library
+    /// restored from a backup is filled in again.
+    static let missingCalendarEventsKey = "calendarEventsNotFound"
+
+    /// Fills `icalUid` of meetings recorded before the column existed. Not
+    /// `eventStart`: the lookup gives a series' first occurrence, not the recorded one.
+    func fillMissingICalUids(
+        hasAccess: Bool, defaults: UserDefaults = .standard, lookUp: (String) async -> String?
+    ) async throws {
+        guard hasAccess else { return }
+        let known = Set(defaults.stringArray(forKey: Self.missingCalendarEventsKey) ?? [])
+        let ids = try await db.reader.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT DISTINCT calendarEventId FROM meetings WHERE calendarEventId IS NOT NULL AND icalUid IS NULL
+                """)
+        }.filter { !known.contains($0) }
+        guard !ids.isEmpty else { return }
+        var found: [String: String] = [:]
+        for id in ids { found[id] = await lookUp(id) }
+        try await db.writer.write { [found] db in
+            for (id, uid) in found {
+                try db.execute(
+                    sql: "UPDATE meetings SET icalUid = ? WHERE calendarEventId = ? AND icalUid IS NULL",
+                    arguments: [uid, id]
+                )
+            }
         }
+        defaults.set(known.union(ids.filter { found[$0] == nil }).sorted(), forKey: Self.missingCalendarEventsKey)
+        Log.info("Calendar ids: \(found.count) of \(ids.count) events found")
     }
 
     // MARK: - Split
@@ -1234,6 +1257,9 @@ struct MeetingRepository {
                     "meeting2EndTime": (late.endTime ?? late.startTime).timeIntervalSince1970,
                     "meeting2Duration": duration2,
                     "meeting2SeriesId": late.seriesId as Any,
+                    "meeting2CalendarEventId": late.calendarEventId as Any,
+                    "meeting2ICalUid": late.icalUid as Any,
+                    "meeting2EventStart": late.eventStart?.timeIntervalSince1970 as Any,
                     "meeting2Language": late.language,
                     "meeting2Source": late.source.rawValue,
                     "meeting2ForeignVoiceDecision": late.foreignVoiceDecision.rawValue,
@@ -1478,6 +1504,9 @@ struct MeetingRepository {
             endTime: Date(timeIntervalSince1970: info["meeting2EndTime"] as? Double ?? 0),
             durationSeconds: info["meeting2Duration"] as? Double,
             language: info["meeting2Language"] as? String ?? meeting1.language,
+            calendarEventId: info["meeting2CalendarEventId"] as? String,
+            icalUid: info["meeting2ICalUid"] as? String,
+            eventStart: (info["meeting2EventStart"] as? Double).map { Date(timeIntervalSince1970: $0) },
             seriesId: info["meeting2SeriesId"] as? String,
             source: MeetingSource(rawValue: info["meeting2Source"] as? String ?? "recording") ?? .recording,
             micAudioPath: dir2.appendingPathComponent("mic.m4a").path,
