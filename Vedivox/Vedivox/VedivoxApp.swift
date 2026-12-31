@@ -243,6 +243,7 @@ struct VedivoxApp: App {
 
                         await appState.loadMeetings()
                         await appState.loadSeries()
+                        appState.fillMissingICalUids()
                         // Named now, recovered last — see the end of this task.
                         let orphans = appState.orphanedRecordings()
 

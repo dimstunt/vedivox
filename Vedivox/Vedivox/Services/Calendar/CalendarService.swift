@@ -17,6 +17,8 @@ actor CalendarService {
         let endDate: Date
         let calendarItemIdentifier: String
         let hasRecurrenceRules: Bool
+        var externalIdentifier: String?
+        var occurrenceDate: Date?
     }
 
     // MARK: - Types
@@ -92,7 +94,19 @@ actor CalendarService {
             startDate: closest.startDate,
             endDate: closest.endDate,
             calendarItemIdentifier: closest.calendarItemIdentifier,
-            hasRecurrenceRules: closest.hasRecurrenceRules
+            hasRecurrenceRules: closest.hasRecurrenceRules,
+            externalIdentifier: closest.calendarItemExternalIdentifier,
+            occurrenceDate: closest.occurrenceDate
         )
+    }
+
+    /// Whether events can be looked up now. Never asks for access. No calendars
+    /// at all is a store that is not ready, not a library of deleted events.
+    var canLookUpEvents: Bool {
+        authorizationStatus == .authorized && !eventStore.calendars(for: .event).isEmpty
+    }
+
+    func externalIdentifier(ofItem identifier: String) -> String? {
+        eventStore.calendarItem(withIdentifier: identifier)?.calendarItemExternalIdentifier
     }
 }

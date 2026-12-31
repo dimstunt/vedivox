@@ -128,6 +128,9 @@ func makeTestDB() throws -> DatabaseReader {
         try db.execute(sql: "ALTER TABLE meetings ADD COLUMN description TEXT")
         // v29
         try db.execute(sql: "ALTER TABLE meetings ADD COLUMN statusReason TEXT")
+        // v35
+        try db.execute(sql: "ALTER TABLE meetings ADD COLUMN icalUid TEXT")
+        try db.execute(sql: "ALTER TABLE meetings ADD COLUMN eventStart DATETIME")
 
         // v20: Exclusion marks; v21 replaced its micMultiSpeaker flag with foreignVoiceDecision
         try db.execute(sql: "ALTER TABLE transcript_segments ADD COLUMN isExcluded BOOLEAN NOT NULL DEFAULT 0")

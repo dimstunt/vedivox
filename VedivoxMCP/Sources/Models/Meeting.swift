@@ -15,5 +15,9 @@ package struct Meeting: Identifiable, Decodable, FetchableRecord, Sendable {
     package let description: String?
     /// Why the status is `needsAttention` or `error` (app's MeetingStatusReason codes); nil when unknown.
     package let statusReason: String?
+    /// The calendar event's identifier outside this Mac and its occurrence's original
+    /// start; nil without an event and in a database the app has not updated yet.
+    package let icalUid: String?
+    package let eventStart: Date?
     package let createdAt: Date
 }

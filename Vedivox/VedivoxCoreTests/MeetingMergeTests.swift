@@ -105,6 +105,41 @@ final class MeetingMergeTests: XCTestCase {
         XCTAssertEqual(second?.description, "B described")
     }
 
+    /// The event stays with the first part, as `calendarEventId` always did;
+    /// the undo of a merge gives the second meeting its own event back.
+    func testTheCalendarEventThroughSplitAndMerge() async throws {
+        let start = Date(timeIntervalSince1970: 900)
+        func link(_ id: String, _ name: String) async throws {
+            let found = try await meetings.find(id)
+            var meeting = try XCTUnwrap(found)
+            meeting.calendarEventId = "local-\(name)"
+            meeting.icalUid = "uid-\(name)"
+            meeting.eventStart = start
+            try await meetings.save(meeting)
+        }
+        func event(_ id: String) async throws -> [String?] {
+            let meeting = try await meetings.find(id)
+            return [meeting?.calendarEventId, meeting?.icalUid, meeting?.eventStart.map { "\($0.timeIntervalSince1970)" }]
+        }
+        let a = try await makeRecorded("A", start: 1000)
+        let b = try await makeRecorded("B", start: 2000)
+        try await link(a.id, "a")
+        try await link(b.id, "b")
+
+        _ = try await meetings.mergeMeetings(a.id, b.id, audioRoot: root)
+        try await meetings.undoMerge(a.id, audioRoot: root)
+        let first = try await event(a.id)
+        let second = try await event(b.id)
+        XCTAssertEqual(first, ["local-a", "uid-a", "900.0"])
+        XCTAssertEqual(second, ["local-b", "uid-b", "900.0"])
+
+        let (_, part2) = try await meetings.splitMeeting(a.id, atTime: 1, audioRoot: root)
+        let kept = try await event(a.id)
+        let cut = try await event(part2.id)
+        XCTAssertEqual(kept, ["local-a", "uid-a", "900.0"])
+        XCTAssertEqual(cut, [nil, nil, nil])
+    }
+
     /// The merge saved with an upsert: a meeting deleted meanwhile came back
     /// as a row with no transcript of its own.
     func testAMergeDoesNotBringBackADeletedMeeting() async throws {

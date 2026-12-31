@@ -23,6 +23,10 @@ What changed in Vedivox, newest first. The non-obvious controls are described in
   the sidebar has Reprocess, and in Edit speakers the whole line opens the same menu as in reading. On a
   selected line, Mark as Me, Exclude and Restore act on the whole selection.
 - **Recorded or imported**: `vedivox list --json` gives each meeting's `source`, `recording` or `import`.
+- **Which calendar event a meeting was**: `vedivox list --json` and `show --json` give `ical_uid`, the
+  identifier the calendar's server uses, and `event_start`, the original start of that occurrence, so
+  another program finds the recording after its title changes. Earlier recordings get `ical_uid` where
+  the event is still in the calendar.
 
 ### Changed
 

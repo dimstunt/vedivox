@@ -58,6 +58,10 @@ struct Meeting: Identifiable, Codable, FetchableRecord, PersistableRecord {
     var durationSeconds: Double?
     var language: String
     var calendarEventId: String?
+    /// The same event outside this Mac: `calendarItemExternalIdentifier`, as EventKit gives it.
+    var icalUid: String?
+    /// The original start of the event's occurrence (`occurrenceDate`): a whole series shares one `icalUid`.
+    var eventStart: Date?
     var seriesId: String?
     var source: MeetingSource
     var sourceFilePath: String?
@@ -103,6 +107,8 @@ struct Meeting: Identifiable, Codable, FetchableRecord, PersistableRecord {
         durationSeconds: Double? = nil,
         language: String = "ru",
         calendarEventId: String? = nil,
+        icalUid: String? = nil,
+        eventStart: Date? = nil,
         seriesId: String? = nil,
         source: MeetingSource = .recording,
         sourceFilePath: String? = nil,
@@ -122,6 +128,8 @@ struct Meeting: Identifiable, Codable, FetchableRecord, PersistableRecord {
         self.durationSeconds = durationSeconds
         self.language = language
         self.calendarEventId = calendarEventId
+        self.icalUid = icalUid
+        self.eventStart = eventStart
         self.seriesId = seriesId
         self.source = source
         self.sourceFilePath = sourceFilePath
@@ -137,6 +145,12 @@ struct Meeting: Identifiable, Codable, FetchableRecord, PersistableRecord {
 }
 
 extension Meeting {
+    mutating func link(to event: CalendarService.CalendarEvent) {
+        calendarEventId = event.calendarItemIdentifier
+        icalUid = event.externalIdentifier
+        eventStart = event.occurrenceDate
+    }
+
     /// The imported file, for as long as the import has not been processed to
     /// the end (the pipeline removes it then). An import that failed or was
     /// interrupted starts again from here, never from the `mic.wav` its
