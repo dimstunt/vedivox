@@ -64,49 +64,40 @@ actor CalendarService {
     // MARK: - Event Matching
 
     /// Find the closest calendar event within +/-15 min of now, filtered to watched calendar IDs.
-    /// Returns a `Sendable` DTO so callers don't hold a non-Sendable `EKEvent`.
     func matchCurrentEvent(watchedCalendarIDs: [String]) -> CalendarEvent? {
         let now = Date()
-        let windowStart = now.addingTimeInterval(-15 * 60)
-        let windowEnd = now.addingTimeInterval(15 * 60)
+        return events(around: now, watchedCalendarIDs: watchedCalendarIDs)?.min(by: {
+            abs($0.startDate.timeIntervalSince(now)) < abs($1.startDate.timeIntervalSince(now))
+        })
+    }
 
+    /// The events a recording begun at `date` could belong to: within +/-15 min, in the
+    /// watched calendars, all-day ones left out. `nil` when none of those calendars can be
+    /// read now, which is not the same as no event. Never asks for access.
+    /// Returns `Sendable` DTOs so callers don't hold a non-Sendable `EKEvent`.
+    func events(around date: Date, watchedCalendarIDs: [String]) -> [CalendarEvent]? {
         let calendars = eventStore.calendars(for: .event).filter {
             watchedCalendarIDs.contains($0.calendarIdentifier)
         }
         guard !calendars.isEmpty else { return nil }
 
         let predicate = eventStore.predicateForEvents(
-            withStart: windowStart,
-            end: windowEnd,
+            withStart: date.addingTimeInterval(-15 * 60),
+            end: date.addingTimeInterval(15 * 60),
             calendars: calendars
         )
-        let matched = eventStore.events(matching: predicate)
+        return eventStore.events(matching: predicate)
             .filter { !$0.isAllDay }
-
-        guard let closest = matched.min(by: {
-            abs($0.startDate.timeIntervalSince(now)) < abs($1.startDate.timeIntervalSince(now))
-        }) else {
-            return nil
-        }
-
-        return CalendarEvent(
-            title: closest.title ?? "Untitled",
-            startDate: closest.startDate,
-            endDate: closest.endDate,
-            calendarItemIdentifier: closest.calendarItemIdentifier,
-            hasRecurrenceRules: closest.hasRecurrenceRules,
-            externalIdentifier: closest.calendarItemExternalIdentifier,
-            occurrenceDate: closest.occurrenceDate
-        )
-    }
-
-    /// Whether events can be looked up now. Never asks for access. No calendars
-    /// at all is a store that is not ready, not a library of deleted events.
-    var canLookUpEvents: Bool {
-        authorizationStatus == .authorized && !eventStore.calendars(for: .event).isEmpty
-    }
-
-    func externalIdentifier(ofItem identifier: String) -> String? {
-        eventStore.calendarItem(withIdentifier: identifier)?.calendarItemExternalIdentifier
+            .map {
+                CalendarEvent(
+                    title: $0.title ?? "Untitled",
+                    startDate: $0.startDate,
+                    endDate: $0.endDate,
+                    calendarItemIdentifier: $0.calendarItemIdentifier,
+                    hasRecurrenceRules: $0.hasRecurrenceRules,
+                    externalIdentifier: $0.calendarItemExternalIdentifier,
+                    occurrenceDate: $0.occurrenceDate
+                )
+            }
     }
 }
