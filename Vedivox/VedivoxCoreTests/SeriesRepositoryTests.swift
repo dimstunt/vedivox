@@ -118,21 +118,21 @@ final class SeriesRepositoryTests: XCTestCase {
     func testFindAdoptableByName_caseInsensitiveLatin() async throws {
         try await repo.save(MeetingSeries(name: "Design Board"))
 
-        let found = try await repo.findAdoptableByName("design board")
+        let found = try await repo.findAdoptableByName("design board") { _ in true }
         XCTAssertEqual(found?.name, "Design Board")
     }
 
     func testFindAdoptableByName_caseInsensitiveCyrillic() async throws {
         try await repo.save(MeetingSeries(name: "Синк по Дизайну"))
 
-        let found = try await repo.findAdoptableByName("синк по дизайну")
+        let found = try await repo.findAdoptableByName("синк по дизайну") { _ in true }
         XCTAssertNotNil(found, "SQLite NOCASE misses Cyrillic — comparison must fold it")
     }
 
     func testFindAdoptableByName_trimsWhitespace() async throws {
         try await repo.save(MeetingSeries(name: "Weekly Sync"))
 
-        let found = try await repo.findAdoptableByName("  Weekly Sync ")
+        let found = try await repo.findAdoptableByName("  Weekly Sync ") { _ in true }
         XCTAssertNotNil(found)
     }
 
@@ -150,7 +150,7 @@ final class SeriesRepositoryTests: XCTestCase {
     func testFindAdoptableByName_skipsCalendarLinkedSeries() async throws {
         try await repo.save(MeetingSeries(name: "Design Board", calendarSeriesId: "cal-1"))
 
-        let found = try await repo.findAdoptableByName("Design Board")
+        let found = try await repo.findAdoptableByName("Design Board") { _ in true }
         XCTAssertNil(found, "a series already linked to a calendar id is not adoptable")
     }
 
@@ -163,21 +163,23 @@ final class SeriesRepositoryTests: XCTestCase {
         let byCal = try await repo.findByCalendarSeriesId("cal-42")
         XCTAssertEqual(byCal?.id, series.id)
         // Adopted series is no longer adoptable
-        let adoptable = try await repo.findAdoptableByName("Design Board")
+        let adoptable = try await repo.findAdoptableByName("Design Board") { _ in true }
         XCTAssertNil(adoptable)
     }
 
     // MARK: - Calendar series
 
-    private func event(_ title: String, id: String, recurring: Bool = true) -> CalendarService.CalendarEvent {
+    private func event(
+        _ title: String, id: String, recurring: Bool = true, uid: String? = nil
+    ) -> CalendarService.CalendarEvent {
         CalendarService.CalendarEvent(
             title: title, startDate: Date(), endDate: Date(),
-            calendarItemIdentifier: id, hasRecurrenceRules: recurring
+            calendarItemIdentifier: id, hasRecurrenceRules: recurring, externalIdentifier: uid
         )
     }
 
     func testResolveCalendarSeries_oneOffEventCreatesNothing() async throws {
-        let series = try await repo.resolveCalendarSeries(for: event("Interview", id: "cal-1", recurring: false))
+        let series = try await repo.resolveCalendarSeries(for: event("Interview", id: "cal-1", recurring: false)) { _ in true }
 
         XCTAssertNil(series)
         let count = try await repo.all().count
@@ -185,8 +187,8 @@ final class SeriesRepositoryTests: XCTestCase {
     }
 
     func testResolveCalendarSeries_sameEventSameSeries() async throws {
-        let first = try await repo.resolveCalendarSeries(for: event("Daily", id: "cal-1"))
-        let second = try await repo.resolveCalendarSeries(for: event("Daily", id: "cal-1"))
+        let first = try await repo.resolveCalendarSeries(for: event("Daily", id: "cal-1")) { _ in true }
+        let second = try await repo.resolveCalendarSeries(for: event("Daily", id: "cal-1")) { _ in true }
 
         XCTAssertEqual(second?.id, first?.id)
         let count = try await repo.all().count
@@ -197,7 +199,7 @@ final class SeriesRepositoryTests: XCTestCase {
         let manual = MeetingSeries(name: "Design Board")
         try await repo.save(manual)
 
-        let resolved = try await repo.resolveCalendarSeries(for: event("design board", id: "cal-1"))
+        let resolved = try await repo.resolveCalendarSeries(for: event("design board", id: "cal-1")) { _ in true }
 
         XCTAssertEqual(resolved?.id, manual.id)
         XCTAssertEqual(resolved?.calendarSeriesId, "cal-1")
@@ -207,11 +209,97 @@ final class SeriesRepositoryTests: XCTestCase {
         let linked = MeetingSeries(name: "1:1", calendarSeriesId: "cal-a")
         try await repo.save(linked)
 
-        let resolved = try await repo.resolveCalendarSeries(for: event("1:1", id: "cal-b"))
+        let resolved = try await repo.resolveCalendarSeries(for: event("1:1", id: "cal-b")) { _ in true }
 
         XCTAssertNotEqual(resolved?.id, linked.id, "same title is not proof of the same call")
         let kept = try await repo.findByCalendarSeriesId("cal-a")
         XCTAssertEqual(kept?.id, linked.id)
+    }
+
+    // MARK: - A calendar connected again: every event has a new id
+
+    private func saveMeeting(in series: MeetingSeries, uid: String, at time: Date = Date()) async throws {
+        var meeting = makeMeeting(startTime: time, seriesId: series.id)
+        meeting.icalUid = uid
+        try await meetingRepo.save(meeting)
+    }
+
+    func testRenewedCalendar_seriesIsFoundByItsMeetingsAndStaysKeptFromTheAgent() async throws {
+        let notes = NotesWriter(db: db)
+        let closed = MeetingSeries(name: "Garden Club", calendarSeriesId: "old")
+        try await repo.save(closed)
+        try await notes.setNeverSend(true, seriesId: closed.id)
+        try await saveMeeting(in: closed, uid: "uid-1")
+
+        let resolved = try await repo.resolveCalendarSeries(for: event("Renamed", id: "new", uid: "uid-1")) { _ in false }
+
+        XCTAssertEqual(resolved?.id, closed.id)
+        let stored = try await repo.all()
+        XCTAssertEqual(stored.map(\.calendarSeriesId), ["new"], "moved to the new id, no second series")
+        let kept = try await notes.seriesNeverSend(closed.id)
+        XCTAssertTrue(kept)
+    }
+
+    func testRenewedCalendar_withoutTheUidTheNameFindsASeriesWithADeadId() async throws {
+        let notes = NotesWriter(db: db)
+        let open = MeetingSeries(name: "Garden Club", calendarSeriesId: "old-1")
+        let closed = MeetingSeries(name: "garden club", calendarSeriesId: "old-2")
+        try await repo.save(open)
+        try await repo.save(closed)
+        try await notes.setNeverSend(true, seriesId: closed.id)
+
+        let resolved = try await repo.resolveCalendarSeries(for: event("Garden Club", id: "new", uid: "uid-1")) { _ in false }
+
+        XCTAssertEqual(resolved?.id, closed.id, "of two, the one kept from the agent")
+        XCTAssertEqual(resolved?.calendarSeriesId, "new")
+        let count = try await repo.all().count
+        XCTAssertEqual(count, 2)
+    }
+
+    func testRenewedCalendar_aLiveIdIsNeverTaken() async throws {
+        let live = MeetingSeries(name: "1:1", calendarSeriesId: "live")
+        try await repo.save(live)
+        try await saveMeeting(in: live, uid: "uid-1")
+
+        // Another event with the same name: a series of its own.
+        let other = try await repo.resolveCalendarSeries(for: event("1:1", id: "new", uid: "uid-2")) { $0 == "live" }
+        XCTAssertNotEqual(other?.id, live.id)
+        // The event of its meetings, filed there by hand: that series, its link untouched.
+        let filed = try await repo.resolveCalendarSeries(for: event("Other", id: "new-2", uid: "uid-1")) { $0 == "live" }
+        XCTAssertEqual(filed?.id, live.id)
+        let stored = try await repo.find(live.id)
+        XCTAssertEqual(stored?.calendarSeriesId, "live")
+    }
+
+    func testRenewedCalendar_meetingsInSeveralSeries() async throws {
+        let now = Date()
+        let first = MeetingSeries(name: "First", calendarSeriesId: "old-1")
+        let latest = MeetingSeries(name: "Latest", calendarSeriesId: "old-2")
+        try await repo.save(first)
+        try await repo.save(latest)
+        try await saveMeeting(in: first, uid: "uid-1", at: now.addingTimeInterval(-86400))
+        try await saveMeeting(in: latest, uid: "uid-1", at: now)
+
+        let byDate = try await repo.resolveCalendarSeries(for: event("Any", id: "new", uid: "uid-1")) { _ in false }
+        XCTAssertEqual(byDate?.id, latest.id)
+
+        try await NotesWriter(db: db).setNeverSend(true, seriesId: first.id)
+        let closed = try await repo.resolveCalendarSeries(for: event("Any", id: "newer", uid: "uid-1")) { _ in false }
+        XCTAssertEqual(closed?.id, first.id, "kept from the agent wins over the latest")
+    }
+
+    func testRenewedCalendar_oneOffEventTouchesNoSeries() async throws {
+        let series = MeetingSeries(name: "Interview", calendarSeriesId: "old")
+        try await repo.save(series)
+        try await saveMeeting(in: series, uid: "uid-1")
+
+        let resolved = try await repo.resolveCalendarSeries(
+            for: event("Interview", id: "new", recurring: false, uid: "uid-1")
+        ) { _ in false }
+
+        XCTAssertNil(resolved)
+        let stored = try await repo.all()
+        XCTAssertEqual(stored.map(\.calendarSeriesId), ["old"])
     }
 
     // MARK: - Series on creation, not only on rename

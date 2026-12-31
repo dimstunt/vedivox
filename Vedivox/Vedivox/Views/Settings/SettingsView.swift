@@ -548,6 +548,7 @@ private struct CalendarGroup: View {
     @Environment(AppState.self) private var appState
     @AppStorage("watchedCalendarIDs") private var watchedCalendarIDsJSON = "[]"
     @State private var calendars: [(id: String, title: String, isWatched: Bool)] = []
+    @State private var calendarsRead = false
     @State private var grant = PermissionFacts.Grant(CalendarService().authorizationStatus)
     @State private var calendarService = CalendarService()
 
@@ -560,7 +561,10 @@ private struct CalendarGroup: View {
             // Calendars carried over from Vox stay checked without access: said here. // rename:keep
             SettingsRow(
                 label: "Calendar access",
-                caption: PermissionFacts.calendarStatus(grant, checked: decodeWatchedIDs().count)
+                caption: PermissionFacts.calendarStatus(
+                    grant, checked: decodeWatchedIDs().count,
+                    existing: calendarsRead ? calendars.filter(\.isWatched).count : nil
+                )
             ) {
                 if grant != .allowed {
                     if PermissionFacts.action(grant, canAsk: true) == .ask {
@@ -601,6 +605,7 @@ private struct CalendarGroup: View {
         calendars = ekCalendars.map { cal in
             (id: cal.id, title: cal.title, isWatched: watchedIDs.contains(cal.id))
         }
+        calendarsRead = true
     }
 
     private func saveWatchedIDs() {
@@ -609,7 +614,11 @@ private struct CalendarGroup: View {
            let str = String(data: data, encoding: .utf8) {
             watchedCalendarIDsJSON = str
         }
-        Task { await appState.applyDetectionConfig() }
+        Task {
+            // First: a recording from these calendars finds its series by the ids filled in here.
+            await appState.fillMissingICalUids(calendarsChanged: true).value
+            await appState.applyDetectionConfig()
+        }
     }
 
     private func decodeWatchedIDs() -> Set<String> { Self.decodeIDs(watchedCalendarIDsJSON) }

@@ -100,8 +100,8 @@ Defaults** brings everything back.
   title. To sort meetings recorded earlier, run `vedivox series set <id> --auto-rule <regex>`:
   it applies the rule to every meeting without a series, even when the rule is unchanged.
   `vedivox series apply-rules --yes` runs every series' rule at once (without `--yes` it only counts).
-- **Duplicate series** — a calendar event deleted and created again gets a series of its own,
-  even with the same name. Merge the two with `vedivox series merge <duplicate> <series to keep> --yes`:
+- **Duplicate series** — a calendar event with the same name as another one still in the
+  calendar gets a series of its own. Merge the two with `vedivox series merge <duplicate> <series to keep> --yes`:
   the meetings move over and the duplicate is deleted. When both were linked to a calendar
   event the kept series keeps its link; the reply says how to switch it to the other one.
 - **Series speaker chips** — on the Series page a click on a speaker chip filters the meetings

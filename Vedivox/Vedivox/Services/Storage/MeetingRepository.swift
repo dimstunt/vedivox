@@ -543,14 +543,16 @@ struct MeetingRepository {
     /// Fills `icalUid` and `eventStart` of meetings recorded before the columns existed.
     /// They were linked to an event by the time they began, so `eventsAround` gives the
     /// events of that time again; only a single one is taken. `nil` from it means the
-    /// calendars cannot be read now: the rest waits for the next launch.
+    /// calendars cannot be read now: the rest waits for the next launch
+    /// or choice of calendars. `calendarsChanged`: other calendars may have what the
+    /// earlier ones did not, so every meeting is looked up again.
     func fillMissingICalUids(
-        hasAccess: Bool, defaults: UserDefaults = .standard,
+        hasAccess: Bool, calendarsChanged: Bool = false, defaults: UserDefaults = .standard,
         eventsAround: (Date) async -> [CalendarService.CalendarEvent]?
     ) async throws {
         // Left by the lookup by `calendarEventId`; what it gave up on is looked up again.
         defaults.removeObject(forKey: "calendarEventsNotFound")
-        guard hasAccess else { return }
+        if calendarsChanged { defaults.removeObject(forKey: Self.unmatchedMeetingsKey) }
         let known = Set(defaults.stringArray(forKey: Self.unmatchedMeetingsKey) ?? [])
         let meetings = try await db.reader.read { db in
             try Meeting.fetchAll(db, sql: "SELECT * FROM meetings WHERE calendarEventId IS NOT NULL AND icalUid IS NULL")
@@ -561,7 +563,10 @@ struct MeetingRepository {
         var ambiguous = 0
         var sameId = 0
         for meeting in meetings {
-            guard let events = await eventsAround(meeting.startTime) else { break }
+            guard hasAccess, let events = await eventsAround(meeting.startTime) else {
+                Log.info("Calendar events by time: no selected calendar can be read, \(meetings.count) meetings wait")
+                break
+            }
             if events.count == 1, let uid = events[0].externalIdentifier {
                 found.append((meeting.id, uid, events[0].occurrenceDate))
                 if events[0].calendarItemIdentifier == meeting.calendarEventId { sameId += 1 }

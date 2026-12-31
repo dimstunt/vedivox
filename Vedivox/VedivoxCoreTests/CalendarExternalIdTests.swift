@@ -63,9 +63,9 @@ final class CalendarExternalIdTests: XCTestCase {
     /// Runs the fill over a calendar holding `events` by time; a `nil` calendar
     /// cannot be read. Returns the times it asked for.
     @discardableResult
-    private func fill(_ events: [Date: [CalendarService.CalendarEvent]]?, hasAccess: Bool = true) async throws -> [Date] {
+    private func fill(_ events: [Date: [CalendarService.CalendarEvent]]?, hasAccess: Bool = true, calendarsChanged: Bool = false) async throws -> [Date] {
         var asked: [Date] = []
-        try await repo.fillMissingICalUids(hasAccess: hasAccess, defaults: defaults) { time in
+        try await repo.fillMissingICalUids(hasAccess: hasAccess, calendarsChanged: calendarsChanged, defaults: defaults) { time in
             asked.append(time)
             guard let events else { return nil }
             return events[time] ?? []
@@ -159,6 +159,17 @@ final class CalendarExternalIdTests: XCTestCase {
         try await fill(calendar)
         let after = try await repo.find("a")
         XCTAssertEqual(after?.icalUid, "uid-a", "looked up once the calendar can be read")
+    }
+
+    func testAnotherChoiceOfCalendarsLooksUpEveryMeetingAgain() async throws {
+        try await save("a", at: start)
+        try await fill([:])
+        XCTAssertEqual(unmatched, ["a"])
+
+        try await fill([start: [event("uid-a", occurrence: start)]], calendarsChanged: true)
+        let stored = try await repo.find("a")
+        XCTAssertEqual(stored?.icalUid, "uid-a")
+        XCTAssertEqual(unmatched, [])
     }
 
     func testMeetingsTheOldLookupGaveUpOnAreCheckedOnceMore() async throws {

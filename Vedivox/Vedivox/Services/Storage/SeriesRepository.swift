@@ -30,18 +30,41 @@ struct SeriesRepository {
     /// series the user already has (created before calendar integration or
     /// with a slightly different title case). Matching by name and adopting
     /// prevents duplicate series («Design Board» vs «Design board»).
-    /// A series already linked to another event is not adopted: two calls
-    /// titled «1:1» are different series.
-    func findAdoptableByName(_ name: String) async throws -> MeetingSeries? {
+    /// A series linked to another event the calendar still has is not adopted: two
+    /// calls titled «1:1» are different series. Of several, one kept from the agent
+    /// goes first, then an unlinked one.
+    func findAdoptableByName(_ name: String, isLive: @Sendable (String) async -> Bool) async throws -> MeetingSeries? {
+        let sameName = try await db.reader.read { db in
+            try Self.named(name, in: MeetingSeries.fetchAll(
+                db, sql: "SELECT * FROM meeting_series ORDER BY neverSend DESC, calendarSeriesId IS NOT NULL"
+            ))
+        }
+        for series in sameName {
+            guard let linked = series.calendarSeriesId, await isLive(linked) else { return series }
+        }
+        return nil
+    }
+
+    /// The series earlier meetings of the same event are in. When they are in several,
+    /// one kept from the agent wins, so its meetings never slip out; then the one of
+    /// the latest meeting.
+    private func findByICalUid(_ uid: String) async throws -> MeetingSeries? {
         try await db.reader.read { db in
-            try Self.named(name, in: MeetingSeries.filter(Column("calendarSeriesId") == nil).fetchAll(db))
+            try MeetingSeries.fetchOne(
+                db,
+                sql: """
+                    SELECT s.* FROM meeting_series s JOIN meetings m ON m.seriesId = s.id
+                    WHERE m.icalUid = ? ORDER BY s.neverSend DESC, m.startTime DESC LIMIT 1
+                    """,
+                arguments: [uid]
+            )
         }
     }
 
     /// Case-insensitive, trimmed. Swift-side: SQLite NOCASE doesn't fold Cyrillic.
-    private static func named(_ name: String, in candidates: [MeetingSeries]) -> MeetingSeries? {
+    private static func named(_ name: String, in candidates: [MeetingSeries]) -> [MeetingSeries] {
         let target = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return candidates.first {
+        return candidates.filter {
             $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
                 .caseInsensitiveCompare(target) == .orderedSame
         }
@@ -52,7 +75,7 @@ struct SeriesRepository {
     /// transaction, so two creates can't both miss.
     func createOrReuse(_ series: MeetingSeries) async throws -> (series: MeetingSeries, created: Bool) {
         try await db.writer.write { db in
-            if let existing = Self.named(series.name, in: try MeetingSeries.fetchAll(db)) {
+            if let existing = Self.named(series.name, in: try MeetingSeries.fetchAll(db)).first {
                 return (existing, false)
             }
             try series.insert(db)
@@ -61,16 +84,24 @@ struct SeriesRepository {
     }
 
     /// Series of a recurring calendar event (nil for a one-off event): by
-    /// calendar id, else an unlinked same-named series is adopted, else a new one.
-    func resolveCalendarSeries(for event: CalendarService.CalendarEvent) async throws -> MeetingSeries? {
+    /// calendar id, else by the event's earlier meetings, else by name, else a new one.
+    /// A calendar connected again gives its events new ids, so a series whose id is no
+    /// longer `isLive` moves to the new one; a live id is never replaced.
+    func resolveCalendarSeries(
+        for event: CalendarService.CalendarEvent, isLive: @Sendable (String) async -> Bool
+    ) async throws -> MeetingSeries? {
         guard event.hasRecurrenceRules else { return nil }
         let calItemId = event.calendarItemIdentifier
         if let existing = try await findByCalendarSeriesId(calItemId) { return existing }
-        if var adoptable = try await findAdoptableByName(event.title) {
-            try await setCalendarSeriesId(adoptable.id, calItemId)
-            adoptable.calendarSeriesId = calItemId
-            Log.info("Series '\(adoptable.name)' adopted calendar id \(calItemId) (was unlinked)")
-            return adoptable
+        var known: MeetingSeries?
+        if let uid = event.externalIdentifier { known = try await findByICalUid(uid) }
+        if let known, let linked = known.calendarSeriesId, await isLive(linked) { return known }
+        if known == nil { known = try await findAdoptableByName(event.title, isLive: isLive) }
+        if var known {
+            try await setCalendarSeriesId(known.id, calItemId)
+            Log.info("Series '\(known.name)' adopted calendar id \(calItemId) (was \(known.calendarSeriesId ?? "unlinked"))")
+            known.calendarSeriesId = calItemId
+            return known
         }
         let series = MeetingSeries(name: event.title, calendarSeriesId: calItemId)
         try await save(series)

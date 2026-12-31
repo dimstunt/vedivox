@@ -122,7 +122,9 @@ final class RecordingViewModel {
 
             var seriesId: String?
             if let calendarEvent {
-                seriesId = try? await SeriesRepository().resolveCalendarSeries(for: calendarEvent)?.id
+                seriesId = try? await SeriesRepository().resolveCalendarSeries(for: calendarEvent) {
+                    await appState.calendarService.hasEvent($0)
+                }?.id
             }
             // Save meeting with micAudioPath so crash recovery can find the file
             var meeting = Meeting(
