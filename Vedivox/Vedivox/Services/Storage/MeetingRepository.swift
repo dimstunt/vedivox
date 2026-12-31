@@ -535,36 +535,54 @@ struct MeetingRepository {
         }
     }
 
-    /// UserDefaults key: the calendar ids no event was found for, each looked up
+    /// UserDefaults key: the meetings whose event could not be told, each looked up
     /// once. The rest of the state is the empty column itself, so a library
     /// restored from a backup is filled in again.
-    static let missingCalendarEventsKey = "calendarEventsNotFound"
+    static let unmatchedMeetingsKey = "meetingsWithoutCalendarEvent"
 
-    /// Fills `icalUid` of meetings recorded before the column existed. Not
-    /// `eventStart`: the lookup gives a series' first occurrence, not the recorded one.
+    /// Fills `icalUid` and `eventStart` of meetings recorded before the columns existed.
+    /// They were linked to an event by the time they began, so `eventsAround` gives the
+    /// events of that time again; only a single one is taken. `nil` from it means the
+    /// calendars cannot be read now: the rest waits for the next launch.
     func fillMissingICalUids(
-        hasAccess: Bool, defaults: UserDefaults = .standard, lookUp: (String) async -> String?
+        hasAccess: Bool, defaults: UserDefaults = .standard,
+        eventsAround: (Date) async -> [CalendarService.CalendarEvent]?
     ) async throws {
+        // Left by the lookup by `calendarEventId`; what it gave up on is looked up again.
+        defaults.removeObject(forKey: "calendarEventsNotFound")
         guard hasAccess else { return }
-        let known = Set(defaults.stringArray(forKey: Self.missingCalendarEventsKey) ?? [])
-        let ids = try await db.reader.read { db in
-            try String.fetchAll(db, sql: """
-                SELECT DISTINCT calendarEventId FROM meetings WHERE calendarEventId IS NOT NULL AND icalUid IS NULL
-                """)
-        }.filter { !known.contains($0) }
-        guard !ids.isEmpty else { return }
-        var found: [String: String] = [:]
-        for id in ids { found[id] = await lookUp(id) }
+        let known = Set(defaults.stringArray(forKey: Self.unmatchedMeetingsKey) ?? [])
+        let meetings = try await db.reader.read { db in
+            try Meeting.fetchAll(db, sql: "SELECT * FROM meetings WHERE calendarEventId IS NOT NULL AND icalUid IS NULL")
+        }.filter { !known.contains($0.id) }
+
+        var found: [(meetingId: String, uid: String, start: Date?)] = []
+        var unmatched: [String] = []
+        var ambiguous = 0
+        var sameId = 0
+        for meeting in meetings {
+            guard let events = await eventsAround(meeting.startTime) else { break }
+            if events.count == 1, let uid = events[0].externalIdentifier {
+                found.append((meeting.id, uid, events[0].occurrenceDate))
+                if events[0].calendarItemIdentifier == meeting.calendarEventId { sameId += 1 }
+            } else {
+                unmatched.append(meeting.id)
+                if events.count > 1 { ambiguous += 1 }
+            }
+        }
+        let checked = found.count + unmatched.count
+        guard checked > 0 else { return }
+
         try await db.writer.write { [found] db in
-            for (id, uid) in found {
+            for (id, uid, start) in found {
                 try db.execute(
-                    sql: "UPDATE meetings SET icalUid = ? WHERE calendarEventId = ? AND icalUid IS NULL",
-                    arguments: [uid, id]
+                    sql: "UPDATE meetings SET icalUid = ?, eventStart = COALESCE(eventStart, ?) WHERE id = ? AND icalUid IS NULL",
+                    arguments: [uid, start, id]
                 )
             }
         }
-        defaults.set(known.union(ids.filter { found[$0] == nil }).sorted(), forKey: Self.missingCalendarEventsKey)
-        Log.info("Calendar ids: \(found.count) of \(ids.count) events found")
+        defaults.set(known.union(unmatched).sorted(), forKey: Self.unmatchedMeetingsKey)
+        Log.info("Calendar events by time: \(found.count) found, \(ambiguous) ambiguous, \(unmatched.count - ambiguous) not found, \(checked) in all; \(sameId) of the found have the stored id")
     }
 
     // MARK: - Split

@@ -571,10 +571,11 @@ final class AppState {
     }
 
     func fillMissingICalUids() {
+        let calendars = Self.readWatchedCalendarIDs()
         Task.detached(priority: .background) { [meetingRepo, calendarService] in
             do {
-                try await meetingRepo.fillMissingICalUids(hasAccess: await calendarService.canLookUpEvents) {
-                    await calendarService.externalIdentifier(ofItem: $0)
+                try await meetingRepo.fillMissingICalUids(hasAccess: calendarService.authorizationStatus == .authorized) {
+                    await calendarService.events(around: $0, watchedCalendarIDs: calendars)
                 }
             } catch {
                 Log.error("Calendar ids were not filled in: \(error.localizedDescription)")
